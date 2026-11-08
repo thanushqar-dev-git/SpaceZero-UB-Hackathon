@@ -409,12 +409,6 @@ setInterval(() => {
   }
 }, 250);
 
-// temporary check: a short one-way fingerprint of each key, so a copy-paste mismatch can be spotted without revealing the key
-import { createHash } from "node:crypto";
-app.get("/api/keycheck", (req, res) => {
-  const fp = (v) => (v ? createHash("sha256").update(v).digest("hex").slice(0, 6) + "/" + v.length : "missing");
-  res.json({ gemini: fp(GEMINI_KEY), eleven: fp(EL_KEY), voice: fp(EL_VOICE), model: GEMINI_MODEL });
-});
 app.get("/api/health", (req, res) => {
   // on Vercel each request can land on a different short-lived copy, so live two-player rooms can't be shared there
   res.json({ gemini: Boolean(GEMINI_KEY), voice: Boolean(EL_KEY && ANY_VOICE), controlVoice: Boolean(EL_KEY), repair: !process.env.VERCEL });
