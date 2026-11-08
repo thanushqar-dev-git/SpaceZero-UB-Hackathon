@@ -49,7 +49,7 @@ h1 em{font-style:normal;color:var(--text)}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--edge)}
 .fade{position:absolute;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .6s}
 .sign{transition:transform .15s,background-color .15s,opacity .35s}
-.scene.zooming .sign{opacity:0}
+.scene.zooming .sign,.scene.zooming .bubble{opacity:0}
 .lens{position:fixed;inset:0;z-index:50;pointer-events:none;opacity:0;transition:opacity .45s ease}
 .lens.on{opacity:1}
 .lens.instant{transition:none}
@@ -301,7 +301,7 @@ function drawScope(t,hot){
 }
 
 /* ---------- display: the pixel scene is shown through a smooth camera at screen resolution ---------- */
-const dg=cv.getContext("2d");let S=2;
+const dg=cv.getContext("2d");let S=2;const hi=document.createElement("canvas"),hg=hi.getContext("2d");
 function fit(){const dpr=Math.min(2,devicePixelRatio||1);S=Math.max(2,Math.round((cv.clientWidth||960)*dpr/W));if(cv.width!==W*S){cv.width=W*S;cv.height=H*S}}
 addEventListener("resize",fit);
 const EASE={inOut:x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,out:x=>1-Math.pow(1-x,3),in:x=>x*x*x,soft:x=>x*x*(3-2*x)};
@@ -320,7 +320,11 @@ function present(t,dt){
   const k=S*cam.z,ox=cv.width/2-cam.x*k,oy=cv.height/2-cam.y*k;
   const snap=v=>Math.round(v*k)/k; // align moving things to real screen pixels
   dg.setTransform(1,0,0,1,0,0);dg.imageSmoothingEnabled=false;dg.fillStyle="#000";dg.fillRect(0,0,cv.width,cv.height);
-  dg.setTransform(k,0,0,k,ox,oy);dg.drawImage(buf,0,0);
+  // crisp integer upscale first, then the camera zoom is drawn smoothly from that (no shimmering pixels while zooming)
+  if(hi.width!==W*S){hi.width=W*S;hi.height=H*S}hg.imageSmoothingEnabled=false;hg.drawImage(buf,0,0,W*S,H*S);
+  const zoomed=Math.abs(cam.z-1)>0.001;dg.imageSmoothingEnabled=zoomed;if(zoomed)dg.imageSmoothingQuality="high";
+  dg.setTransform(cam.z,0,0,cam.z,ox,oy);dg.drawImage(hi,0,0);dg.imageSmoothingEnabled=false;
+  dg.setTransform(k,0,0,k,ox,oy);
   // dust drifting through the ceiling lights
   if(!reduced)for(const m of MOTES){m.y-=m.v*dt*0.7;m.x+=Math.sin(t*0.5+m.p)*dt*1.4;if(m.y<16){m.y=134;m.x=hash(m.p*97+t,3)*320}
     const near=Math.max(0,1-Math.min(Math.abs(m.x-60),Math.abs(m.x-160),Math.abs(m.x-260))/(16+(m.y-16)*0.45));if(near<=0.02)continue;
@@ -352,7 +356,8 @@ let hot=null,busy=false,hotGlow=0;
 const pct=(v,of)=>v/of*100+"%";
 for(const s of spots){const r=ROOMS[s.dataset.room];const [x0,y0,x1,y1]=s.dataset.box?s.dataset.box.split(",").map(Number):r.box;Object.assign(s.style,{left:pct(x0,W),top:pct(y0,H),width:pct(x1-x0,W),height:pct(y1-y0,H)})}
 for(const s of signs){const r=ROOMS[s.dataset.room];const at=s.classList.contains("skytag")?[292,38]:r.sign;s.style.left=pct(at[0],W);s.style.top=pct(at[1],H)}
-if(window.RealSky){const pl=String(window.RealSky.place().place||"").split(",")[0];const el=document.getElementById("skyPlace");if(el&&pl)el.textContent="live above "+pl}
+if(window.RealSky){const pl=String(window.RealSky.place().place||"").split(",")[0];const el=document.getElementById("skyPlace");const tg=window.RealSky.best&&window.RealSky.best();
+  if(el)el.textContent=tg?"tracking "+tg.name+" now":"live above "+pl;const hb=el&&el.previousElementSibling;if(hb&&tg)hb.textContent="TELESCOPE"}
 function setHot(k){hot=k;for(const el of signs)el.classList.toggle("on",el.dataset.room===k);for(const el of cards)el.classList.toggle("on",el.dataset.room===k)}
 for(const el of spots.concat(cards)){el.addEventListener("pointerenter",()=>{if(!busy){setHot(el.dataset.room);blip(520)}});el.addEventListener("pointerleave",()=>{if(!busy)setHot(null)});
   el.addEventListener("focus",()=>{if(!busy)setHot(el.dataset.room)});el.addEventListener("blur",()=>{if(!busy)setHot(null)});
@@ -407,13 +412,11 @@ function openLens(mode,view){if(!window.RealSky)return false;const pl=String(win
   document.getElementById("lensLbl").textContent=mode==="in"?"TELESCOPE · "+(tg?tg.name.toUpperCase()+" · ":"")+"ABOVE "+pl.toUpperCase():"";
   lensAnim={mode,t0:performance.now(),last:0,az0:v.az,view:{az:v.az,alt:v.alt,fov:v.fov,pan:mode==="in"?1.1:0,labels:true,starScale:1.7}};
   document.getElementById("lensLbl").style.opacity="";lens.classList.toggle("instant",mode==="out");lens.classList.add("on");requestAnimationFrame(lensFrame);return true}
-function lookThroughScope(r){
-  astro.peekWant=1;later(220,()=>{SCOPE.focus=0.03;blip(740,0.05)});later(520,()=>{SCOPE.focus=0});
-  const [ex,ey]=scopeEnds().eye;
-  later(300,()=>camTo(ex-3,ey-6,3.6,1500));
-  later(1150,()=>{if(!openLens("in"))fade.classList.remove("off")});
-  later(2450,()=>{document.getElementById("lensLbl").style.opacity="0"});
-  later(3050,()=>{if(lensAnim)store("ssz.scope",{az:lensAnim.view.az,alt:lensAnim.view.alt,fov:lensAnim.view.fov});location.href=r.href})}
+function lookThroughScope(r){ // the astronaut checks the telescope, then the camera glides into the porthole and its real sky
+  astro.peekWant=1;later(200,()=>{SCOPE.focus=0.03;blip(740,0.05)});later(480,()=>{SCOPE.focus=0});
+  later(250,()=>camTo(WX,WY+2,3.7,1350));
+  later(1200,()=>fade.classList.remove("off"));
+  later(1850,()=>{const tg=window.RealSky&&window.RealSky.best&&window.RealSky.best();if(tg)store("ssz.target",tg.name);location.href=r.href})}
 
 /* ---------- sound (only after a click) ---------- */
 let ac=null;addEventListener("pointerdown",()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}},{once:true});
@@ -436,9 +439,9 @@ function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(no
 function reset(){busy=false;scene.classList.remove("zooming");astro.face="front";astro.goal=null;astro.peekWant=0;SCOPE.focus=0;setHot(null);crtFx=null;fit();
   const from=location.hash.replace("#","");if(from)history.replaceState(null,"",location.pathname+location.search);
   if(from==="telescope"){ // coming back out of the telescope
-    const v=take("ssz.view");const [ex,ey]=scopeEnds().eye;astro.x=astro.tx=ROOMS.window.x;astro.face="back";astro.peek=astro.peekWant=1;camTo(ex-3,ey-6,3.6,0);
-    scene.classList.add("zooming");fade.classList.add("off");if(!openLens("out",v)){camTo(160,90,1,0)}
-    later(650,()=>camTo(160,90,1,1500));later(1350,()=>{astro.peekWant=0;astro.face="front";scene.classList.remove("zooming")});later(1700,()=>{astro.tx=214;say("Back on deck.",1800)})}
+    astro.x=astro.tx=ROOMS.window.x;astro.face="back";astro.peek=astro.peekWant=1;camTo(WX,WY+2,3.7,0);
+    scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
+    later(250,()=>camTo(160,90,1,1500));later(1150,()=>{astro.peekWant=0;astro.face="front";scene.classList.remove("zooming")});later(1500,()=>{astro.tx=214;say("Back on deck.",1800)})}
   else if(from==="console"){ // back from the fight: the monitor powers on and the camera pulls back
     astro.x=astro.tx=ROOMS.console.x;astro.face="back";camTo(61,75,4.4,0);scene.classList.add("zooming");fade.classList.add("off");crtFx={mode:"on",t:0};
     later(500,()=>camTo(160,90,1,1400));later(1300,()=>{astro.face="front";scene.classList.remove("zooming")});later(1600,()=>{astro.tx=112})}

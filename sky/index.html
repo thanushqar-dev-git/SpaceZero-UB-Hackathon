@@ -138,7 +138,7 @@ button{cursor:pointer}
 html.scope-in .top,html.scope-in .timebar,html.scope-in .note,html.scope-in .bl,html.scope-in #card,html.scope-in .hint{opacity:0!important;pointer-events:none}
 .top,.timebar,.bl{transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
 html.scope-in .top{transform:translateY(-10px)}html.scope-in .timebar,html.scope-in .bl{transform:translateY(10px)}
-html.scope-in body::before{content:"";position:fixed;left:50%;top:50%;width:80vmin;height:80vmin;border-radius:50%;transform:translate(-50%,-50%);border:1.5px solid rgba(111,227,255,.4);z-index:31;pointer-events:none}
+.veil{position:fixed;inset:0;background:#020309;z-index:30;pointer-events:none;transition:opacity .75s ease}.veil.off{opacity:0}.veil.quick{transition:opacity .32s ease}
 @media (prefers-reduced-motion:reduce){#card{animation:none}.hint{transition:none}.lensIntro{transition:none}}
 </style>
 
@@ -824,21 +824,19 @@ function naturalView(){const keep={az0:state.az0,alt0:state.alt0,fov:state.fov,u
   const v={alt:state.alt0,fov:state.fov};state.az0=keep.az0;state.alt0=keep.alt0;state.fov=keep.fov;state.userMoved=keep.u;return v}
 const UI_STAGGER=[[".top",0],[".bl",140],[".timebar",260]];
 if(location.hash==="#telescope"||document.documentElement.classList.contains("scope-in")){history.replaceState(null,"",location.pathname+location.search);
+  // arriving from the station's telescope: fade in from black and fly to the planet the telescope is tracking
   document.documentElement.classList.add("scope-in");
-  const li=document.createElement("div");li.className="lensIntro";app.appendChild(li);
-  const v=takeSS("ssz.scope");if(v&&isFinite(v.az)&&isFinite(v.alt)){state.az0=v.az*DEG;state.alt0=clamp(v.alt,3,80)*DEG;state.fov=clamp(v.fov||40,12,150);state.userMoved=true}
-  const nat=naturalView();
-  setTimeout(()=>{li.classList.add("open");tween=null;startTween(state.az0-0.18,nat.alt,nat.fov,reduced?1:2300)},reduced?0:260);
+  const veil=document.createElement("div");veil.className="veil";app.appendChild(veil);
+  const tg=takeSS("ssz.target");
+  requestAnimationFrame(()=>requestAnimationFrame(()=>veil.classList.add("off")));
+  if(tg)setTimeout(()=>{try{goTo({type:"body",name:tg})}catch(e){}},reduced?0:350);
   setTimeout(()=>{for(const [q,d] of UI_STAGGER){const el=document.querySelector(q);if(el)el.style.transitionDelay=d+"ms"}document.documentElement.classList.remove("scope-in");
-    setTimeout(()=>{for(const [q] of UI_STAGGER){const el=document.querySelector(q);if(el)el.style.transitionDelay=""}},1200)},reduced?50:1500);
-  setTimeout(()=>li.remove(),reduced?60:2400)}
-// going back to the station: pull in to the telescope's view and close the lens, then hand over
+    setTimeout(()=>{for(const [q] of UI_STAGGER){const el=document.querySelector(q);if(el)el.style.transitionDelay=""}},1200)},reduced?0:650);
+  setTimeout(()=>veil.remove(),1400)}
+// going back to the station: a short fade to black, the station picks it up from there
 if(window.OVERHEAD_IN_STATION)$("#backBtn").addEventListener("click",e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||reduced)return;e.preventDefault();const href=e.currentTarget.href;
-  closeCard&&closeCard();document.documentElement.classList.add("scope-in");
-  const tAlt=clamp(Math.max(state.alt0,30*DEG),3*DEG,80*DEG);tween=null;startTween(state.az0+0.1,tAlt,40,1250);
-  const li=document.createElement("div");li.className="lensIntro open closing";li.style.transition="none";app.appendChild(li);void li.offsetWidth;li.style.transition="";
-  requestAnimationFrame(()=>li.classList.remove("open"));
-  setTimeout(()=>{try{sessionStorage.setItem("ssz.view",JSON.stringify({az:state.az0*RAD,alt:state.alt0*RAD,fov:state.fov}))}catch(err){}location.href=href},1300)});
+  const veil=document.createElement("div");veil.className="veil off quick";app.appendChild(veil);void veil.offsetWidth;veil.classList.remove("off");
+  setTimeout(()=>{location.href=href},340)});
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{});
 window.__overhead={state,goTo,setPlace,bodies:()=>bodies,starAlt:hip=>{const i=hipIndex.get(hip);return Math.asin(HU[i])*RAD},pick};
 requestAnimationFrame(frame);
