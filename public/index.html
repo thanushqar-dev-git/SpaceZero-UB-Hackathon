@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Space Station Zero</title>
-<meta name="description" content="A pixel space station with three rooms: a boss fight against an AI that learns you, a live star map of any place on Earth, and a station repair mission.">
+<meta name="description" content="Space Station Zero: fight an AI boss that learns your habits, from an observation deck under the real sky above you right now.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=VT323&display=swap">
 <style>
@@ -48,7 +48,7 @@ h1 em{font-style:normal;color:var(--text)}
 .fade{position:absolute;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .6s}
 .fade.off{opacity:0}
 
-.rooms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .room{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start;text-align:left;background:var(--deck);padding:12px 14px 14px;min-width:0}
 .room:hover,.room.on{background:var(--deck-2)}
 .room:active{transform:translateY(4px);box-shadow:inset -4px -4px 0 #0006,inset 4px 4px 0 #ffffff14,0 2px 0 var(--edge)}
@@ -74,29 +74,30 @@ footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
       <p class="eyebrow">UB HACKING 2026 <span>·</span> INTO THE HACKOSMOS</p>
       <h1>SPACE STATION <em>ZERO</em></h1>
     </div>
-    <p class="how">Click something in the station: the <b>console</b>, the <b>window</b> or the <b>radio</b>.</p>
+    <p class="how">Click the <b>console</b> to fight the AI boss, or the <b>window</b> to explore the real sky above you.</p>
   </header>
 
   <div class="scene px" id="scene">
-    <canvas id="c" width="320" height="180" aria-label="Inside the space station: a battle console on the left, a big window in the middle and a comms radio on the right" role="img"></canvas>
+    <canvas id="c" width="320" height="180" aria-label="The observation deck of the space station: a battle console on the left, a big window showing the real sky in the middle and a telescope on the right" role="img"></canvas>
     <button class="spot" data-room="console" aria-label="Battle console: play OVERCLOCK"></button>
     <button class="spot" data-room="window" aria-label="Observation window: open the star map"></button>
-    <button class="spot" data-room="radio" aria-label="Comms radio: repair mission"></button>
     <div class="sign c" data-room="console"><b><span class="long">BATTLE </span>CONSOLE</b><small>fight the AI boss</small></div>
-    <div class="sign w" data-room="window"><b><span class="long">OBSERVATION </span>WINDOW</b><small>see the stars from anywhere</small></div>
-    <div class="sign r" data-room="radio"><b><span class="long">COMMS </span>RADIO</b><small>fix the station</small></div>
+    <div class="sign w" data-room="window"><b><span class="long">OBSERVATION </span>WINDOW</b><small>the real sky above you</small></div>
+    <div class="sign w skytag" data-room="window"><b>REAL SKY</b><small id="skyPlace">live above you</small></div>
     <div class="bubble" id="bubble" hidden></div>
     <div class="fade" id="fade"></div>
   </div>
 
   <div class="rooms">
     <button class="room px c" data-room="console"><span class="k">1</span><b>OVERCLOCK</b><span>Boss fight against an AI that learns your habits.</span></button>
-    <button class="room px w" data-room="window"><span class="k">2</span><b>STAR MAP</b><span>Stand anywhere on Earth and tap the real stars above you.</span></button>
-    <button class="room px r" data-room="radio"><span class="k">3</span><b>REPAIR MISSION</b><span>Ground control sends messages. You fix the station.</span></button>
+    <button class="room px w" data-room="window"><span class="k">2</span><b>OBSERVATION DECK</b><span>The real sky above you right now. Ask it anything, from anywhere on Earth.</span></button>
   </div>
-  <footer>Made at UB Hacking 2026 · press 1, 2 or 3</footer>
+  <footer>Made at UB Hacking 2026 · press 1 or 2</footer>
 </main>
 
+<script src="sky/astronomy.browser.min.js"></script>
+<script src="sky/sky-data.js"></script>
+<script src="sky/realsky.js"></script>
 <script>
 (function(){
 "use strict";
@@ -104,10 +105,9 @@ footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
 const ROOMS={
   console:{href:"overclock/index.html",ready:true,x:62,cx:61,cy:80,box:[14,48,108,138],sign:[61,46],line:"Booting the battle console..."},
   window:{href:"sky/index.html",ready:true,x:160,cx:160,cy:72,box:[110,22,210,124],sign:[160,24],line:"Let's look outside."},
-  radio:{href:"repair/index.html",ready:true,x:252,cx:261,cy:96,box:[218,26,304,138],sign:[261,24],line:"Ground control? Patching you through..."}
 };
 const NOT_READY="No signal yet. The repair crew is still on the way.";
-const ORDER=["console","window","radio"];
+const ORDER=["console","window"];
 
 /* ---------- canvas ---------- */
 const cv=document.getElementById("c"),g=cv.getContext("2d");g.imageSmoothingEnabled=false;
@@ -167,7 +167,9 @@ const fbm=(x,y)=>vnoise(x,y)*0.6+vnoise(x*2.1,y*2.1)*0.3+vnoise(x*4.3,y*4.3)*0.1
 const WX=160,WY=72,WR=42;
 const winImg=g.createImageData(WR*2+1,WR*2+1);
 const STARS=Array.from({length:70},(_,i)=>({x:hash(i,1)*(WR*2),y:hash(i,2)*(WR*2),b:hash(i,3),s:0.6+hash(i,4)*2.4}));
-const EARTH_CY=WR+64,EARTH_R=66;
+const EARTH_CY=WR+82,EARTH_R=66;
+const earthCanvas=document.createElement("canvas");earthCanvas.width=earthCanvas.height=WR*2+1;
+const skyView={az:180,alt:52,fov:78,pan:0.5,pixel:true};let lastWin=0;
 function drawWindow(t){
   const d=winImg.data,N=WR*2+1;const rot=t*0.012;
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const o=(y*N+x)*4;const dx=x-WR,dy=y-WR;
@@ -184,12 +186,20 @@ function drawWindow(t){
       if(cloud>0.6){r=236;gg=238;b=246}
       r*=sh;gg*=sh;b*=sh;
       if(er>(EARTH_R-1.5)*(EARTH_R-1.5)){r=120;gg=200;b=255}
-    } else if(er<(EARTH_R+4)*(EARTH_R+4)){const k=1-(Math.sqrt(er)-EARTH_R)/4;r+=40*k;gg+=90*k;b+=160*k}
+    } else if(er<(EARTH_R+4)*(EARTH_R+4)){const k=1-(Math.sqrt(er)-EARTH_R)/4;r+=40*k;gg+=90*k;b+=160*k;if(window.RealSky){d[o]=r;d[o+1]=gg;d[o+2]=b;d[o+3]=Math.round(200*k);continue}}
+    else if(window.RealSky){d[o+3]=0;continue}
     d[o]=r;d[o+1]=gg;d[o+2]=b;d[o+3]=255}
   // put interior, then stars on top of space
-  const tmp=winCanvas.getContext("2d");tmp.putImageData(winImg,0,0);
+  const tmp=winCanvas.getContext("2d");
+  if(window.RealSky){ // the real sky above the player's place, behind a slice of Earth
+    const N2=WR*2+1,dt=lastWin?Math.min(0.1,t-lastWin):0;lastWin=t;
+    earthCanvas.getContext("2d").putImageData(winImg,0,0);
+    tmp.clearRect(0,0,N2,N2);tmp.save();tmp.beginPath();tmp.arc(WR+0.5,WR+0.5,WR,0,7);tmp.clip();
+    tmp.fillStyle="#03040b";tmp.fillRect(0,0,N2,N2);skyView.still=reduced;
+    window.RealSky.draw(tmp,N2,N2,skyView,t,dt,1);tmp.drawImage(earthCanvas,0,0);tmp.restore();
+  } else tmp.putImageData(winImg,0,0);
   tmp.fillStyle="#fff";
-  for(const s of STARS){const sx=((s.x-t*s.s*0.6)%(WR*2)+WR*2)%(WR*2),sy=s.y;const ex=sx-WR,ey=sy-EARTH_CY;if(ex*ex+ey*ey<(EARTH_R+3)*(EARTH_R+3))continue;const dx=sx-WR,dy=sy-WR;if(dx*dx+dy*dy>(WR-1)*(WR-1))continue;
+  for(const s of window.RealSky?[]:STARS){const sx=((s.x-t*s.s*0.6)%(WR*2)+WR*2)%(WR*2),sy=s.y;const ex=sx-WR,ey=sy-EARTH_CY;if(ex*ex+ey*ey<(EARTH_R+3)*(EARTH_R+3))continue;const dx=sx-WR,dy=sy-WR;if(dx*dx+dy*dy>(WR-1)*(WR-1))continue;
     const tw=reduced?1:0.55+0.45*Math.sin(t*2+s.b*20);tmp.globalAlpha=(0.35+s.b*0.65)*tw;tmp.fillRect(sx|0,sy|0,1,1)}
   tmp.globalAlpha=1;
   g.drawImage(winCanvas,WX-WR,WY-WR);
@@ -246,24 +256,21 @@ function drawConsole(t,hot){
   // side lights
   const on=Math.floor(t*3)%3;for(let i=0;i<3;i++)R(100,90+i*5,3,3,i===on?C.heal:"#1e3324");
 }
-function drawRadio(t,hot){
-  // antenna
-  line(292,58,298,26,C.dim);const led=Math.floor(t*2)%2===0;R(297,24,3,3,led?C.hurt:"#4a1820");
-  // cabinet
-  R(220,57,82,4,C.metal);R(220,57,82,1,C.metal2);R(222,61,78,77,C.dark);outline(222,61,299,137,C.edge);
-  // wave screen
-  R(228,66,66,24,"#061418");outline(227,65,294,90,C.edge);
-  const amp=hot?8:4;let py=78;for(let x=0;x<64;x++){const y=Math.round(78+Math.sin(x*0.35+t*6)*amp*Math.sin(x*0.07+t*1.3));line(229+x-1,py,229+x,y,C.heal);py=y}
-  R(231,68,10,1,"#1f4a2e");R(244,68,6,1,"#1f4a2e");
-  // signal text light
-  R(282,68,9,4,ROOMS.radio.ready?C.heal:(led?C.emp:"#3a3010"));
-  // dials
-  for(const [dx,sp] of[[238,0.6],[258,-0.4]]){disc(dx,103,6,C.metal2);ring(dx,103,6,C.edge);const a=t*sp;line(dx,103,Math.round(dx+Math.cos(a)*4),Math.round(103+Math.sin(a)*4),C.text)}
-  disc(283,103,5,hot?"#ff7a86":C.hurt);ring(283,103,5,C.edge);R(281,100,2,1,"#ffb3ba");
-  // speaker grille
-  for(let y=116;y<132;y+=3)for(let x=230;x<292;x+=3)R(x,y,2,2,"#17152c");
-  // headset on a hook
-  R(302,70,2,2,C.dim);ring(306,80,7,C.edge);ring(306,80,6,C.dim);R(298,82,4,6,C.metal2);R(310,82,4,6,C.metal2);
+function drawScope(t,hot){
+  // big observation telescope on a tripod, aimed at the window, plus a little sky screen on the wall
+  const mx=262,my=96;
+  line(mx,my,mx-16,137,C.edge);line(mx+1,my,mx-15,137,C.metal2);
+  line(mx,my,mx+16,137,C.edge);line(mx+1,my,mx+17,137,C.metal2);
+  line(mx,my,mx+1,137,C.edge);
+  R(mx-4,my-3,9,7,C.metal);outline(mx-4,my-3,mx+4,my+3,C.edge);
+  g.save();g.translate(mx,my-2);g.rotate(-2.55);
+  g.fillStyle=C.edge;g.fillRect(-12,-6,50,12);g.fillStyle=hot?"#cfd6ff":C.dim;g.fillRect(-11,-5,48,10);
+  g.fillStyle=C.metal2;g.fillRect(-11,-5,48,2);g.fillStyle=C.edge;g.fillRect(30,-7,8,14);g.fillStyle=C.metal;g.fillRect(31,-6,6,12);
+  g.fillStyle=C.laser;g.fillRect(37,-4,1,8);g.fillStyle=C.edge;g.fillRect(-18,-3,7,6);g.restore();
+  // wall screen: a tiny live star chart
+  R(276,40,34,26,C.metal);outline(276,40,309,65,C.edge);R(278,42,30,22,"#061418");
+  for(let i=0;i<9;i++){const x=279+((i*37)%28),y=43+((i*53)%20),on=(Math.floor(t*1.5)+i)%5!==0;R(x,y,1,1,on?"#cfe3ff":"#3a4a6a")}
+  line(282,58,288,50,"#2c3c64");line(288,50,296,54,"#2c3c64");line(296,54,303,46,"#2c3c64");
 }
 
 /* ---------- astronaut ---------- */
@@ -284,7 +291,8 @@ const spots=[...document.querySelectorAll(".spot")],signs=[...document.querySele
 let hot=null,busy=false;
 const pct=(v,of)=>v/of*100+"%";
 for(const s of spots){const r=ROOMS[s.dataset.room];const [x0,y0,x1,y1]=r.box;Object.assign(s.style,{left:pct(x0,W),top:pct(y0,H),width:pct(x1-x0,W),height:pct(y1-y0,H)})}
-for(const s of signs){const r=ROOMS[s.dataset.room];s.style.left=pct(r.sign[0],W);s.style.top=pct(r.sign[1],H)}
+for(const s of signs){const r=ROOMS[s.dataset.room];const at=s.classList.contains("skytag")?[292,38]:r.sign;s.style.left=pct(at[0],W);s.style.top=pct(at[1],H)}
+if(window.RealSky){const pl=String(window.RealSky.place().place||"").split(",")[0];const el=document.getElementById("skyPlace");if(el&&pl)el.textContent="live above "+pl}
 function setHot(k){hot=k;for(const el of signs)el.classList.toggle("on",el.dataset.room===k);for(const el of cards)el.classList.toggle("on",el.dataset.room===k)}
 for(const el of spots.concat(cards)){el.addEventListener("pointerenter",()=>{if(!busy){setHot(el.dataset.room);blip(520)}});el.addEventListener("pointerleave",()=>{if(!busy)setHot(null)});
   el.addEventListener("focus",()=>{if(!busy)setHot(el.dataset.room)});el.addEventListener("blur",()=>{if(!busy)setHot(null)});
@@ -312,7 +320,7 @@ function blip(f,len=0.06){if(!ac)return;try{const o=ac.createOscillator(),v=ac.c
 let last=performance.now();const t0=last;
 function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(now-t0)/1000;
   const dx=astro.tx-astro.x;if(Math.abs(dx)>0.5){astro.x+=Math.sign(dx)*Math.min(Math.abs(dx),dt*(reduced?400:95));astro.walkT+=dt}else if(astro.goal){const k=astro.goal;astro.goal=null;astro.x=astro.tx;arrive(k)}
-  drawRoom(t);drawWindow(t);drawConsole(t,hot==="console");drawRadio(t,hot==="radio");
+  drawRoom(t);drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");
   if(hot&&!busy){const b=ROOMS[hot].box;const a=0.55+0.45*Math.sin(t*6);g.globalAlpha=a;if(hot==="window"){ring(WX,WY,WR+7,C.emp);ring(WX,WY,WR+8,C.emp)}else{outline(b[0],b[1],b[2],b[3],C.emp);outline(b[0]-1,b[1]-1,b[2]+1,b[3]+1,C.emp)}g.globalAlpha=1}
   drawAstro(t);placeBubble();requestAnimationFrame(frame)}
 function reset(){busy=false;cv.style.transition="none";cv.style.transform="none";void cv.offsetWidth;cv.style.transition="";astro.face="front";astro.goal=null;setHot(null);requestAnimationFrame(()=>fade.classList.add("off"))}

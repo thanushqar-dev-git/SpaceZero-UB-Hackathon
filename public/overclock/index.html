@@ -131,9 +131,17 @@
       <span><b>1 2 3</b> attack</span><span><b>hold 1</b> mega beam</span><span><b>W S</b> dodge</span><span><b>4 5 6</b> combos</span><span><b>SPACE</b> shield</span><span><b>P</b> loadout</span><span><b>WALL</b> break it, then hit the boss</span>
     </div>
     <p class="lbAi" id="aiHint"></p>
+    <p class="lbSky" id="lbSky"></p>
   </div>
 </section>
 <canvas id="warp" aria-hidden="true"></canvas>
+<script src="../sky/astronomy.browser.min.js"></script>
+<script src="../sky/sky-data.js"></script>
+<script src="../sky/realsky.js"></script>
 <script src="game.js"></script>
+<script>
+  // tell the player the background is the real sky above their place
+  if (window.RealSky) { const el = document.getElementById("lbSky"); if (el) el.textContent = "BACKGROUND: THE REAL SKY ABOVE " + String(window.RealSky.place().place || "").split(",")[0].toUpperCase() + ", RIGHT NOW"; }
+</script>
 </body>
 </html>

@@ -520,3 +520,6 @@ html.day .coach { background: rgba(255,250,240,.96); }
 /* back to the space station */
 a.btn2 { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
 .stationBtn { color: var(--laser); }
+
+/* note under the lobby: the background is the live sky */
+.lbSky { font-family: var(--crt); font-size: 17px; letter-spacing: .08em; color: #8f8ab0; margin: 10px 0 0; text-align: center; }
