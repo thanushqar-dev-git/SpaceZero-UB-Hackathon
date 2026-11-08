@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>try{if(sessionStorage.getItem("ssz.crt")){sessionStorage.removeItem("ssz.crt");document.documentElement.classList.add("crt-on")}}catch(e){}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OVERCLOCK</title>
@@ -142,6 +143,13 @@
 <script>
   // tell the player the background is the real sky above their place
   if (window.RealSky) { const el = document.getElementById("lbSky"); if (el) el.textContent = "BACKGROUND: THE REAL SKY ABOVE " + String(window.RealSky.place().place || "").split(",")[0].toUpperCase() + ", RIGHT NOW"; }
+  // back to the station: the screen switches off like an old TV, then the station's monitor switches on
+  document.body.addEventListener("animationend", (e) => { if (e.target === document.body) document.documentElement.classList.remove("crt-on"); });
+  for (const a of document.querySelectorAll('a[href="../index.html#console"]')) a.addEventListener("click", (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    e.preventDefault(); document.documentElement.classList.remove("crt-on"); document.documentElement.classList.add("crt-off");
+    setTimeout(() => { location.href = a.href; }, 430);
+  });
 </script>
 </body>
 </html>
