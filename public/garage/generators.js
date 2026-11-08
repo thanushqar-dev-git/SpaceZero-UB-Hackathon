@@ -67,7 +67,8 @@ function wheelSet(pre, R, W, o = {}) {
   return out;
 }
 // a wheel placed on a vehicle: axle along Z, show face pointing outward
-const wheelAt = (pre, R, W, x, y, z, o) => inFrame(wheelSet(pre, R, W, o), [x, y, z], [z >= 0 ? 90 : -90, 0, 0]);
+const wheelAt = (pre, R, W, x, y, z, o) => inFrame(wheelSet(pre, R, W, o), [x, y, z], [z >= 0 ? 90 : -90, 0, 0]).map((p) => ({ ...p, spin: "wheel" }));
+const spinning = (parts, kind) => parts.map((p) => ({ ...p, spin: kind }));
 // a metal planetary-rover wheel (no tire, grousers on the drum)
 function roverWheel(pre, R, W) {
   return [
@@ -612,8 +613,8 @@ export const TEMPLATES = [
         const nm = ["Front", "Middle", "Rear"][i];
         parts.push(rod(nm + " wheel legs", [x, ends[x], zr], [x, R, zr], s(40), { ...susp, mirror: "z" }));
         parts.push(rod(nm + " wheel axles", [x, R, zr - s(10)], [x, R, zw - W * 0.3], s(35), { material: "steel", mirror: "z" }));
-        parts.push(...inFrame(roverWheel(nm + " right wheel ", R, W), [x, R, zw], [90, 0, 0]));
-        parts.push(...inFrame(roverWheel(nm + " left wheel ", R, W), [x, R, -zw], [-90, 0, 0]));
+        parts.push(...spinning(inFrame(roverWheel(nm + " right wheel ", R, W), [x, R, zw], [90, 0, 0]), "wheel"));
+        parts.push(...spinning(inFrame(roverWheel(nm + " left wheel ", R, W), [x, R, -zw], [-90, 0, 0]), "wheel"));
       });
       parts.push(cyl("Camera mast", s(60), s(800), [s(700), s(1665), s(450)], P0, { material: "aluminum", color: "#c9ced6" }));
       parts.push(box("Mast head", s(200), s(200), s(380), [s(720), s(2165), s(450)], P0, body));
@@ -678,7 +679,7 @@ export const TEMPLATES = [
       const r = P.reach, paint = { material: "paint", color: P.color }, dark = { material: "aluminum", color: "#2b2e34" };
       const sh = [0, r * 0.26, 0], a1 = (62 * Math.PI) / 180, el = [r * 0.45 * Math.cos(a1), sh[1] + r * 0.45 * Math.sin(a1), 0];
       const a2 = (-28 * Math.PI) / 180, wr = [el[0] + r * 0.42 * Math.cos(a2), el[1] + r * 0.42 * Math.sin(a2), 0], tip = [wr[0] + r * 0.08, wr[1] - r * 0.06, 0];
-      return { name: "6-Axis Robot Arm", material: "aluminum", massKg: Math.round(120 * (r / 900) ** 3), parts: [
+      return { name: "6-Axis Robot Arm", material: "aluminum", anchors: { hand: [tip[0] + r * 0.045, tip[1] - r * 0.1, 0] }, massKg: Math.round(120 * (r / 900) ** 3), parts: [
         cyl("Base", r * 0.17, r * 0.05, [0, r * 0.025, 0], P0, dark),
         cyl("Turntable", r * 0.13, r * 0.12, [0, r * 0.11, 0], P0, paint),
         box("Shoulder housing", r * 0.18, r * 0.12, r * 0.2, [0, r * 0.21, 0], P0, paint),
@@ -773,7 +774,7 @@ export const TEMPLATES = [
         box(n + "spokes", R - t * 1.6 - s(40), s(2.4), s(2.4), P0, P0, { material: "steel", repeat: { count: 32, radius: s(22) + (R - t * 1.6 - s(40)) / 2 } }),
         cyl(n + "hub", s(24), s(110), P0, P0, { material: "aluminum" }),
         ...(mtb ? [box(n + "knobs", t * 0.5, t * 1.4, t * 0.7, P0, P0, { material: "rubber", repeat: { count: 44, radius: R - t * 0.25 } })] : []),
-      ], [x, R, 0], [90, 0, 0]);
+      ], [x, R, 0], [90, 0, 0]).map((p) => ({ ...p, spin: "wheel" }));
       const parts = [
         ...wheel("Front ", FA[0]), ...wheel("Rear ", RA[0]),
         rod("Top tube", [ST[0] + s(10), ST[1] - s(30), 0], [HT[0], HT[1] - s(20), 0], s(17), paint),
@@ -837,10 +838,10 @@ export const TEMPLATES = [
         parts.push(side("Tail fin", [[-0.32 * L, Yc + r * 0.5], [-0.49 * L, Yc + r * 0.5], [-0.5 * L, Yc + r + 0.16 * L], [-0.42 * L, Yc + r + 0.16 * L]], L * 0.012, L * 0.003, P0, P0, acc));
         parts.push(plate("Tailplanes", [[-0.38 * L, 0], [-0.5 * L, 0], [-0.5 * L, 0.2 * L], [-0.42 * L, 0.2 * L]], L * 0.01, [], [0, Yc + r * 0.3, 0], P0, { ...white, mirror: "z" }));
         parts.push(box("Side stripe", 0.75 * L, r * 0.12, r * 0.06, [0, Yc - r * 0.15, r * 0.98], P0, { ...acc, mirror: "z" }));
-        parts.push(...inFrame([
+        parts.push(...spinning(inFrame([
           lathe("Spinner", [[r * 0.32, 0], [r * 0.28, r * 0.25], [r * 0.12, r * 0.45], [0, r * 0.5]], P0, P0, { material: "paint", color: "#f2f2f4" }),
           plate("Propeller blades", [[r * 0.2, -r * 0.09], [0.12 * L, -r * 0.07], [0.125 * L, 0], [0.12 * L, r * 0.06], [r * 0.2, r * 0.1]], r * 0.04, [], [0, r * 0.05, 0], [18, 0, 0], { material: "plastic", color: "#1d1f24", repeat: { count: 2, radius: 0 } }),
-        ], [0.5 * L, Yc, 0], [0, 0, -90]));
+        ], [0.5 * L, Yc, 0], [0, 0, -90]), "rotor"));
         parts.push(rod("Nose gear", [0.42 * L, Yc - r * 0.8, 0], [0.42 * L, r * 0.28, 0], r * 0.06, { material: "steel" }), ...wheelSm("Nose wheel", 0.42 * L, 0, r * 0.28));
         parts.push(rod("Main gear legs", [0.06 * L, Yc - r * 0.85, r * 0.4], [0.06 * L, r * 0.3, 0.17 * L], r * 0.06, { material: "steel", mirror: "z" }), ...wheelSm("Main wheel R", 0.06 * L, 0.17 * L, r * 0.3), ...wheelSm("Main wheel L", 0.06 * L, -0.17 * L, r * 0.3));
       } else {
@@ -872,10 +873,9 @@ export const TEMPLATES = [
         cone("Tail boom", s(160), s(480), s(5800), [s(-3300), Yc + s(450), 0], [0, 0, 87], paint),
         side("Tail fin", [[s(-5900), Yc + s(400)], [s(-6500), Yc + s(400)], [s(-6700), Yc + s(1700)], [s(-6250), Yc + s(1700)]], s(80), s(20), P0, P0, paint),
         plate("Horizontal stabilizer", [[s(-5000), s(-800)], [s(-5500), s(-800)], [s(-5500), s(800)], [s(-5000), s(800)]], s(60), [], [0, Yc + s(500), 0], P0, paint),
-        ...inFrame([cyl("Tail rotor hub", s(90), s(160), P0, P0, { material: "steel" }), box("Tail rotor blades", s(1300), s(30), s(160), P0, P0, { material: "carbon", repeat: { count: 2, radius: 0 } })], [s(-6400), Yc + s(1300), s(150)], [90, 0, 0]),
+        ...spinning(inFrame([cyl("Tail rotor hub", s(90), s(160), P0, P0, { material: "steel" }), box("Tail rotor blades", s(1300), s(30), s(160), P0, P0, { material: "carbon", repeat: { count: 2, radius: 0 } })], [s(-6400), Yc + s(1300), s(150)], [90, 0, 0]), "rotor"),
         cyl("Rotor mast", s(110), s(600), [s(600), Yc + s(1600), 0], P0, { material: "steel" }),
-        cyl("Rotor hub", s(280), s(200), [s(600), Yc + s(1950), 0], P0, { material: "steel", color: "#3a3d44" }),
-        box("Main rotor blades", s(5600), s(70), s(420), [s(600), Yc + s(2000), 0], P0, { material: "carbon", color: "#1b1d22", repeat: { count: 4, radius: s(2850) } }),
+        ...spinning(inFrame([cyl("Rotor hub", s(280), s(200), P0, P0, { material: "steel", color: "#3a3d44" }), box("Main rotor blades", s(5600), s(70), s(420), [0, s(50), 0], P0, { material: "carbon", color: "#1b1d22", repeat: { count: 4, radius: s(2850) } })], [s(600), Yc + s(1950), 0]), "rotor"),
         rod("Skid struts (front)", [s(1700), Yc - s(900), s(500)], [s(1800), s(150), s(1150)], s(70), { material: "steel", mirror: "z" }),
         rod("Skid struts (rear)", [s(-100), Yc - s(900), s(500)], [s(-200), s(150), s(1150)], s(70), { material: "steel", mirror: "z" }),
         S("capsule", "Landing skids", { radius: s(70), length: s(3800) }, [s(800), s(150), s(1150)], [0, 0, 90], { material: "steel", mirror: "z" }),
@@ -1017,7 +1017,7 @@ export const TEMPLATES = [
         tor("Compressor volute", s(52), s(26), [s(62), 0, 0], [0, 0, 90], alu),
         cyl("Compressor housing", s(56), s(46), [s(62), 0, 0], [0, 0, 90], alu),
         tube("Compressor inlet", s(36), s(30), s(55), [s(112), 0, 0], [0, 0, 90], alu),
-        plate("Compressor wheel", [[s(8), s(-4)], [s(28), s(-2)], [s(28), s(3)], [s(8), s(5)]], s(10), [], [s(108), 0, 0], [30, 0, 90], { material: "aluminum", color: "#e1e4e8", repeat: { count: 9, radius: 0 } }),
+        ...inFrame([plate("Compressor wheel", [[s(8), s(-4)], [s(28), s(-2)], [s(28), s(3)], [s(8), s(5)]], s(10), [], P0, [30, 0, 0], { material: "aluminum", color: "#e1e4e8", repeat: { count: 9, radius: 0 } })], [s(108), 0, 0], [0, 0, -90]),
         rod("Compressor outlet", [s(62), s(40), s(36)], [s(62), s(120), s(52)], s(22), alu),
         tor("Turbine volute", s(54), s(30), [s(-68), 0, 0], [0, 0, 90], iron),
         cyl("Turbine housing", s(58), s(50), [s(-68), 0, 0], [0, 0, 90], iron),
@@ -1318,11 +1318,130 @@ export const TEMPLATES = [
       ] };
     },
   },
+  /* ===================== everyday objects ===================== */
+  {
+    id: "chair", title: "Chair", keys: ["chair", "office chair", "gaming chair", "dining chair", "stool", "seat"],
+    about: "A chair. Styles: office (5-star base with casters, gas lift, padded seat and back, armrests) or dining (four legs, seat, slatted back).",
+    params: { style: [["office", "dining"], "chair style"], color: ["#2b2e34", "seat colour hex"] },
+    make(P) {
+      const c = { material: "plastic", color: P.color }, wood = { material: "plastic", color: "#8a5a32" };
+      if (P.style === "dining") return { name: "Dining Chair", material: "plastic", massKg: 5, parts: [
+        box("Seat", 450, 40, 450, [0, 460, 0], P0, wood),
+        cyl("Legs", 18, 440, [195, 220, 195], P0, { ...wood, mirror: "xz" }),
+        cyl("Back posts", 18, 460, [-195, 690, 195], P0, { ...wood, mirror: "z" }),
+        box("Back rail", 30, 90, 420, [-195, 870, 0], P0, wood),
+        box("Back slats", 20, 220, 40, [-195, 700, -120], P0, { ...wood, array: { count: 4, step: [0, 0, 80] } }),
+        box("Seat cushion", 400, 30, 400, [0, 495, 0], P0, c),
+      ] };
+      return { name: "Office Chair", material: "plastic", massKg: 14, parts: [
+        box("Star base legs", 330, 40, 60, [0, 90, 0], P0, { material: "aluminum", color: "#3a3d44", repeat: { count: 5, radius: 165 } }),
+        sph("Casters", 30, [0, 30, 0], { material: "plastic", color: "#17181c", repeat: { count: 5, radius: 320 } }),
+        cyl("Gas lift", 28, 330, [0, 270, 0], P0, { material: "steel", color: "#c9ced6" }),
+        box("Seat mechanism", 180, 40, 180, [0, 445, 0], P0, { material: "steel", color: "#2b2e34" }),
+        side("Seat cushion", [[-240, 465], [240, 465], [255, 500], [230, 540], [-230, 540], [-250, 500]], 500, 40, P0, P0, c),
+        side("Backrest", [[-260, 560], [-200, 560], [-220, 900], [-245, 1110], [-290, 1100], [-300, 850]], 460, 40, P0, P0, c),
+        box("Armrests", 260, 30, 70, [10, 690, 250], P0, { ...c, mirror: "z" }),
+        box("Armrest posts", 40, 160, 40, [-20, 600, 250], P0, { material: "steel", color: "#2b2e34", mirror: "z" }),
+      ] };
+    },
+  },
+  {
+    id: "table", title: "Table or desk", keys: ["table", "desk", "dining table", "coffee table", "workbench", "office desk"],
+    about: "A table or desk with a solid top, four legs and aprons. Can be a desk with a drawer unit.",
+    params: { length: [1600, 300, 4000, "top length mm"], height: [750, 300, 1200, "height mm"], desk: [false, "desk with a drawer unit"], color: ["#9a6a3c", "wood colour hex"] },
+    make(P) {
+      const L = P.length, D = L * 0.56, H = P.height, wood = { material: "plastic", color: P.color };
+      const parts = [
+        box("Table top", L, 40, D, [0, H - 20, 0], P0, wood),
+        box("Legs", 60, H - 40, 60, [L / 2 - 70, (H - 40) / 2, D / 2 - 70], P0, { ...wood, mirror: "xz" }),
+        box("Long aprons", L - 200, 90, 25, [0, H - 85, D / 2 - 70], P0, { ...wood, mirror: "z" }),
+        box("Short aprons", 25, 90, D - 200, [L / 2 - 70, H - 85, 0], P0, { ...wood, mirror: "x" }),
+      ];
+      if (P.desk) { parts.push(box("Drawer unit", L * 0.28, H * 0.7, D * 0.9, [L * 0.3, H * 0.35, 0], P0, wood)); parts.push(box("Drawer fronts", 6, H * 0.2, D * 0.8, [L * 0.3 + L * 0.14, H * 0.2, 0], P0, { material: "plastic", color: "#5a3a22", array: { count: 3, step: [0, H * 0.22, 0] } })); parts.push(box("Handles", 12, 14, D * 0.25, [L * 0.3 + L * 0.14 + 8, H * 0.2, 0], P0, { material: "steel", array: { count: 3, step: [0, H * 0.22, 0] } })); }
+      return { name: P.desk ? "Desk" : "Table", material: "plastic", massKg: Math.round(25 * (L / 1600) ** 2), parts };
+    },
+  },
+  {
+    id: "mug", title: "Mug or cup", keys: ["mug", "cup", "coffee mug", "coffee cup", "tea cup", "teacup", "teapot", "kettle"],
+    about: "A mug with handle and coffee inside, or a teapot (style).",
+    params: { style: [["mug", "teapot"], "object"], diameter: [85, 40, 300, "body diameter mm"], color: ["#e8541e", "glaze colour hex"] },
+    make(P) {
+      const r = P.diameter / 2, k = P.diameter / 85, glaze = { material: "plastic", color: P.color };
+      if (P.style === "teapot") return { name: "Teapot", material: "plastic", massKg: +(0.9 * k ** 3).toFixed(2), parts: [
+        lathe("Pot body", [[0, 0], [r * 1.3, 0], [r * 1.75, r * 0.6], [r * 1.8, r * 1.0], [r * 1.55, r * 1.55], [r * 0.9, r * 1.8], [r * 0.85, r * 1.85]], P0, P0, glaze),
+        lathe("Lid", [[r * 0.88, r * 1.82], [r * 0.7, r * 2.0], [r * 0.2, r * 2.1], [0, r * 2.12]], P0, P0, glaze),
+        sph("Lid knob", r * 0.18, [0, r * 2.2, 0], glaze),
+        cone("Spout", r * 0.14, r * 0.36, r * 1.3, [r * 2.05, r * 1.25, 0], [0, 0, -50], glaze),
+        tor("Handle", r * 0.62, r * 0.12, [-r * 1.75, r * 1.0, 0], [90, -90, 0], glaze, 220),
+      ] };
+      return { name: "Coffee Mug", material: "plastic", massKg: +(0.35 * k ** 3).toFixed(2), parts: [
+        tube("Mug body", r, r - 4 * k, r * 2.2, [0, r * 1.1, 0], P0, glaze),
+        cyl("Mug base", r, 6 * k, [0, 3 * k, 0], P0, glaze),
+        cyl("Coffee", r - 4 * k, 2 * k, [0, r * 1.85, 0], P0, { material: "plastic", color: "#3b2416" }),
+        tor("Handle", r * 0.62, 6 * k, [r * 1.05, r * 1.15, 0], [90, 100, 0], glaze, 200),
+      ] };
+    },
+  },
+  {
+    id: "lamp", title: "Desk lamp", keys: ["lamp", "desk lamp", "light", "lantern", "torch", "flashlight"],
+    about: "An adjustable desk lamp: weighted base, two arm segments with joints, conical shade and a glowing bulb.",
+    params: { height: [500, 150, 2000, "height mm"], color: ["#d8262f", "paint colour hex"] },
+    make(P) {
+      const k = P.height / 500, s = (v) => v * k, paint = { material: "paint", color: P.color }, j1 = [s(-40), s(30), 0], j2 = [s(60), s(270), 0], j3 = [s(-50), s(470), 0];
+      return { name: "Desk Lamp", material: "steel", massKg: +(1.6 * k ** 3).toFixed(1), parts: [
+        cyl("Base", s(80), s(24), [s(-40), s(12), 0], P0, paint),
+        sph("Joints", s(16), j1, { material: "steel" }), sph("Elbow joint", s(15), j2, { material: "steel" }), sph("Head joint", s(13), j3, { material: "steel" }),
+        rod("Lower arm", j1, j2, s(9), paint), rod("Upper arm", j2, j3, s(9), paint),
+        lathe("Shade", [[s(18), 0], [s(30), s(-30)], [s(70), s(-95)], [s(74), s(-100)]], [s(30), s(490), 0], [0, 0, 40], paint),
+        sph("Bulb", s(24), [s(80), s(440), 0], { material: "glass", color: "#fff2b0" }),
+        rod("Spring", [s(-30), s(60), s(14)], [s(55), s(230), s(14)], s(4), { material: "steel", color: "#c9ced6" }),
+      ] };
+    },
+  },
+  {
+    id: "bottle", title: "Bottle", keys: ["bottle", "water bottle", "soda bottle", "flask", "thermos", "can", "soda can", "wine bottle"],
+    about: "A drinks bottle with shaped body, label band, neck and screw cap (or a soda can by style).",
+    params: { style: [["bottle", "can"], "container"], height: [250, 60, 600, "height mm"], color: ["#2a9df4", "label / can colour hex"] },
+    make(P) {
+      const H = P.height, r = H * (P.style === "can" ? 0.27 : 0.15);
+      if (P.style === "can") return { name: "Soda Can", material: "aluminum", massKg: 0.37, parts: [
+        lathe("Can body", [[0, 0], [r * 0.8, 0], [r, H * 0.05], [r, H * 0.88], [r * 0.82, H * 0.97], [r * 0.82, H]], P0, P0, { material: "aluminum", color: P.color }),
+        cyl("Lid", r * 0.8, H * 0.01, [0, H, 0], P0, { material: "aluminum" }),
+        box("Pull tab", r * 0.5, H * 0.008, r * 0.25, [r * 0.2, H * 1.008, 0], P0, { material: "aluminum", color: "#c9ced6" }),
+      ] };
+      return { name: "Water Bottle", material: "plastic", massKg: +(0.55 * (H / 250) ** 3).toFixed(2), parts: [
+        lathe("Bottle body", [[0, 0], [r * 0.9, 0], [r, H * 0.04], [r, H * 0.62], [r * 0.95, H * 0.7], [r * 0.45, H * 0.85], [r * 0.4, H * 0.92]], P0, P0, { material: "glass", color: "#bfe6ff" }),
+        tube("Label", r * 1.01, r * 0.97, H * 0.28, [0, H * 0.35, 0], P0, { material: "plastic", color: P.color }),
+        cyl("Screw cap", r * 0.45, H * 0.08, [0, H * 0.95, 0], P0, { material: "plastic", color: "#17181c" }),
+        tor("Cap ridges", r * 0.45, H * 0.006, [0, H * 0.92, 0], P0, { material: "plastic", color: "#17181c", array: { count: 4, step: [0, H * 0.018, 0] } }),
+      ] };
+    },
+  },
+  {
+    id: "laptop", title: "Laptop", keys: ["laptop", "computer", "notebook computer", "macbook", "pc", "keyboard", "phone", "smartphone", "tablet", "ipad"],
+    about: "An open laptop: aluminium base with keyboard and trackpad, hinged lid with a glowing screen.",
+    params: { width: [320, 150, 450, "width mm"], color: ["#b4bac3", "body colour hex"] },
+    make(P) {
+      const W = P.width, k = W / 320, s = (v) => v * k, body = { material: "aluminum", color: P.color }, a = (15 * Math.PI) / 180;
+      const lc = [s(-110) - Math.sin(a) * s(105), s(18) + Math.cos(a) * s(105)], nrm = [Math.cos(a), Math.sin(a)];
+      return { name: "Laptop", material: "aluminum", massKg: +(1.4 * k ** 2).toFixed(2), parts: [
+        box("Base", s(220), s(16), W, [0, s(8), 0], P0, body),
+        box("Keyboard", s(110), s(2), W * 0.86, [s(-25), s(17), 0], P0, { material: "plastic", color: "#1b1d22" }),
+        box("Trackpad", s(65), s(1.5), s(105), [s(65), s(16.8), 0], P0, { material: "glass", color: "#9aa1ab" }),
+        box("Lid", s(7), s(210), W, [lc[0], lc[1], 0], [0, 0, 15], body),
+        box("Screen", s(2), s(188), W * 0.92, [lc[0] + nrm[0] * s(4.5), lc[1] + nrm[1] * s(4.5), 0], [0, 0, 15], { material: "glass", color: "#2b6cff" }),
+        cyl("Hinge", s(6), W * 0.8, [s(-110), s(16), 0], [90, 0, 0], { material: "steel", color: "#3a3d44" }),
+      ] };
+    },
+  },
 ];
 function capF(n, r, len, p, rot, o) { return S("capsule", n, { radius: r, length: len }, p, rot, o); }
 
 const byId = Object.fromEntries(TEMPLATES.map((t) => [t.id, t]));
 export const templateIds = TEMPLATES.map((t) => t.id);
+// how each template moves in test-drive mode
+const KINDS = { car: "ground", f1: "ground", kart: "ground", truck: "ground", tank: "ground", rover: "ground", motorcycle: "bike", bicycle: "bike", wheel: "roll", airplane: "plane", helicopter: "heli", drone: "heli", rocket: "rocket", boat: "water" };
+export const kindOf = (id) => KINDS[id] || "hover";
 
 // keep every parameter inside its allowed range, falling back to the default
 export function cleanParams(t, raw) {

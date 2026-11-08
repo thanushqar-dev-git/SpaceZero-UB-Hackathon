@@ -78,6 +78,35 @@ header p{margin:4px 0 0;font-family:var(--crt);font-size:clamp(15px,1.5vw,20px);
   header p{display:none}
 }
 @media (prefers-reduced-motion:reduce){.status,.toast{transition:none}}
+
+/* test drive */
+.driveBtn{width:100%;margin-top:2px;background:linear-gradient(180deg,#7cf0a0,#3fbf6a);color:#04140a;border:3px solid #000;box-shadow:0 4px 0 #000;padding:10px 6px;font-family:"Silkscreen",var(--pix);font-size:14px;letter-spacing:.06em;cursor:pointer}
+.driveBtn:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+.driveBtn:disabled{opacity:.35;cursor:default}
+body.driving header,body.driving .sheet,body.driving .dock,body.driving .status,body.driving .fx,body.driving .emptyHint{display:none!important}
+.driveHud{position:fixed;inset:0;z-index:30;pointer-events:none;font-family:"Silkscreen",var(--pix);color:#fff;text-shadow:2px 2px 0 #000a}
+.driveHud button{pointer-events:auto;font-family:inherit;cursor:pointer}
+.dTop{position:absolute;left:14px;right:14px;top:12px;display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.dTitle small{display:block;font-size:12px;color:var(--gold);letter-spacing:.1em}.dTitle b{font-size:clamp(16px,2vw,24px)}
+.dBiomes{display:flex;gap:6px;margin:0 auto;flex-wrap:wrap;justify-content:center}
+.dBiomes button{background:#0b0a16cc;color:#fff;border:2px solid #ffffff44;padding:7px 12px;font-size:12px;letter-spacing:.06em}
+.dBiomes button.on{background:var(--gold);color:#120f02;border-color:#000}
+.dExit{background:#ff4f5e;color:#fff;border:3px solid #000;box-shadow:0 3px 0 #000;padding:7px 12px;font-size:13px}.dExit small{opacity:.7;font-size:10px}
+.dHint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#0b0a16bb;border:2px solid #ffffff2a;padding:7px 14px;font-family:"JetBrains Mono",monospace;font-size:13px;white-space:nowrap;text-shadow:none}
+.dHint b{color:var(--gold)}
+.dGauge{position:absolute;right:20px;bottom:16px;text-align:right;line-height:1}
+.dGauge b{display:block;font-size:clamp(40px,5vw,64px);color:#fff}.dGauge small{font-size:12px;color:var(--gold);letter-spacing:.1em}.dAlt{display:block;margin-top:6px;font-size:14px;color:var(--cyan)}
+.dPad{position:absolute;left:16px;bottom:60px;display:none;gap:8px;align-items:center}
+.dPad div{display:flex;flex-direction:column;gap:8px}
+.dPad button{width:58px;height:58px;background:#0b0a16bb;color:#fff;border:2px solid #ffffff55;font-size:20px;touch-action:none}
+.dPad .dJump{width:auto;padding:0 14px;font-size:13px;margin-left:12px}
+@media (pointer:coarse){.dPad{display:flex}.dHint{display:none}}
+@media (max-width:760px){.dHint{white-space:normal;width:90%;font-size:11px;bottom:auto;top:92px}}
+.emptyHint{position:fixed;left:50%;top:44%;transform:translate(calc(-50% - var(--sheetHalf,0px)),-50%);text-align:center;pointer-events:none;font-family:"Silkscreen",var(--pix);color:#ffffff88;letter-spacing:.08em;text-shadow:0 0 18px rgba(111,227,255,.35);transition:opacity .4s}
+.emptyHint b{display:block;font-size:clamp(20px,2.6vw,30px);color:var(--cyan);margin-bottom:6px}
+.emptyHint small{font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:0;color:#ffffff77}
+.emptyHint.off{opacity:0}
+@media (min-width:821px){.emptyHint{--sheetHalf:180px}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
@@ -106,12 +135,14 @@ header p{margin:4px 0 0;font-family:var(--crt);font-size:clamp(15px,1.5vw,20px);
     <button class="tbtn" id="tSpin" aria-pressed="true">SPIN</button>
     <button class="tbtn" id="tDims" aria-pressed="false">DIMENSIONS</button>
   </div>
+  <button class="driveBtn" id="driveBtn" disabled>TEST DRIVE &#9654;</button>
   <div class="dl"><button id="dlStl" disabled>DOWNLOAD STL</button><button class="alt" id="dlJson" disabled>SPEC</button></div>
   <p class="hint">STL files open in any 3D-printer slicer (Cura, PrusaSlicer, Bambu). Sizes are in millimetres.</p>
   <div><span class="tag">PARTS LIST</span></div>
   <ul class="plist" id="plist"><li class="empty">The parts will be listed here.</li></ul>
 </aside>
 
+<div class="emptyHint" id="emptyHint"><b>EMPTY BAY</b>Type anything below and press BUILD<br><small>a car, a rocket, a robot arm holding a katana... then take it for a test drive</small></div>
 <div class="status" id="status"><b id="stTitle">DESIGNING</b><pre id="stLog"></pre></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -119,7 +150,7 @@ header p{margin:4px 0 0;font-family:var(--crt);font-size:clamp(15px,1.5vw,20px);
   <div class="chips" id="chips"></div>
   <form class="bar glass" id="form" autocomplete="off">
     <label for="prompt">BUILD</label>
-    <input id="prompt" maxlength="140" placeholder="rocket nozzle, car wheel, robot arm joint, Mars rover wheel..." spellcheck="false" enterkeyhint="go">
+    <input id="prompt" maxlength="140" placeholder="a red sports car, a Falcon 9, a robot arm holding a katana..." spellcheck="false" enterkeyhint="go">
     <button id="go" type="submit">BUILD</button>
   </form>
 </div>
@@ -130,7 +161,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { STLExporter } from "three/addons/exporters/STLExporter.js";
 import { LIBRARY, findInLibrary } from "./parts.js";
-import { makeFromTemplate, pickTemplate } from "./generators.js";
+import { makeFromTemplate, pickTemplate, kindOf } from "./generators.js";
 
 const $ = (id) => document.getElementById(id);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -187,6 +218,7 @@ function resize() { // keep the part centred in the open space (left of the part
   camera.setViewOffset(w, h, ox, oy, w, h); camera.updateProjectionMatrix();
 }
 addEventListener("resize", resize); resize();
+addEventListener("resize", () => { if (DRIVE) DRIVE.resize(); });
 
 /* ---------- materials ---------- */
 const MATS = {
@@ -287,16 +319,13 @@ function copiesOf(p) { // every placement of a part: radial repeat x straight ar
   for (let a = 0; a < ac; a++) for (let k = 0; k < rc; k++) for (const [mx, mz] of mirrors) out.push({ yaw: (k / rc) * Math.PI * 2, x: ((p.position[0] || 0) + rad + st[0] * a) * mx, y: (p.position[1] || 0) + st[1] * a, z: ((p.position[2] || 0) + st[2] * a) * mz, mx, mz });
   return out;
 }
-function buildModel(spec) {
-  if (model) { spinner.remove(model); model.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
-  spinner.rotation.y = 0; // measure the part facing forward; it keeps spinning from here
-  model = new THREE.Group(); const inner = new THREE.Group(); model.add(inner);
-  const edgeMat = new THREE.LineBasicMaterial({ color: blueprint ? "#cfe8ff" : "#05060a", transparent: true, opacity: blueprint ? 1 : .55 });
-  spec.parts.forEach((p, i) => {
+function makePieces(spec, offset, edgeMat) { // one Group per part, with every copy (repeats, arrays, mirrors) inside
+  return spec.parts.map((p, i0) => {
+    const i = offset + (offset ? 0 : i0);
     const geo = geometryFor(p), edges = new THREE.EdgesGeometry(geo, blueprint ? 25 : 32);
     const piece = new THREE.Group(); piece.userData = { i, dir: new THREE.Vector3() };
     let holder = piece; // a part can sit in its own frame (e.g. a wheel turned onto a car's axle)
-    if (p.frame) { holder = new THREE.Group(); holder.position.fromArray(p.frame.position || [0, 0, 0]); const fr = p.frame.rotation || [0, 0, 0]; holder.rotation.set(fr[0] * DEG, fr[1] * DEG, fr[2] * DEG); piece.add(holder); }
+    if (p.frame) { holder = new THREE.Group(); holder.position.fromArray(p.frame.position || [0, 0, 0]); const fr = p.frame.rotation || [0, 0, 0]; holder.rotation.set(fr[0] * DEG, fr[1] * DEG, fr[2] * DEG); holder.userData.spin = p.spin || null; piece.add(holder); }
     for (const cp of copiesOf(p)) {
       const pivot = new THREE.Group(); pivot.rotation.y = cp.yaw;
       const mesh = new THREE.Mesh(geo, materialFor(p, spec, blueprint));
@@ -307,7 +336,29 @@ function buildModel(spec) {
       mesh.add(new THREE.LineSegments(edges, edgeMat)); // crisp CAD-style outlines
       pivot.add(mesh); holder.add(pivot);
     }
-    inner.add(piece);
+    return piece;
+  });
+}
+function buildModel(spec) {
+  if (model) { spinner.remove(model); model.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+  spinner.rotation.y = 0; // measure the part facing forward; it keeps spinning from here
+  model = new THREE.Group(); const inner = new THREE.Group(); model.add(inner);
+  const edgeMat = new THREE.LineBasicMaterial({ color: blueprint ? "#cfe8ff" : "#05060a", transparent: true, opacity: blueprint ? 1 : .55 });
+  makePieces(spec, 0, edgeMat).forEach((pc) => inner.add(pc));
+  // extra designs combined with this one ("a robot arm holding a katana"): held in a hand, stacked on top, or set beside it
+  const mainBox = new THREE.Box3(); model.updateMatrixWorld(true); inner.children.forEach((pc) => mainBox.expandByObject(pc));
+  const mSize = mainBox.getSize(new THREE.Vector3()), gap = Math.max(20, Math.max(mSize.x, mSize.z) * .06); let topY = mainBox.max.y, side = 1, sideZ = [mainBox.max.z, mainBox.min.z], handUsed = false;
+  (spec.attachments || []).forEach((att, j) => {
+    const w = new THREE.Group(); w.userData = { i: spec.parts.length + j, dir: new THREE.Vector3(), noSnap: true };
+    makePieces(att.spec, spec.parts.length + j, edgeMat).forEach((pc) => w.add(pc));
+    const ar = att.spec.assemblyRotation || [0, 0, 0]; w.rotation.set(ar[0] * DEG, ar[1] * DEG, ar[2] * DEG);
+    inner.add(w); w.updateMatrixWorld(true);
+    const wb = new THREE.Box3().setFromObject(w), wc = wb.getCenter(new THREE.Vector3()), ws = wb.getSize(new THREE.Vector3()), mc = mainBox.getCenter(new THREE.Vector3());
+    let place = att.place, target;
+    if (place === "held" && spec.anchors && spec.anchors.hand && !handUsed) { handUsed = true; target = new THREE.Vector3().fromArray(spec.anchors.hand); }
+    else if (place === "on" || place === "held") { target = new THREE.Vector3(mc.x, topY + ws.y / 2, mc.z); topY += ws.y; }
+    else { const zEdge = side > 0 ? sideZ[0] : sideZ[1]; target = new THREE.Vector3(mc.x, mainBox.min.y + ws.y / 2, zEdge + side * (gap + ws.z / 2)); if (side > 0) sideZ[0] += gap + ws.z; else sideZ[1] -= gap + ws.z; side = -side; }
+    w.position.add(target.sub(wc)); w.userData.base = w.position.clone();
   });
   inner.rotation.set((spec.assemblyRotation[0] || 0) * DEG, (spec.assemblyRotation[1] || 0) * DEG, (spec.assemblyRotation[2] || 0) * DEG);
   model.updateMatrixWorld(true);
@@ -338,7 +389,7 @@ function buildModel(spec) {
 // Gemini sometimes leaves a piece floating in the air: slide each floating piece toward the main body until it really touches.
 // Contact is checked shape by shape (points of one piece inside the oriented box of another), not with rough outlines.
 function snapFloating(inner) {
-  const pieces = inner.children; if (pieces.length < 2) return;
+  const pieces = inner.children.filter((pc) => !pc.userData.noSnap); if (pieces.length < 2) return;
   const all = new THREE.Box3().setFromObject(inner), R = all.getSize(new THREE.Vector3()).length() || 1, tol = R * .008;
   const info = pieces.map((piece) => {
     const meshes = []; piece.traverse((o) => { if (o.isMesh) meshes.push(o); });
@@ -408,20 +459,34 @@ function showSheet(spec, source, size) {
   $("sSize").textContent = Math.round(size.x) + " × " + Math.round(size.y) + " × " + Math.round(size.z);
   let grams = 0; spec.parts.forEach((p) => { const m = MATS[p.material] || MATS[spec.material] || MATS.aluminum; grams += volumeOf(p) / 1000 * m.density; });
   if (spec.massKg > 0) grams = spec.massKg * 1000; // templates know a realistic mass (solid shapes would overestimate hollow bodies)
+  (spec.attachments || []).forEach((a) => { if (a.spec.massKg > 0) grams += a.spec.massKg * 1000; });
   $("sMass").textContent = grams >= 1e6 ? (grams / 1e6).toFixed(1) + " t" : grams >= 1e5 ? Math.round(grams / 1000).toLocaleString() + " kg" : grams >= 1000 ? (grams / 1000).toFixed(2) + " kg" : Math.round(grams) + " g";
   $("sMat").textContent = NICE[spec.material] || spec.material;
-  const pcs = spec.parts.reduce((a, p) => a + copiesOf(p).length, 0); $("sPcs").textContent = pcs;
+  const pcs = spec.parts.reduce((a, p) => a + copiesOf(p).length, 0) + (spec.attachments || []).reduce((a, t) => a + t.spec.parts.reduce((b, p) => b + copiesOf(p).length, 0), 0); $("sPcs").textContent = pcs;
   // group matching pieces (the 4 tires of a car, both valve covers of a V8...) into one row
   const gname = (n) => { const g = String(n).replace(/^(front|rear|middle)[ -](right|left)[ -](wheel )?/i, "").replace(/ \((left|right)( bank)?\)/i, ""); return g.charAt(0).toUpperCase() + g.slice(1); };
   const groups = []; GROUP = spec.parts.map((p) => { const nm = gname(p.name); let gi = groups.findIndex((g) => g.name === nm); if (gi < 0) { gi = groups.length; groups.push({ name: nm, count: 0, mat: p.material || spec.material, first: groups.length }); } groups[gi].count += copiesOf(p).length; return gi; });
-  $("plist").innerHTML = groups.map((g, i) => '<li data-i="' + spec.parts.findIndex((_, j) => GROUP[j] === i) + '"><span>' + esc(g.name) + (g.count > 1 ? " ×" + g.count : "") + "</span><small>" + esc(NICE[g.mat] || "") + "</small></li>").join("");
+  (spec.attachments || []).forEach((a, j) => { GROUP[spec.parts.length + j] = groups.length; groups.push({ name: a.spec.name + (a.place === "held" ? " (held)" : a.place === "on" ? " (on top)" : " (beside)"), count: 1, mat: a.spec.material }); });
+  $("plist").innerHTML = groups.map((g, i) => '<li data-i="' + GROUP.findIndex((x) => x === i) + '"><span>' + esc(g.name) + (g.count > 1 ? " ×" + g.count : "") + "</span><small>" + esc(NICE[g.mat] || "") + "</small></li>").join("");
   $("plist").querySelectorAll("li").forEach((li) => { li.onmouseenter = () => (hoverIdx = +li.dataset.i); li.onmouseleave = () => (hoverIdx = -1); });
   $("dlStl").disabled = false; $("dlJson").disabled = false;
+  const kd = kindOf(spec.template); $("driveBtn").disabled = false; $("driveBtn").innerHTML = ({ ground: "TEST DRIVE", bike: "TEST RIDE", roll: "ROLL IT", hover: "HOVER RIDE", water: "TAKE IT SAILING", plane: "TEST FLIGHT", heli: "TEST FLIGHT", rocket: "LAUNCH IT" }[kd] || "TEST DRIVE") + " &#9654;";
+  $("emptyHint").classList.add("off");
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /* ---------- build flow: ask Gemini, fall back to the library ---------- */
 let busy = false;
+// TEST DRIVE: take what's on the bench out into a desert, forest, plains or the Moon
+document.getElementById("driveBtn").addEventListener("click", async () => {
+  if (!model || DRIVE || busy) return;
+  explode = explodeWant = 0; applyExplode(); $("tExplode").setAttribute("aria-pressed", "false"); buildT = 99;
+  model.userData.inner.children.forEach((pc) => { pc.visible = true; pc.traverse((o) => { if (o.material && !blueprint) { o.material.transparent = o.isLineSegments; o.material.opacity = o.isLineSegments ? .55 : 1; } }); });
+  const { createDrive } = await import("./drive.js");
+  document.body.classList.add("driving"); controls.enabled = false; try { document.activeElement && document.activeElement.blur(); } catch (e) {}
+  DRIVE = createDrive({ renderer, source: model.userData.inner, name: SPEC.name, kind: kindOf(SPEC.template), envTexture: scene.environment,
+    onExit: () => { DRIVE = null; document.body.classList.remove("driving"); controls.enabled = true; resize(); } });
+});
 function toast(t, ok) { const el = $("toast"); el.textContent = t; el.className = "toast on" + (ok ? " ok" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => (el.className = "toast"), 3200); }
 function statusLog(lines, title) { $("stTitle").textContent = title || "DESIGNING"; $("stLog").textContent = lines.join("\n"); $("status").classList.add("on"); }
 async function build(prompt) {
@@ -438,7 +503,7 @@ async function build(prompt) {
     clearTimeout(to);
     const d = await r.json().catch(() => ({}));
     if (r.status === 429) toast("Too many builds in a minute. Using the parts library.");
-    if (d && d.template) { spec = makeFromTemplate(d.template, d.params, d); reviewed = true; if (d.notice) toast(d.notice); if (d.source === "template") source = "template"; }
+    if (d && d.template) { spec = makeFromTemplate(d.template, d.params, d); reviewed = true; if (Array.isArray(d.extras) && d.extras.length) spec.attachments = d.extras.map((e) => ({ spec: makeFromTemplate(e.template, e.params, {}), place: e.place })).filter((a) => a.spec); if (d.notice) toast(d.notice); if (d.source === "template") source = "template"; }
     else if (d && d.part && Array.isArray(d.part.parts)) { spec = d.part; reviewed = !!d.reviewed; }
   } catch (e) { /* offline or slow */ }
   if (!spec && pickTemplate(prompt)) { spec = makeFromTemplate(pickTemplate(prompt), {}); source = "template"; toast("Gemini is busy, so the Garage built it from its own template."); }
@@ -451,7 +516,7 @@ async function build(prompt) {
   buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
   if (source === "gemini") toast((reviewed ? "Designed and double-checked by Gemini: " : "Designed by Gemini: ") + spec.name, true);
   busy = false; $("go").disabled = false;
-  try { const u = new URL(location.href); u.searchParams.set("part", prompt); history.replaceState(null, "", u); } catch (e) {}
+  try { const u = new URL(location.href); if (u.searchParams.has("part")) { u.searchParams.delete("part"); history.replaceState(null, "", u); } } catch (e) {}
 }
 $("form").addEventListener("submit", (e) => { e.preventDefault(); audio(); build($("prompt").value); });
 const EXAMPLES = ["sports car", "motorcycle", "F1 car", "airplane", "helicopter", "mars rover", "rocket", "drone", "V8 engine", "turbocharger", "robot arm", "katana"];
@@ -503,8 +568,10 @@ function applyExplode() {
   model.userData.inner.children.forEach((piece) => { const d = piece.userData.dir || new THREE.Vector3(0, 1, 0); piece.position.copy(d).multiplyScalar(explode * R * .55); if (piece.userData.base) piece.position.add(piece.userData.base); });
 }
 const clock = new THREE.Clock();
+let DRIVE = null;
 function loop() {
   const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
+  if (DRIVE) { DRIVE.update(dt); renderer.render(DRIVE.scene, DRIVE.camera); requestAnimationFrame(loop); return; }
   if (camTween) { camTween.t = Math.min(1, camTween.t + dt / 1.1); const k = 1 - Math.pow(1 - camTween.t, 3); camera.position.lerpVectors(camTween.from, camTween.to, k); controls.target.lerpVectors(camTween.tf, camTween.tt, k); if (camTween.t >= 1) camTween = null; }
   controls.update();
   if (spin && !grabbing) spinner.rotation.y += dt * .35;
@@ -545,9 +612,9 @@ $("back").addEventListener("click", (e) => { if (e.metaKey || e.ctrlKey) return;
 
 // start: a part from the address (?part=...), or the rocket nozzle
 const first = new URLSearchParams(location.search).get("part");
-if (first) build(first); else quick("rocket nozzle");
+if (first) build(first); // otherwise the bay starts empty
 requestAnimationFrame(loop);
-window.__garage = { build, quick, tpl: (id, params) => { const spec = makeFromTemplate(id, params || {}); SPEC = spec; explode = explodeWant = 0; const { size, center } = buildModel(spec); frame(spec, size, center, true); showSheet(spec, "template", size); buildT = 99; return { size: [size.x, size.y, size.z].map(Math.round), n: spec.parts.length }; }, spec: () => SPEC, cam: () => ({ d: Math.round(camera.position.distanceTo(controls.target)), tween: !!camTween }) };
+window.__garage = { build, quick, drive: () => document.getElementById("driveBtn").click(), driveState: () => DRIVE, combo: (id, params, extras) => { const spec = makeFromTemplate(id, params || {}); spec.attachments = (extras || []).map((e) => ({ spec: makeFromTemplate(e.template, e.params || {}), place: e.place })); SPEC = spec; explode = explodeWant = 0; const { size, center } = buildModel(spec); frame(spec, size, center, true); showSheet(spec, "template", size); buildT = 99; return { size: [size.x, size.y, size.z].map(Math.round) }; }, tpl: (id, params) => { const spec = makeFromTemplate(id, params || {}); SPEC = spec; explode = explodeWant = 0; const { size, center } = buildModel(spec); frame(spec, size, center, true); showSheet(spec, "template", size); buildT = 99; return { size: [size.x, size.y, size.z].map(Math.round), n: spec.parts.length }; }, spec: () => SPEC, cam: () => ({ d: Math.round(camera.position.distanceTo(controls.target)), tween: !!camTween }) };
 </script>
 </body>
 </html>
