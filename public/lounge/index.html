@@ -21,6 +21,8 @@ header{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:1
 .neon small{display:block;font-size:.42em;color:#c9f6ff;text-shadow:0 0 6px var(--cyan),0 0 16px var(--cyan);letter-spacing:.2em}
 @keyframes flick{0%,92%,96%,100%{opacity:1}93%,95%{opacity:.55}}
 .hdrBtns{margin-left:auto;display:flex;gap:8px}
+.hdrBtns button.zg{background:#7b3cff;color:#fff;box-shadow:0 0 14px #9b6bff,0 4px 0 #000}
+body.zerog{background:radial-gradient(ellipse at 50% 30%,#4b1f8a 0%,transparent 60%),radial-gradient(ellipse at 15% 100%,#0f2a3a 0%,transparent 50%),repeating-linear-gradient(90deg,#120c1d 0 46px,#140e21 46px 92px),var(--ink)}
 .hdrBtns button{background:var(--panel);padding:6px 10px;font-family:var(--sk);font-size:11px}
 .board{position:fixed;left:50%;top:62px;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch;z-index:4;max-width:96vw}
 .pl{background:#120d22e6;padding:6px 12px;min-width:200px;display:flex;flex-direction:column;gap:3px;border:3px solid #000;opacity:.6;transition:opacity .2s,transform .2s}
@@ -63,7 +65,7 @@ canvas#t{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 <header>
   <a class="back px" id="back" href="../index.html#lounge">&#9664; STATION</a>
   <div class="neon">ZERO LOUNGE<small>POOL &middot; SNOOKER</small></div>
-  <div class="hdrBtns"><button class="px" id="bMusic">JAZZ: ON</button><button class="px" id="bSound">SOUND: ON</button><button class="px" id="bMenu">MENU</button></div>
+  <div class="hdrBtns"><button class="px" id="bGrav" title="Antigravity switch (G)">GRAVITY: ON</button><button class="px" id="bMusic">JAZZ: ON</button><button class="px" id="bSound">SOUND: ON</button><button class="px" id="bMenu">MENU</button></div>
 </header>
 <div class="board" id="board">
   <div class="pl" id="p0"><b id="n0">YOU</b><span class="sc" id="s0"></span><span class="grp" id="g0"></span></div>
@@ -132,7 +134,15 @@ function jazzTick(){if(!ac)return;if(!JAZZ.bus){JAZZ.bus=ac.createGain();JAZZ.bu
 setInterval(jazzTick,60);
 
 /* ===================== table geometry and physics ===================== */
-const W=1000,H=500,FR=230,DRAG=0.32,E_BALL=0.95,E_RAIL=0.75,MAXV=3300;
+const W=1000,H=500,FR0=230,DRAG0=0.32,E_BALL=0.95,MAXV=3300;
+let FR=FR0,DRAG=DRAG0,E_RAIL=0.75,GRAV=true; // GRAVITY OFF = zero-g: balls float, glide further and bounce harder
+/* ---------- rolling: every ball keeps a real 3D orientation (a quaternion) ---------- */
+const qmul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
+const qaxis=(x,y,z,t)=>{const l=Math.hypot(x,y,z)||1,s2=Math.sin(t/2)/l;return [x*s2,y*s2,z*s2,Math.cos(t/2)]};
+const qnorm=(q)=>{const l=Math.hypot(q[0],q[1],q[2],q[3])||1;return [q[0]/l,q[1]/l,q[2]/l,q[3]/l]};
+function qmat(q){const [x,y,z,w]=q;return [1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]}
+const mv=(m,v)=>[m[0]*v[0]+m[1]*v[1]+m[2]*v[2],m[3]*v[0]+m[4]*v[1]+m[5]*v[2],m[6]*v[0]+m[7]*v[1]+m[8]*v[2]];
+function randQ(){const u=Math.random(),v=Math.random()*6.283,w=Math.random()*6.283;return [Math.sqrt(1-u)*Math.sin(v),Math.sqrt(1-u)*Math.cos(v),Math.sqrt(u)*Math.sin(w),Math.sqrt(u)*Math.cos(w)]}
 let R=12,pockets=[],jaws=[],CG=0,MG=0;
 function setupTable(type){
   R=type==="snooker"?8.4:12.2;const pr=type==="snooker"?1.95:2.05,mr=type==="snooker"?1.75:1.85,c=R*0.55;
@@ -150,7 +160,8 @@ function physics(dt){
   const n=Math.max(2,Math.min(30,Math.ceil(maxS*dt/(R*0.35)))),h=dt/n;
   for(let k=0;k<n;k++){
     for(const b of balls){if(b.potted)continue;const s=Math.hypot(b.vx,b.vy);if(s<1e-3){b.vx=b.vy=0;continue}
-      const ns=Math.max(0,s-(FR+DRAG*s)*h),f=ns/s;b.vx*=f;b.vy*=f;b.x+=b.vx*h;b.y+=b.vy*h;b.roll+=ns*h/R}
+      const ns=Math.max(0,s-(FR+DRAG*s)*h),f=ns/s;b.vx*=f;b.vy*=f;b.x+=b.vx*h;b.y+=b.vy*h;
+      if(ns>0){const ux=b.vx/ns,uy=b.vy/ns;b.q=qmul(qaxis(uy,-ux,0,ns*h/R),b.q)}}
     // ball against ball
     for(let i=0;i<balls.length;i++){const a=balls[i];if(a.potted)continue;for(let j=i+1;j<balls.length;j++){const b=balls[j];if(b.potted)continue;
       const dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy,m=2*R;if(d2>=m*m||d2===0)continue;const d=Math.sqrt(d2),nx=dx/d,ny=dy/d,ov=m-d;
@@ -176,7 +187,7 @@ const POOL_COL=["#f4f0e6","#f2c200","#1d4fd1","#d9262c","#5a2c91","#f07a12","#1a
 const SNK={red:["#c8151d",1],yellow:["#f4d31a",2],green:["#1a8a3a",3],brown:["#7a4a22",4],blue:["#1d5fe0",5],pink:["#ff8fb8",6],black:["#121212",7]};
 const SEQ=["yellow","green","brown","blue","pink","black"];
 let SPOTS={};
-function mk(o){return Object.assign({x:0,y:0,vx:0,vy:0,potted:false,roll:0,ang:Math.random()*6.28},o)}
+function mk(o){return Object.assign({x:0,y:0,vx:0,vy:0,potted:false,q:randQ(),h:0,hv:0,float:14+Math.random()*26,ph:Math.random()*6.28,tumble:[Math.random()-0.5,Math.random()-0.5,Math.random()-0.5]},o)}
 function rackPool(){
   const order=[1,2,3,4,5,6,7,9,10,11,12,13,14,15].sort(()=>Math.random()-0.5),pos=[],ax=W*0.75,ay=H/2,dx=R*2*Math.cos(Math.PI/6)+0.3;
   for(let k=0;k<5;k++)for(let j=0;j<=k;j++)pos.push([ax+k*dx,ay+(j-k/2)*(R*2+0.3)]);
@@ -362,18 +373,37 @@ function drawTable(){
   // pockets
   for(const p of pockets){g.fillStyle="#2a1208";g.beginPath();g.arc(p.x,p.y,p.r+5,0,7);g.fill();const pg=g.createRadialGradient(p.x,p.y,1,p.x,p.y,p.r);pg.addColorStop(0,"#000");pg.addColorStop(1,"#0c0806");g.fillStyle=pg;g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill()}
 }
+const WHITE=[246,241,228];
+function hexRGB(h){const n=parseInt(h.slice(1),16);return [n>>16&255,n>>8&255,n&255]}
+function ballTex(b,N){ // paint the visible half of the sphere: stripe band, number spots, cue-ball dot
+  if(!b.tex){b.tex=document.createElement("canvas");b.rgb=hexRGB(b.col)}if(b.tex.width!==N){b.tex.width=b.tex.height=N;b.tq=null}
+  if(b.tq&&Math.abs(b.tq[0]-b.q[0])+Math.abs(b.tq[1]-b.q[1])+Math.abs(b.tq[2]-b.q[2])+Math.abs(b.tq[3]-b.q[3])<0.004)return b.tex;
+  b.q=qnorm(b.q);const ctx=b.tex.getContext("2d"),img=ctx.createImageData(N,N),d=img.data,m=qmat([-b.q[0],-b.q[1],-b.q[2],b.q[3]]),c=b.rgb,half=N/2,dot=b.cue&&G&&G.mode==="8ball";
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const nx=(i+0.5-half)/half,ny=(j+0.5-half)/half,r2=nx*nx+ny*ny;if(r2>1)continue;
+    const nz=-Math.sqrt(1-r2),lx=m[0]*nx+m[1]*ny+m[2]*nz,lz=m[6]*nx+m[7]*ny+m[8]*nz;let col=c;
+    if(b.n){if(Math.abs(lz)>0.87)col=WHITE;else if(b.stripe)col=Math.abs(lx)<0.55?c:WHITE}
+    else if(dot&&lz<-0.955)col=[215,40,40];
+    const k=(j*N+i)*4,edge=Math.min(1,(1-Math.sqrt(r2))*half*1.4);d[k]=col[0];d[k+1]=col[1];d[k+2]=col[2];d[k+3]=255*edge}
+  ctx.putImageData(img,0,0);b.tq=b.q.slice();return b.tex}
 function drawBall(b,x,y,r,alpha){
   g.save();g.globalAlpha=alpha==null?1:alpha;
-  g.fillStyle="rgba(0,0,0,.35)";g.beginPath();g.ellipse(x+r*0.25,y+r*0.32,r*0.95,r*0.8,0,0,7);g.fill();
-  g.beginPath();g.arc(x,y,r,0,7);g.closePath();g.save();g.clip();
-  g.fillStyle=b.stripe?"#f6f1e4":b.col;g.fillRect(x-r,y-r,2*r,2*r);
-  if(b.n){const a=b.ang+b.roll*0.35,cx=x+Math.cos(a)*r*0.35,cy=y+Math.sin(a)*r*0.2;
-    if(b.stripe){g.fillStyle=b.col;g.save();g.translate(x,y);g.rotate(a*0.3);g.fillRect(-r,-r*0.52,2*r,r*1.04);g.restore()}
-    g.fillStyle="#f8f4ea";g.beginPath();g.arc(cx,cy,r*0.46,0,7);g.fill();g.fillStyle="#111";g.font="bold "+Math.round(r*0.62)+"px Arial";g.textAlign="center";g.textBaseline="middle";g.fillText(b.n,cx,cy+0.5)}
-  if(b.cue&&G&&G.mode==="8ball"){g.fillStyle="rgba(220,40,40,.6)";g.beginPath();g.arc(x+Math.cos(b.roll)*r*0.4,y+Math.sin(b.roll*0.7)*r*0.3,r*0.12,0,7);g.fill()}
-  const sh=g.createRadialGradient(x-r*0.35,y-r*0.4,r*0.05,x,y,r*1.05);sh.addColorStop(0,"rgba(255,255,255,.75)");sh.addColorStop(0.25,"rgba(255,255,255,.15)");sh.addColorStop(0.8,"rgba(0,0,0,0)");sh.addColorStop(1,"rgba(0,0,0,.35)");g.fillStyle=sh;g.fillRect(x-r,y-r,2*r,2*r);
+  const hgt=b.h||0;
+  g.fillStyle="rgba(0,0,0,"+(0.35/(1+hgt/30))+")";g.beginPath();g.ellipse(x+r*0.25+hgt*0.35,y+r*0.32+hgt*0.5,r*(0.95+hgt/120),r*(0.8+hgt/140),0,0,7);g.fill();
+  const lift=1+hgt/420;x-=hgt*0.12;y-=hgt*0.3;r*=lift;
+  const N=Math.max(8,Math.round(2*r*scale*dpr));g.imageSmoothingEnabled=true;g.drawImage(ballTex(b,N),x-r,y-r,2*r,2*r);
+  if(b.n){const mm=qmat(b.q);for(const sd of[1,-1]){const w=mv(mm,[0,0,-sd]);if(w[2]>-0.42)continue;
+      const e1=mv(mm,[sd,0,0]),e2=mv(mm,[0,1,0]),vis=Math.min(1,(-w[2]-0.42)*3);
+      g.save();g.globalAlpha*=vis;g.translate(x+w[0]*r,y+w[1]*r);g.transform(e1[0],e1[1],e2[0],e2[1],0,0);g.fillStyle="#111";g.font="bold "+(r*0.58).toFixed(1)+"px Arial";g.textAlign="center";g.textBaseline="middle";g.fillText(b.n,0,r*0.03);g.restore()}}
+  g.beginPath();g.arc(x,y,r,0,7);g.save();g.clip();
+  const sh=g.createRadialGradient(x-r*0.35,y-r*0.4,r*0.05,x,y,r*1.05);sh.addColorStop(0,"rgba(255,255,255,.7)");sh.addColorStop(0.25,"rgba(255,255,255,.12)");sh.addColorStop(0.8,"rgba(0,0,0,0)");sh.addColorStop(1,"rgba(0,0,0,.38)");g.fillStyle=sh;g.fillRect(x-r,y-r,2*r,2*r);
   g.restore();g.restore();
 }
+// zero-g: balls rise and bob, tumbling slowly; turn gravity back on and they drop and bounce
+function floatStep(dt,t){for(const b of balls){if(b.potted)continue;
+  if(GRAV){if(b.h>0||b.hv){b.hv-=1500*dt;b.h+=b.hv*dt;if(b.h<=0){if(b.hv<-70){b.hv=-b.hv*0.42;SND.rail(Math.min(0.6,b.hv/500))}else{b.hv=0}b.h=Math.max(0,b.h)}}}
+  else{const tgt=b.float+Math.sin(t*1.3+b.ph)*5;b.hv+=((tgt-b.h)*5-b.hv*2.2)*dt;b.h+=b.hv*dt;b.q=qmul(qaxis(b.tumble[0],b.tumble[1],b.tumble[2],dt*0.9),b.q)}}}
+function setGravity(on){GRAV=on;FR=on?FR0:FR0*0.35;DRAG=on?DRAG0:DRAG0*0.35;E_RAIL=on?0.75:0.92;$("bGrav").textContent="GRAVITY: "+(on?"ON":"OFF");$("bGrav").classList.toggle("zg",!on);document.body.classList.toggle("zerog",!on);
+  if(!on)for(const b of balls)b.hv=40+Math.random()*60;say(on?"Gravity is back on. Everything drops to the felt.":"Antigravity on! The balls float, glide further and bounce harder.");audio();on?tone(220,0.12,0.4,"sine",80):tone(300,0.1,0.6,"sine",900)}
 function rayCast(cx,cy,ux,uy){let tMin=1e9,hit=null;
   for(const b of balls){if(b.cue||b.potted)continue;const bx=b.x-cx,by=b.y-cy,tc=bx*ux+by*uy;if(tc<0)continue;const d2=bx*bx+by*by-tc*tc,m=4*R*R;if(d2>m)continue;const t=tc-Math.sqrt(m-d2);if(t>0&&t<tMin){tMin=t;hit=b}}
   const walls=[ux>0?(W-R-cx)/ux:ux<0?(R-cx)/ux:1e9,uy>0?(H-R-cy)/uy:uy<0?(R-cy)/uy:1e9];const tw=Math.min(...walls);if(tw<tMin){tMin=tw;hit=null}return {t:tMin,ball:hit}}
@@ -401,6 +431,7 @@ function frame(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
     // CPU aiming animation
     if(G.cpuPlan&&G.state==="aim"){const p=G.cpuPlan;p.t+=dt/1.1;let d=p.to-p.from;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;G.aim=p.from+d*Math.min(1,p.t/0.7*(2-Math.min(1,p.t/0.7)));
       if(p.t>=1){G.cpuPlan=null;G.aim=p.to;shoot(p.to,p.power)}}
+    floatStep(dt,now/1000);
     g.setTransform(scale*dpr,0,0,scale*dpr,ox*dpr,oy*dpr);drawTable();
     for(const b of balls){if(b.potted){if(b.potAt&&b.potAt.t<1){b.potAt.t+=dt*4;const k=b.potAt.t;drawBall(b,b.potAt.fx+(b.potAt.x-b.potAt.fx)*k,b.potAt.fy+(b.potAt.y-b.potAt.fy)*k,R*(1-k*0.5),1-k)}continue}
       if(b.cue&&G.state==="place"&&!G.players[G.cur].cpu){const ok=canPlace(b.x,b.y);g.strokeStyle=ok?"rgba(99,224,139,.9)":"rgba(255,79,94,.9)";g.lineWidth=2;g.beginPath();g.arc(b.x,b.y,R+5,0,7);g.stroke()}
@@ -410,7 +441,7 @@ function frame(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
       if(on){g.fillStyle="#121212";g.beginPath();g.arc(p.x,p.y-p.r-24,11,0,7);g.fill();g.fillStyle="#fff";g.font="bold 12px Arial";g.textAlign="center";g.textBaseline="middle";g.fillText("8",p.x,p.y-p.r-23)}})}
     if(G.state==="place"&&!G.players[G.cur].cpu&&G.place!=="anywhere"){g.fillStyle="rgba(111,227,255,.07)";if(G.place==="kitchen")g.fillRect(0,0,W*0.25,H);else{g.beginPath();g.moveTo(W*0.2065,H/2);g.arc(W*0.2065,H/2,W*0.0818,Math.PI/2,Math.PI*1.5);g.fill()}}
   }
-  else{g.setTransform(scale*dpr,0,0,scale*dpr,ox*dpr,oy*dpr);drawTable();for(const b of balls)if(!b.potted)drawBall(b,b.x,b.y,R)}
+  else{floatStep(dt,now/1000);g.setTransform(scale*dpr,0,0,scale*dpr,ox*dpr,oy*dpr);drawTable();for(const b of balls)if(!b.potted)drawBall(b,b.x,b.y,R)}
   $("pw").style.height=((G&&G.charging?G.charging.p:G&&G.cpuPlan?G.cpuPlan.power:G?G.power:0)*100)+"%";
   requestAnimationFrame(frame)}
 
@@ -460,6 +491,8 @@ $("again").onclick=()=>{audio();newGame()};
 $("toMenu").onclick=()=>{$("over").hidden=true;$("menu").hidden=false};
 $("bMenu").onclick=()=>{$("menu").hidden=false};
 const paintBtns=()=>{$("bMusic").textContent="JAZZ: "+(musicOn?"ON":"OFF");$("bSound").textContent="SOUND: "+(soundOn?"ON":"OFF")};
+$("bGrav").onclick=()=>setGravity(!GRAV);
+addEventListener("keydown",(e)=>{if(e.key==="g"||e.key==="G")setGravity(!GRAV)});
 $("bMusic").onclick=()=>{audio();musicOn=!musicOn;store.set("lounge.jazz",musicOn);paintBtns()};
 $("bSound").onclick=()=>{audio();soundOn=!soundOn;store.set("lounge.sound",soundOn);paintBtns()};
 $("back").addEventListener("click",(e)=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();const href=e.currentTarget.href;document.body.style.transition="opacity .35s";document.body.style.opacity="0";setTimeout(()=>(location.href=href),350)});
