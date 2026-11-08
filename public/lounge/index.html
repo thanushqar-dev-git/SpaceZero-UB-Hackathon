@@ -74,6 +74,8 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   #msg{white-space:normal;font-size:16px;text-align:center;line-height:1.05;padding:5px 10px;width:max-content;max-width:92vw}
   .power{width:16px;right:6px;top:auto;bottom:90px;transform:none;height:min(30vh,220px)}
 }
+/* simple phone version: pool or snooker, adaptive CPU or a friend, gravity and sound */
+@media (max-width:600px),(max-height:500px){#bMusic,#opp [data-o="easy"],#opp [data-o="pro"],#callSeg,.rules,.card > p{display:none!important}.neon small{display:none}}
 @media (max-height:500px){.rules{display:none}.card p{display:none}.modes{grid-template-columns:1fr 1fr}.mode canvas{width:56px}.board{top:44px}.pl{padding:2px 6px}.pl .sc{font-size:16px}.pl .grp{font-size:14px;min-height:14px}.mid{font-size:14px}.mid small.read{font-size:12px}#msg{bottom:6px;font-size:15px;padding:3px 10px}}
 @media (max-width:760px){.pl{min-width:0;padding:5px 8px}.pl b{font-size:11px}.mid{min-width:70px;font-size:16px}.hint{display:none}#msg{bottom:14px;font-size:18px}.board{top:56px}.neon small{display:none}}
 </style>
@@ -317,7 +319,8 @@ function respotEight(b){b.potted=false;b.potAt=null;let x=W*0.75;while(!free(x,H
 function placeCue(where){const c=cueBall();c.potted=false;c.potAt=null;c.vx=c.vy=0;G.state="place";G.place=where;
   if(where==="D"){c.x=W*0.2065-W*0.04;c.y=H/2}else{c.x=W*0.25;c.y=H/2}let k=0;while(!free(c.x,c.y,c)&&k++<200){c.x-=R;c.y+=R*0.3}}
 function canPlace(x,y){if(x<R||x>W-R||y<R||y>H-R)return false;if(G.place==="kitchen"&&x>W*0.25)return false;if(G.place==="D"){const bx=W*0.2065,D=W*0.0818;if(x>bx||Math.hypot(x-bx,y-H/2)>D)return false}return free(x,y,cueBall())}
-const needsCall=()=>G&&G.mode==="8ball"&&callOn&&!G.breakShot&&G.players[G.cur].group&&left(G.players[G.cur].group)===0;
+const PHONE=()=>innerWidth<=600||innerHeight<=500;
+const needsCall=()=>G&&G.mode==="8ball"&&callOn&&!PHONE()&&!G.breakShot&&G.players[G.cur].group&&left(G.players[G.cur].group)===0;
 function shoot(angle,power){if(G.state!=="aim")return;audio();
   if(needsCall()&&G.call==null){if(!G.players[G.cur].cpu){say("Call your pocket for the 8 first: click a pocket.");SND.foul();return}}const v=Math.max(0.03,Math.min(1,power))*MAXV*(G.breakShot&&G.mode==="8ball"?1.08:1),c=cueBall();
   c.vx=Math.cos(angle)*v;c.vy=Math.sin(angle)*v;shot={first:null,potted:[],rails:0,breakShot:G.breakShot,on:G.mode==="snooker"?snookerOn():null,power,call:G.call,cx:c.x,cy:c.y,dist:0};G.state="roll";SND.cue(power);$("msg").dataset.fresh="";}

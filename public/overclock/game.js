@@ -868,7 +868,7 @@
     else if (k === "b" && $("ov").hidden) { brainShown = !brainShown; setBrain(brainShown); }
     else if ((k === " " || k === "f") && $("ov").hidden) { e.preventDefault(); activateShield(); }
     else if (COMBO_KEYS.some((ks) => ks.includes(k))) useCombo(COMBO_KEYS.findIndex((ks) => ks.includes(k)));
-    else if ((k === "p" || k === "escape") && S && S.mode === "play") openLoadout(true);
+    else if ((k === "p" || k === "escape") && S && S.mode === "play") { if (document.documentElement.classList.contains("phone")) phonePause(); else openLoadout(true); }
     else if (k === "w" || k === "arrowup") { e.preventDefault(); move(-1); } else if (k === "s" || k === "arrowdown") { e.preventDefault(); move(1); }
     else if (k === "enter" && !$("lobby").hidden && $("ov").hidden) { e.preventDefault(); openGalaxy(); }
     else if ((k === "enter" || k === " ") && !$("ov").hidden) { e.preventDefault(); const b = $("ov").querySelector(".start") || $("ov").querySelector("button"); if (b) b.click(); }
@@ -1360,7 +1360,7 @@
     S.cd = Math.max(0, S.cd - dt);
     S.laneY += (LANES[S.lane] - S.laneY) * Math.min(1, dt * 14);
     S.brain.lane[S.lane] += dt;
-    if (!S.shieldOn && S.you < 50) { S.shieldOn = true; banner("SHIELD ONLINE! PRESS SPACE"); tune([392, 523, 659, 784], 90); renderShieldBtn(); }
+    if (!S.shieldOn && S.you < 50) { S.shieldOn = true; banner(document.documentElement.classList.contains("phone") ? "SHIELD ONLINE! TAP SHIELD" : "SHIELD ONLINE! PRESS SPACE"); tune([392, 523, 659, 784], 90); renderShieldBtn(); }
     if (S.dShield > 0) {
       const before = S.dShield; S.dShield = Math.max(0, S.dShield - dt);
       if (S.dShield < 1 && Math.floor(before * 4) !== Math.floor(S.dShield * 4)) tone(1320, .05, "square", .05); // last second: warning ticks
@@ -1978,6 +1978,13 @@
   const HOWKEY = "overclock.howto.v1";
   function howTo(next) {
     $("lobby").hidden = true; if (S) S.mode = "title";
+    if (document.documentElement.classList.contains("phone")) { // short version for phones
+      card('<h2>HOW TO PLAY</h2><div class="phHow"><p><b>1</b> Tap <span style="color:var(--laser)">LASER</span>, <span style="color:var(--missile)">MISSILE</span> or <span style="color:var(--emp)">EMP</span> to attack.</p><p><b>2</b> The boss learns your favourite and walls it off. <em>Mix it up.</em></p><p><b>3</b> Red lane = fire coming. Tap <b>&#9650;</b> <b>&#9660;</b> to dodge.</p></div>' +
+        '<div class="row"><button class="start px" id="howGo">' + (next ? "LET'S GO" : "GOT IT") + "</button></div>");
+      try { localStorage.setItem(HOWKEY, "1"); } catch (e) {}
+      $("howGo").onclick = () => { audio(); tone(660, .08, "square", .04); next ? next() : title(); };
+      return;
+    }
     card('<h2>HOW TO PLAY</h2><p>Three things. That\'s all you need.</p><div class="how3">' +
       '<div class="h3s"><b>1</b><h3>ATTACK</h3><p>Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or tap <span style="color:var(--laser)">LASER</span>, <span style="color:var(--missile)">MISSILE</span> or <span style="color:var(--emp)">EMP</span>.</p></div>' +
       '<div class="h3s"><b>2</b><h3>MIX IT UP</h3><p>The boss learns your favourite attack and builds a wall against it. Hit the wall with a <em>different</em> attack, then blast the boss.</p></div>' +
@@ -2110,11 +2117,19 @@
   (function phoneBits() {
     const hud = document.querySelector(".hud"), pb = document.createElement("button");
     pb.className = "btn2 px hudBtn phOnly"; pb.id = "phPause"; pb.textContent = "\u275A\u275A PAUSE"; pb.setAttribute("aria-label", "Pause and loadout");
-    pb.onclick = () => { if (S && S.mode === "play") openLoadout(true); };
+    pb.onclick = () => { if (S && S.mode === "play") phonePause(); };
     hud.insertBefore(pb, hud.querySelector("#musicBtn"));
     const tip = document.createElement("p"); tip.className = "phTip phOnly"; tip.textContent = "Tip: turn your phone sideways for a bigger arena.";
     document.querySelector(".left").appendChild(tip);
   })();
+  // phones get a plain pause menu instead of the combo loadout
+  function phonePause() {
+    S.mode = "pause"; stopVoice(); beamHum(false); stopCharge();
+    card('<h2>PAUSED</h2><p class="small">' + PLANETS[RUN.planet].name + " · " + BN() + " · " + DF().name + '</p><div class="row"><button class="start px" id="phRes">RESUME</button><button class="btn2 px" id="phRetry">RESTART</button><button class="btn2 px" id="phQuit">QUIT</button></div>');
+    $("phRes").onclick = () => { $("ov").hidden = true; S.mode = "play"; lastT = performance.now(); if (S.beam > 0) beamHum(true); };
+    $("phRetry").onclick = () => begin();
+    $("phQuit").onclick = () => title();
+  }
   setInterval(() => { R.classList.toggle("fighting", !!(S && /intro|play|pause|win|lose/.test(S.mode) && $("lobby").hidden)); }, 250);
   function fitScreen() {
     const ph = isPhone(), land = innerWidth > innerHeight;

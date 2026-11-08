@@ -138,6 +138,8 @@ footer{display:none}
 @media (prefers-reduced-motion:reduce){header h1.glitch,.hud .dot{animation:none}.boot{display:none}}
 /* phones */
 html,body{overscroll-behavior:none}
+/* simple phone version: the main rooms only (Space Station Panic needs its own server, so phones skip it) */
+@media (max-width:600px),(max-height:500px){.skinBtn,.skinPanel,.room.r,#fsBtn,.hud .lv{display:none!important}}
 button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 @media (max-width:600px){
   header .eyebrow{display:none}

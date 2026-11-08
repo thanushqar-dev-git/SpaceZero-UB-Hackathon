@@ -724,3 +724,16 @@ html.phone.land .atk.s small { display: none; }
 html.phone .taunt::after { display: none; }
 html.phone .lbAi{display:none}
 @media (max-height:520px){.lobby{align-items:flex-start}.lbInner{padding-bottom:16px}}
+/* ===== simple phone version: only the main things ===== */
+html.phone #lbSettings, html.phone #lbMore, html.phone #lbExtra, html.phone .lbSky, html.phone #musicBtn { display: none !important; }
+html.phone .phHow { display: flex; flex-direction: column; gap: 8px; text-align: left; font-family: var(--crt); font-size: 19px; line-height: 1.1; }
+html.phone .phHow p { margin: 0; }
+html.phone .phHow p > b:first-child { display: inline-grid; place-items: center; width: 22px; height: 22px; background: var(--emp); color: var(--edge); font-family: var(--pix); font-size: 14px; margin-right: 6px; }
+html.phone .card h2 { font-size: 22px; margin: 0; }
+/* the shield only appears once it unlocks (below 50% health) */
+html.phone .atk.s.locked { display: none; }
+html.phone .attacks { display: flex; }
+html.phone .attacks .atk { flex: 1 1 0; }
+html.phone.land .attacks { flex-direction: column; }
+html.phone.port .attacks { flex-direction: row; }
+@media (max-height:520px){ html.phone .lbTitle { font-size: 11vh !important; } html.phone .lbFighter img { max-height: 15vh !important; } html.phone .lbFighter b { font-size: 14px; } html.phone .lbMenu { margin-top: 2px; } html.phone .lbInner { gap: 4px !important; } }
