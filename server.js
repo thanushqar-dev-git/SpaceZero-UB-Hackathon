@@ -59,9 +59,9 @@ function rateLimit(max, windowMs) {
 /* ---------- helpers ---------- */
 /* Gemini with fallbacks: if the chosen model is busy (503/429), missing (404) or slow, try lighter models */
 const GEMINI_MODELS = [...new Set([GEMINI_MODEL, "gemini-flash-lite-latest", "gemini-flash-latest"])];
-async function geminiFetch(init, perModelMs = 2400) {
+async function geminiFetch(init, perModelMs = 2400, models = GEMINI_MODELS) {
   const outer = init.signal; let last;
-  for (const m of GEMINI_MODELS) {
+  for (const m of models) {
     if (outer?.aborted) break;
     const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), perModelMs), stop = () => ctrl.abort();
     outer?.addEventListener("abort", stop);
@@ -427,20 +427,33 @@ setInterval(() => {
   }
 }, 250);
 
-/* ---------- Gemini: the 3D garage (text -> a part built from simple measured shapes) ---------- */
-const PART_SHAPES = new Set(["box", "cylinder", "sphere", "torus", "tube", "lathe", "gear"]);
+/* ---------- Gemini: the 3D garage (text -> a part built from simple measured shapes) ----------
+   Two passes: Gemini drafts the part, then reviews its own draft like an engineer and fixes it. The server validates every number. */
+const PART_SHAPES = new Set(["box", "cylinder", "sphere", "torus", "tube", "lathe", "gear", "extrude", "capsule"]);
 const PART_MATERIALS = new Set(["steel", "aluminum", "titanium", "carbon", "rubber", "copper", "gold", "plastic", "glass"]);
-const PART_PROMPT = `You are a mechanical design assistant inside a hackathon app called "the Garage". The user names a part (rocket, car, drone, robot, space or everyday hardware). Design it as an assembly of simple solid shapes, in millimetres, with Y as the up axis.
-Reply with JSON only, matching:
-{"name": string (2-4 words), "description": string (one plain sentence, max 22 words, what it does), "material": one of steel|aluminum|titanium|carbon|rubber|copper|gold|plastic|glass,
- "assemblyRotation": [rx,ry,rz] degrees applied to the whole part at the end (e.g. [90,0,0] to stand a wheel up),
- "parts": [ { "name": string, "shape": "box"|"cylinder"|"sphere"|"torus"|"tube"|"lathe"|"gear",
-   "dims": object, "position": [x,y,z], "rotation": [rx,ry,rz] degrees, "material": optional material, "color": optional "#rrggbb",
-   "repeat": optional {"count": 2-36, "radius": mm} to copy the part evenly around the Y axis } ] }
-Shape dims: box {width,height,depth}; cylinder {radiusTop,radiusBottom,height} (axis = Y; radiusTop 0 makes a cone); sphere {radius}; torus {radius,tube} (ring lies flat in the XZ plane); tube {outerRadius,innerRadius,height} (hollow pipe along Y); lathe {profile:[[radius,y],...] 3-24 points, revolved around Y, use it for bells, nozzles, domes, tanks, cones, bottles, pistons}; gear {radius,teeth,toothDepth,thickness,hole} (flat spur gear, axis Y).
-Rules: 8-20 parts with real detail (bolts, rings, ribs, brackets). Realistic proportions and real-world sizes. Parts must touch or overlap so the assembly is one connected object. Name every part clearly (e.g. "Combustion chamber", "Lug nut"). Keep numbers simple.
-Axis rules (important): build round things lying flat with their axis along Y (wheels, gears, discs, propellers), then use assemblyRotation [90,0,0] if it should stand up. repeat puts each copy at distance "radius" along +X and turns the copies around Y, so a spoke, blade or fin must have its LONG side along X (box width = length) with radius about half way out from the centre; bolts and holes use a small cylinder with radius = the bolt circle. Never use repeat with radius 0 for spokes.
-Example for "bike wheel" (shortened): {"name":"Bicycle Wheel","description":"A spoked wheel with a rubber tire.","material":"aluminum","assemblyRotation":[90,0,0],"parts":[{"name":"Tire","shape":"torus","dims":{"radius":330,"tube":18},"position":[0,0,0],"rotation":[0,0,0],"material":"rubber"},{"name":"Rim","shape":"tube","dims":{"outerRadius":315,"innerRadius":300,"height":20},"position":[0,0,0],"rotation":[0,0,0]},{"name":"Spoke","shape":"box","dims":{"width":280,"height":2,"depth":2},"position":[0,0,0],"rotation":[0,0,0],"material":"steel","repeat":{"count":32,"radius":160}},{"name":"Hub","shape":"cylinder","dims":{"radiusTop":20,"radiusBottom":20,"height":90},"position":[0,0,0],"rotation":[0,0,0]}]}`;
+const PART_MODELS = [...new Set([envv("GEMINI_PART_MODEL") || GEMINI_MODEL, "gemini-flash-latest", "gemini-pro-latest"])];
+const PART_RULES = `You are a mechanical design assistant inside a hackathon app called "the Garage". The user names a part (rocket, car, drone, robot, space or everyday hardware). Design it as an assembly of solid shapes, in millimetres, with Y as the up axis and the part centred near x=0, z=0.
+Reply with JSON only:
+{"name": string (2-4 words), "description": string (one plain sentence, max 22 words), "material": steel|aluminum|titanium|carbon|rubber|copper|gold|plastic|glass,
+ "assemblyRotation": [rx,ry,rz] degrees applied to the whole part at the end,
+ "parts": [ { "name": string, "shape": one of the shapes below, "dims": object, "position": [x,y,z], "rotation": [rx,ry,rz] degrees,
+   "material": optional, "color": optional "#rrggbb",
+   "repeat": optional {"count": 2-36, "radius": mm} copies the part evenly AROUND the Y axis,
+   "array": optional {"count": 2-24, "step": [dx,dy,dz]} copies the part in a straight row,
+   "mirror": optional "x" | "z" | "xz" adds mirrored copies across that plane } ] }
+Shapes (all centred on their position):
+- box {width (X), height (Y), depth (Z)}
+- cylinder {radiusTop, radiusBottom, height} axis along Y (radiusTop 0 = cone)
+- capsule {radius, length} rounded rod along Y
+- sphere {radius}
+- torus {radius, tube} ring lying flat in the XZ plane
+- tube {outerRadius, innerRadius, height} hollow pipe along Y
+- lathe {profile: [[radius, y], ...] 3-24 points} revolved around Y: bells, nozzles, domes, tanks, cones, bottles, pistons
+- gear {radius, teeth, toothDepth, thickness, hole} flat spur gear, axis Y
+- extrude {points: [[x, z], ...] 3-40 points of a flat outline, height, holes: optional [{"x","z","r"}]} a flat plate/bracket/fin outline in the XZ plane extruded up along Y
+Rules: 8-22 parts with real engineering detail (bolts, ribs, flanges, brackets, bearings). Real-world sizes and proportions. Every part must touch or overlap another so it is ONE connected object (no floating parts). Name every part clearly.
+Axis rules: round things lie flat with their axis on Y (wheels, gears, discs, propellers) and get assemblyRotation [90,0,0] to stand up. For repeat, the copy sits at distance "radius" along +X, so a spoke, blade or fin must have its LONG side along X (box width or extrude outline) with radius about halfway out; never use repeat with radius 0 unless position already offsets it. Bolts on a circle: small cylinders with repeat radius = bolt circle radius. Use mirror for left/right pairs (legs, wings, arms).`;
+const PART_EXAMPLE = `Example (shortened) for "bike wheel": {"name":"Bicycle Wheel","description":"A spoked wheel with a rubber tire.","material":"aluminum","assemblyRotation":[90,0,0],"parts":[{"name":"Tire","shape":"torus","dims":{"radius":330,"tube":18},"position":[0,0,0],"rotation":[0,0,0],"material":"rubber"},{"name":"Rim","shape":"tube","dims":{"outerRadius":315,"innerRadius":300,"height":20},"position":[0,0,0],"rotation":[0,0,0]},{"name":"Spoke","shape":"box","dims":{"width":280,"height":2,"depth":2},"position":[0,0,0],"rotation":[0,0,0],"material":"steel","repeat":{"count":32,"radius":160}},{"name":"Hub","shape":"cylinder","dims":{"radiusTop":20,"radiusBottom":20,"height":90},"position":[0,0,0],"rotation":[0,0,0]}]}`;
 const clampN = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
 const vec3 = (a, lim, d = 0) => (Array.isArray(a) ? [0, 1, 2].map((i) => clampN(a[i], -lim, lim, d)) : [d, d, d]);
 function cleanPart(spec) {
@@ -448,45 +461,63 @@ function cleanPart(spec) {
   const str = (v, n) => (typeof v === "string" ? v.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n) : "");
   const mat = (m) => (PART_MATERIALS.has(m) ? m : undefined);
   const parts = [];
-  for (const p of spec.parts.slice(0, 40)) {
+  for (const p of spec.parts.slice(0, 48)) {
     if (!p || !PART_SHAPES.has(p.shape)) continue;
     const d = p.dims || {}, n = (k, lo, hi, def) => clampN(d[k], lo, hi, def);
     let dims;
     if (p.shape === "box") dims = { width: n("width", .5, 5000, 20), height: n("height", .5, 5000, 20), depth: n("depth", .5, 5000, 20) };
     else if (p.shape === "cylinder") dims = { radiusTop: n("radiusTop", 0, 3000, 10), radiusBottom: n("radiusBottom", 0, 3000, 10), height: n("height", .5, 8000, 20) };
+    else if (p.shape === "capsule") dims = { radius: n("radius", .5, 2000, 10), length: n("length", 0, 8000, 40) };
     else if (p.shape === "sphere") dims = { radius: n("radius", .5, 3000, 10) };
     else if (p.shape === "torus") dims = { radius: n("radius", 1, 3000, 30), tube: n("tube", .3, 1000, 5) };
     else if (p.shape === "tube") { const o = n("outerRadius", 1, 3000, 20); dims = { outerRadius: o, innerRadius: Math.min(o * .97, n("innerRadius", 0, 3000, o * .7)), height: n("height", .5, 8000, 20) }; }
     else if (p.shape === "gear") { const r = n("radius", 3, 2000, 40); dims = { radius: r, teeth: Math.round(n("teeth", 6, 120, 20)), toothDepth: n("toothDepth", .5, r * .4, r * .12), thickness: n("thickness", .5, 2000, 10), hole: Math.min(r * .8, n("hole", 0, 2000, r * .2)) }; }
     else if (p.shape === "lathe") { const pr = Array.isArray(d.profile) ? d.profile.slice(0, 32).map((q) => [clampN(q && q[0], 0, 3000, 0), clampN(q && q[1], -8000, 8000, 0)]) : []; if (pr.length < 3) continue; dims = { profile: pr }; }
-    const rep = p.repeat && Number.isFinite(+p.repeat.count) ? { count: Math.round(clampN(p.repeat.count, 1, 36, 1)), radius: clampN(p.repeat.radius, 0, 5000, 0) } : null;
-    parts.push({ name: str(p.name, 40) || p.shape, shape: p.shape, dims, position: vec3(p.position, 8000), rotation: vec3(p.rotation, 360), material: mat(p.material), color: /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : undefined, repeat: rep && rep.count > 1 ? rep : undefined });
+    else if (p.shape === "extrude") {
+      const pts = Array.isArray(d.points) ? d.points.slice(0, 48).map((q) => [clampN(q && q[0], -5000, 5000, 0), clampN(q && q[1], -5000, 5000, 0)]) : []; if (pts.length < 3) continue;
+      const holes = Array.isArray(d.holes) ? d.holes.slice(0, 24).map((h) => ({ x: clampN(h && h.x, -5000, 5000, 0), z: clampN(h && h.z, -5000, 5000, 0), r: clampN(h && h.r, .3, 2000, 3) })) : [];
+      dims = { points: pts, height: n("height", .3, 5000, 5), holes };
+    }
+    let rep = p.repeat && Number.isFinite(+p.repeat.count) ? { count: Math.round(clampN(p.repeat.count, 1, 36, 1)), radius: clampN(p.repeat.radius, 0, 5000, 0) } : null;
+    const position = vec3(p.position, 8000), rotation = vec3(p.rotation, 360);
+    // common slip: spokes/blades repeated with radius 0 and no offset -> push each copy out by half its length
+    if (rep && rep.count > 1 && rep.radius === 0 && Math.abs(position[0]) < 1 && Math.abs(position[2]) < 1 && p.shape === "box" && dims.width > dims.depth * 1.8) rep.radius = dims.width / 2;
+    const arr = p.array && Number.isFinite(+p.array.count) ? { count: Math.round(clampN(p.array.count, 1, 24, 1)), step: vec3(p.array.step, 3000) } : null;
+    const mirror = ["x", "z", "xz"].includes(p.mirror) ? p.mirror : undefined;
+    parts.push({ name: str(p.name, 40) || p.shape, shape: p.shape, dims, position, rotation, material: mat(p.material), color: /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : undefined,
+      repeat: rep && rep.count > 1 ? rep : undefined, array: arr && arr.count > 1 ? arr : undefined, mirror });
   }
   if (!parts.length) return null;
   return { name: str(spec.name, 40) || "Custom part", description: str(spec.description, 200), material: mat(spec.material) || "aluminum", assemblyRotation: vec3(spec.assemblyRotation, 360), parts };
 }
+async function askGeminiJSON(system, user, signal) {
+  const r = await geminiFetch({
+    method: "POST", signal, headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 12000, temperature: 0.35 } }),
+  }, 24000, PART_MODELS);
+  if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
+  const data = await r.json(), text = data?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || "";
+  try { return JSON.parse(text); } catch { const m = text.match(/\{[\s\S]*\}/); if (m) try { return JSON.parse(m[0]); } catch {} }
+  return null;
+}
 app.post("/api/part", rateLimit(12, 60_000), async (req, res) => {
   const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.replace(/\s+/g, " ").trim().slice(0, 140) : "";
+  const review = req.body?.review !== false;
   if (!prompt) return res.status(400).json({ error: "Type a part name." });
   if (!GEMINI_KEY) return res.json({ part: null, source: "offline" });
   try {
-    const data = await withTimeout(async (signal) => {
-      const r = await geminiFetch({
-        method: "POST", signal,
-        headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: PART_PROMPT }] },
-          contents: [{ role: "user", parts: [{ text: "Design this part: " + prompt }] }],
-          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 6000, temperature: 0.4 },
-        }),
-      }, 20000);
-      if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
-      return r.json();
-    }, 45000);
-    const text = data?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || "";
-    let spec = null; try { spec = JSON.parse(text); } catch { const m = text.match(/\{[\s\S]*\}/); if (m) try { spec = JSON.parse(m[0]); } catch {} }
-    const part = cleanPart(spec);
-    res.json({ part, source: part ? "gemini" : "offline", why: part ? undefined : "could not read the design" });
+    const out = await withTimeout(async (signal) => {
+      const draft = cleanPart(await askGeminiJSON(PART_RULES + "\n" + PART_EXAMPLE, "Design this part: " + prompt, signal));
+      if (!draft || !review) return { part: draft, reviewed: false };
+      try { // second pass: check and fix the draft
+        const fixed = cleanPart(await askGeminiJSON(PART_RULES, `Here is a draft design for "${prompt}". Review it like a mechanical engineer and return the corrected full JSON in the same format.
+Check: every part touches another (move floating parts so they connect); orientations follow the axis rules (spokes/blades long side on X, round parts on Y); proportions match the real object; important features are not missing (add up to 6 parts if needed); nothing is absurdly big or small. Keep everything that is already right.
+Draft: ${JSON.stringify(draft)}`, signal));
+        if (fixed && fixed.parts.length >= Math.min(4, draft.parts.length)) return { part: fixed, reviewed: true };
+      } catch (e) { console.warn("[part] review skipped:", e.message); }
+      return { part: draft, reviewed: false };
+    }, 55000);
+    res.json({ part: out.part, reviewed: out.reviewed, source: out.part ? "gemini" : "offline", why: out.part ? undefined : "could not read the design" });
   } catch (err) {
     console.warn("[part] fallback:", err.message);
     res.json({ part: null, source: "offline", why: String(err.message || err).slice(0, 220) });

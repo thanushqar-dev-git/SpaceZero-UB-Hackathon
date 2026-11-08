@@ -146,7 +146,7 @@ footer{display:none}
       <p class="eyebrow">UB HACKING 2026 <span>·</span> INTO THE HACKOSMOS</p>
       <h1>SPACE STATION <em>ZERO</em></h1>
     </div>
-    <p class="how">Click the <b>console</b> to fight the AI boss, the <b>window</b> to explore the real sky, the <b>radio</b> to fix the station with a friend, or the <b>garage hatch</b> to design 3D parts.</p>
+    <p class="how">Click the <b>console</b> to fight the AI boss, the <b>window</b> to explore the real sky, the <b>radio</b> to fix the station with a friend, or the <b>garage door</b> to design 3D parts.</p>
   </header>
 
   <div class="hud" id="hud">
@@ -167,13 +167,13 @@ footer{display:none}
     <button class="spot" data-room="window" aria-label="Observation window: open the star map"></button>
     <button class="spot" data-room="window" data-box="214,82,292,154" aria-label="Telescope: look at the real sky"></button>
     <button class="spot" data-room="radio" aria-label="Radio: play Space Station Panic with a friend"></button>
-    <button class="spot" data-room="garage" aria-label="Garage hatch: design 3D parts"></button>
+    <button class="spot" data-room="garage" aria-label="Garage door: design 3D parts"></button>
     <button class="skinBtn px" id="skinBtn" aria-expanded="false" aria-controls="skinPanel">SKINS</button>
     <div class="skinPanel px" id="skinPanel" hidden><b>Pick a suit</b><div class="skinGrid" id="skinGrid"></div></div>
     <div class="astroHit" id="astroHit" title="Grab me! Spin me around!" aria-hidden="true"></div>
     <div class="sign c" data-room="console"><b><span class="long">BATTLE </span>CONSOLE</b><small>fight the AI boss</small></div>
     <div class="sign w" data-room="window"><b><span class="long">OBSERVATION </span>WINDOW</b><small>the real sky above you</small></div>
-    <div class="sign g" data-room="garage"><b>GARAGE</b><small>type a part, get 3D</small></div>
+    <div class="sign g" data-room="garage"><b>GARAGE</b><small>3D parts</small></div>
     <div class="sign r" data-room="radio"><b>RADIO</b><small>2-player rescue</small></div>
     <div class="sign w skytag" data-room="window"><b>REAL SKY</b><small id="skyPlace">live above you</small></div>
     <div class="bubble" id="bubble" hidden></div>
@@ -206,7 +206,7 @@ const ROOMS={
 };
 const NOT_READY="No signal yet. The repair crew is still on the way.";
 ROOMS.radio={href:"repair/index.html",ready:true,x:236,cx:239,cy:52,box:[218,30,262,72],sign:[233,30],line:"Incoming call... the station needs fixing!"};
-ROOMS.garage={href:"garage/index.html",ready:true,x:190,cx:190,cy:162,box:[164,146,216,172],sign:[190,147],line:"Going down to the garage!"};
+ROOMS.garage={href:"garage/index.html",ready:true,x:298,cx:300,cy:96,box:[280,50,318,138],sign:[300,51],line:"To the garage!"};
 const ORDER=["console","window","radio","garage"];
 
 /* ---------- canvas ---------- */
@@ -410,25 +410,27 @@ function drawScope(t,hot){
   const gl=0.55+0.45*Math.sin(t*1.7);g.fillStyle=`rgba(111,227,255,${0.55+0.35*gl})`;g.fillRect(44,-5,1,10);
   g.fillStyle=C.edge;g.fillRect(-22,-3,9,6);g.fillStyle=C.dim;g.fillRect(-21,-2,7,4);
   g.fillStyle=C.edge;g.fillRect(4,-12,16,4);g.fillStyle=C.metal2;g.fillRect(5,-11,14,2);g.restore();
-  // wall screen: a tiny live star chart
-  R(276,40,34,26,C.metal);outline(276,40,309,65,C.edge);R(278,42,30,22,"#061418");
-  for(let i=0;i<9;i++){const x=279+((i*37)%28),y=43+((i*53)%20),on=(Math.floor(t*1.5)+i)%5!==0;R(x,y,1,1,on?"#cfe3ff":"#3a4a6a")}
-  line(282,58,288,50,"#2c3c64");line(288,50,296,54,"#2c3c64");line(296,54,303,46,"#2c3c64");
 }
 
-/* ---------- floor hatch down to the garage ---------- */
-let hatch=0,hatchWant=0;
-function drawHatch(t,hot){
-  const x0=168,y0=158,w=44,h=10,o=hatch;
-  R(x0-3,y0-3,w+6,h+6,C.edge);
-  for(let i=0;i<w+6;i+=4){R(x0-3+i,y0-3,2,2,C.emp);R(x0-3+i,y0+h+1,2,2,C.emp)}
-  if(o>0.01){R(x0,y0,w,h,"#04161c");const gr=g.createLinearGradient(0,y0-40*o,0,y0+h);gr.addColorStop(0,"rgba(255,154,60,0)");gr.addColorStop(1,`rgba(255,154,60,${0.5*o})`);g.fillStyle=gr;g.fillRect(x0+4,y0-40*o,w-8,40*o+h);
-    for(let i=0;i<5;i++)R(x0+4+i*9,y0+3+((Math.floor(t*6)+i)%3),3,1,"#ff9a3c")}
-  const dw=Math.round(w/2*(1-o));
-  if(dw>0){R(x0,y0,dw,h,hot?"#5a5490":C.metal);R(x0+w-dw,y0,dw,h,hot?"#5a5490":C.metal);
-    for(let i=2;i<dw;i+=4){R(x0+i,y0+2,1,h-4,C.dark);R(x0+w-1-i,y0+2,1,h-4,C.dark)}
-    R(x0+dw-1,y0,1,h,C.edge);R(x0+w-dw,y0,1,h,C.edge)}
-  R(x0+w/2-3,y0-6,6,3,Math.floor(t*2)%2?"#ff9a3c":"#7a3e10"); // beacon
+/* ---------- sliding door to the garage (right wall) ---------- */
+let door=0,doorWant=0;
+function drawDoor(t,hot){
+  const x0=284,y0=54,w=32,h=82,o=door;
+  R(x0-3,y0-3,w+6,h+3,C.edge);R(x0-2,y0-2,w+4,2,C.metal2);R(x0-2,y0-2,2,h+2,C.metal);R(x0+w,y0-2,2,h+2,C.metal);
+  // the garage behind the door: warm light, a workbench and a hanging part
+  R(x0,y0,w,h,"#140d08");const gr=g.createLinearGradient(0,y0,0,y0+h);gr.addColorStop(0,"rgba(255,154,60,.08)");gr.addColorStop(1,"rgba(255,154,60,.45)");g.fillStyle=gr;g.fillRect(x0,y0,w,h);
+  R(x0+3,y0+h-22,w-6,3,"#5a3a20");R(x0+5,y0+h-19,2,19,"#3a2614");R(x0+w-7,y0+h-19,2,19,"#3a2614");
+  R(x0+12,y0+18,1,14,"#7a5a3a");disc(x0+12,y0+38,5,"#b98b5a");disc(x0+12,y0+38,2,"#140d08");
+  for(let i=0;i<4;i++)R(x0+4+i*7,y0+h-25,3,3,(Math.floor(t*3)+i)%4?"#ff9a3c":"#ffd43b");
+  // the door panel slides up
+  const ph=Math.round(h*(1-o));
+  if(ph>0){const top=y0;R(x0,top,w,ph,hot?"#57528c":C.metal);
+    for(let y=top+6;y<top+ph-4;y+=8){R(x0+1,y,w-2,1,C.dark);R(x0+1,y+1,w-2,1,hot?"#6b66a6":C.metal2)}
+    if(ph>10){for(let i=0;i<w;i+=4){R(x0+i,top+ph-4,2,3,C.emp);R(x0+i+2,top+ph-4,2,3,"#2d2a14")}}
+    if(ph>40){R(x0+10,top+14,12,7,C.edge);R(x0+11,top+15,10,5,"#3a2a18");R(x0+11,top+15,10,1,"#ff9a3c")}
+    R(x0,top+ph-1,w,1,C.edge)}
+  // keypad beside the door
+  R(276,92,6,10,C.edge);R(277,93,4,8,C.dark);R(278,94,2,2,Math.floor(t*2)%2?"#ff9a3c":"#7a3e10");R(278,97,2,1,C.dim);R(278,99,2,1,C.dim);
 }
 
 /* ---------- wall radio (Space Station Panic) ---------- */
@@ -528,7 +530,7 @@ const spots=[...document.querySelectorAll(".spot")],signs=[...document.querySele
 let hot=null,busy=false,hotGlow=0;
 const pct=(v,of)=>v/of*100+"%";
 for(const s of spots){const r=ROOMS[s.dataset.room];const [x0,y0,x1,y1]=s.dataset.box?s.dataset.box.split(",").map(Number):r.box;Object.assign(s.style,{left:pct(x0,W),top:pct(y0,H),width:pct(x1-x0,W),height:pct(y1-y0,H)})}
-for(const s of signs){const r=ROOMS[s.dataset.room];const at=s.classList.contains("skytag")?[292,38]:r.sign;s.style.left=pct(at[0],W);s.style.top=pct(at[1],H)}
+for(const s of signs){const r=ROOMS[s.dataset.room];const at=s.classList.contains("skytag")?[244,86]:r.sign;s.style.left=pct(at[0],W);s.style.top=pct(at[1],H)}
 if(window.RealSky){const pl=String(window.RealSky.place().place||"").split(",")[0];const el=document.getElementById("skyPlace");const tg=window.RealSky.best&&window.RealSky.best();
   if(el)el.textContent=tg?"tracking "+tg.name+" now":"live above "+pl;const hb=el&&el.previousElementSibling;if(hb&&tg)hb.textContent="TELESCOPE"}
 function setHot(k){hot=k;for(const el of signs)el.classList.toggle("on",el.dataset.room===k);for(const el of cards)el.classList.toggle("on",el.dataset.room===k)}
@@ -539,7 +541,7 @@ scene.addEventListener("click",e=>{if(busy)return;const r=scene.getBoundingClien
 addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const i="1234".indexOf(e.key);if(i>=0)go(ORDER[i])});
 /* walk the astronaut with the keyboard */
 const KEYS={l:false,r:false};let keyHintShown=false;
-function nearestRoom(){const x=astro.x;return x<118?"console":x<166?"window":x<214?"garage":x<262?"radio":"window"} // every spot on the floor is next to something
+function nearestRoom(){const x=astro.x;return x<118?"console":x<214?"window":x<256?"radio":x<280?"window":"garage"} // every spot on the floor is next to something
 addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||busy||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase();
   if(k==="a"||k==="arrowleft"){KEYS.l=true;e.preventDefault()}
   else if(k==="d"||k==="arrowright"){KEYS.r=true;e.preventDefault()}
@@ -609,7 +611,7 @@ function go(k){if(busy)return;const r=ROOMS[k];setHot(k);blip(660);astro.tx=r.x;
 function arrive(k){const r=ROOMS[k];astro.face="back";busy=true;say(r.line,1600);blip(880,0.12);later(300,()=>SFX.whoosh(true));if(k==="radio")SFX.static();
   later(450,()=>scene.classList.add("zooming"));
   if(k==="window")return lookThroughScope(r);
-  if(k==="garage"){astro.face="front";hatchWant=1;blip(420,0.1);SFX.hiss();later(450,()=>{astro.sinkWant=48;blip(260,0.2);SFX.thud()});later(350,()=>camTo(190,150,3.0,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
+  if(k==="garage"){astro.face="back";doorWant=1;blip(420,0.1);SFX.hiss();later(350,()=>camTo(296,96,2.7,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
   if(k==="radio"){later(250,()=>camTo(241,52,4.2,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
   // battle console: glide into the monitor, then an old-TV power-off
   later(300,()=>camTo(61,75,4.4,1250));
@@ -706,8 +708,8 @@ function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(no
   hotGlow+=((hot&&!busy?1:0)-hotGlow)*Math.min(1,dt*8);
   if(hotGlow>0.02&&hot){const k=hotGlow*(0.85+0.15*Math.sin(t*3));
     const glow=(x,y,r,rgb)=>{const gr=g.createRadialGradient(x,y,r*0.15,x,y,r);gr.addColorStop(0,`rgba(${rgb},${0.42*k})`);gr.addColorStop(0.55,`rgba(${rgb},${0.2*k})`);gr.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)};
-    if(hot==="window"){glow(WX,WY,WR+26,"255,212,59");glow(254,122,46,"255,212,59")}else if(hot==="radio")glow(241,52,36,"99,224,139");else if(hot==="garage")glow(190,160,34,"255,154,60");else{glow(61,78,74,"255,212,59")}}
-  drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");drawRadio(t,hot==="radio");hatch+=(hatchWant-hatch)*Math.min(1,dt*4);drawHatch(t,hot==="garage");
+    if(hot==="window"){glow(WX,WY,WR+26,"255,212,59");glow(254,122,46,"255,212,59")}else if(hot==="radio")glow(241,52,36,"99,224,139");else if(hot==="garage")glow(300,96,46,"255,154,60");else{glow(61,78,74,"255,212,59")}}
+  drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");drawRadio(t,hot==="radio");door+=(doorWant-door)*Math.min(1,dt*3.5);drawDoor(t,hot==="garage");
   present(t,dt);bloomG.drawImage(cv,0,0,320,180);placeBubble();requestAnimationFrame(frame)}
 const bloomG=document.getElementById("bloom").getContext("2d");
 function reset(){busy=false;scene.classList.remove("zooming");astro.face="front";astro.goal=null;astro.peekWant=0;SCOPE.focus=0;setHot(null);crtFx=null;fit();
@@ -715,16 +717,16 @@ function reset(){busy=false;scene.classList.remove("zooming");astro.face="front"
   if(from==="telescope"){ // coming back out of the telescope
     astro.x=astro.tx=ROOMS.window.x;astro.face="back";astro.peek=astro.peekWant=1;camTo(WX,WY+2,3.7,0);
     scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
-    later(250,()=>camTo(160,90,1,1500));later(1150,()=>{astro.peekWant=0;astro.face="front";scene.classList.remove("zooming")});later(1500,()=>{astro.tx=214;say("Back on deck.",1800)})}
+    later(250,()=>camTo(160,90,1,1500));later(1150,()=>{astro.peekWant=0;astro.face="front"});later(1750,()=>scene.classList.remove("zooming"));later(1500,()=>{astro.tx=214;say("Back on deck.",1800)})}
   else if(from==="console"){ // back from the fight: the monitor powers on and the camera pulls back
     astro.x=astro.tx=ROOMS.console.x;astro.face="back";camTo(61,75,4.4,0);scene.classList.add("zooming");fade.classList.add("off");crtFx={mode:"on",t:0};
     later(500,()=>camTo(160,90,1,1400));later(1300,()=>{astro.face="front";scene.classList.remove("zooming")});later(1600,()=>{astro.tx=112})}
   else if(from==="garage"){ // back up through the hatch
-    astro.x=astro.tx=ROOMS.garage.x;hatch=hatchWant=1;astro.sink=48;astro.sinkWant=48;later(200,()=>{astro.sinkWant=0});camTo(190,150,3.0,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
-    later(250,()=>camTo(160,90,1,1500));later(1300,()=>{hatchWant=0});later(1150,()=>scene.classList.remove("zooming"));later(1500,()=>{astro.tx=150;say("Back from the garage.",1800)})}
+    astro.x=astro.tx=ROOMS.garage.x;door=doorWant=1;camTo(296,96,2.7,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
+    later(250,()=>camTo(160,90,1,1500));later(700,()=>{astro.tx=262});later(1700,()=>{doorWant=0;SFX.hiss()});later(1750,()=>scene.classList.remove("zooming"));later(1600,()=>say("Back from the garage.",1800))}
   else if(from==="radio"){ // back from the radio game: the camera pulls back from the radio
     astro.x=astro.tx=ROOMS.radio.x;astro.face="back";camTo(241,52,4.2,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
-    later(250,()=>camTo(160,90,1,1500));later(1150,()=>{astro.face="front";scene.classList.remove("zooming")});later(1500,()=>{astro.tx=200;say("Station fixed. For now.",1800)})}
+    later(250,()=>camTo(160,90,1,1500));later(1150,()=>{astro.face="front"});later(1750,()=>scene.classList.remove("zooming"));later(1500,()=>{astro.tx=200;say("Station fixed. For now.",1800)})}
   else{camTo(160,92,1.07,0);requestAnimationFrame(()=>fade.classList.add("off"));later(80,()=>camTo(160,90,1,1600,EASE.out))}}
 /* ---------- full-screen extras: ambient glow, live HUD, full-screen button, boot text ---------- */
 const amb=document.getElementById("amb"),ag=amb.getContext("2d");let ambN=0;
