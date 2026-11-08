@@ -221,7 +221,31 @@
   const HKEY = "overclock.hangar.v1";
   let HANGAR = { drone: "scout", boss: "hex" };
   try { const v = JSON.parse(localStorage.getItem(HKEY)); if (v && DRONES.some((d) => d.id === v.drone) && BOSSES.some((b) => b.id === v.boss)) HANGAR = { drone: v.drone, boss: v.boss }; } catch (e) {}
-  const curBoss = () => BOSSES.find((b) => b.id === HANGAR.boss) || BOSSES[0];
+  /* ===================== CAMPAIGN: planets (each with its own constellation) and difficulty ===================== */
+  const PLANETS = [
+    { id: "luna", name: "LUNA OUTPOST", boss: "hex", con: "Ori", tint: null, hp: 1, blurb: "Earth's Moon. Under Orion, the hunter." },
+    { id: "mars", name: "MARS", boss: "virux", con: "Sco", tint: "#c2462a", hp: 1.1, blurb: "Red dust. Under Scorpius, the scorpion." },
+    { id: "europa", name: "EUROPA", boss: "kraken", con: "Cyg", tint: "#5fa8d8", hp: 1.2, blurb: "Jupiter's ice moon. Under Cygnus, the swan." },
+    { id: "titan", name: "TITAN", boss: "skull", con: "UMa", tint: "#d0902e", hp: 1.3, blurb: "Saturn's orange moon. Under the Great Bear." },
+    { id: "core", name: "THE CORE", boss: "hex", con: "Cas", tint: "#9b6bff", hp: 1.5, blurb: "Final planet. HEX-9 returns, and it remembers you. Under Cassiopeia." },
+  ];
+  // noise = how often the boss guesses at random (null = the original game); startPhase 2 = it predicts from your very first move
+  const DIFFS = {
+    easy: { name: "EASY", desc: "Slow attacks. The boss guesses a lot.", noise1: .65, noise: .3, startPhase: 1, hp: .8, pdmg: .7, atk: 1.25, warn: 1.25, retune: null, adapt: .6, wallDown: 1.3 },
+    normal: { name: "NORMAL", desc: "The original fight.", noise1: null, noise: null, startPhase: 1, hp: 1, pdmg: 1, atk: 1, warn: 1, retune: null, adapt: 1, wallDown: 1 },
+    hard: { name: "HARD", desc: "No random guesses. It re-reads you every shot.", noise1: 0, noise: 0, startPhase: 1, hp: 1.2, pdmg: 1.15, atk: .85, warn: .9, retune: 1.1, adapt: 1.35, wallDown: .8 },
+    perfect: { name: "PERFECT AI", desc: "Predicts every move from shot one. Be truly random or lose.", noise1: 0, noise: 0, startPhase: 2, hp: 1.35, pdmg: 1.3, atk: .72, warn: .8, retune: 0, adapt: 1.8, wallDown: .6 },
+  };
+  const DIFF_ORDER = ["easy", "normal", "hard", "perfect"];
+  const CKEY = "overclock.campaign.v1";
+  let CAMP = { unlocked: 0, best: {}, diff: "normal" };
+  try { const v = JSON.parse(localStorage.getItem(CKEY)); if (v && Number.isInteger(v.unlocked)) CAMP = { unlocked: Math.min(PLANETS.length - 1, Math.max(0, v.unlocked)), best: v.best || {}, diff: DIFFS[v.diff] ? v.diff : "normal" }; } catch (e) {}
+  const saveCamp = () => { try { localStorage.setItem(CKEY, JSON.stringify(CAMP)); } catch (e) {} };
+  const RUN = { planet: Math.min(CAMP.unlocked, PLANETS.length - 1), diff: CAMP.diff };
+  let SKYFOCUS = null; // the constellation behind the current planet
+  const DF = () => (DEMO.on ? DIFFS.normal : DIFFS[RUN.diff]);
+  const PL = () => (DEMO.on ? { hp: 1, tint: null, con: null } : PLANETS[RUN.planet]);
+  const curBoss = () => BOSSES.find((b) => b.id === (DEMO.on ? HANGAR.boss : PLANETS[RUN.planet].boss)) || BOSSES[0];
   const curDrone = () => DRONES.find((d) => d.id === HANGAR.drone) || DRONES[0];
   // DEMO MODE state (defined early because BN() reads it). Everything else for the demo lives near the end of this file.
   const DEMO = { on: false };
@@ -328,7 +352,13 @@
       // the real sky above the player's chosen place, right now, slowly drifting past the observation deck
       if (!sky.view) sky.view = { az: 120 + Math.random() * 120, alt: 38, fov: Math.max(70, Math.min(130, sky.w / dpr / 10)), pan: 1.1, alpha: A, labels: A < 1 };
       sky.view.still = STILL;
+      if (ctx.canvas.id === "screenSky" && SKYFOCUS && window.RealSky.locate) { // planet background: its constellation, where it really is right now
+        if (sky.baseFov == null) sky.baseFov = sky.view.fov;
+        if (sky.fAb !== SKYFOCUS || t - (sky.fT || 0) > 3) { const L = window.RealSky.locate(SKYFOCUS); if (L) { sky.fAz = L.az; sky.fAlt = L.alt; } sky.fT = t; sky.fAb = SKYFOCUS; }
+        sky.view.focus = SKYFOCUS; sky.view.pan = 0; sky.view.az = sky.fAz + (STILL ? 0 : Math.sin(t * .05) * 3); sky.view.alt = sky.fAlt + 4; sky.view.fov = Math.max(55, Math.min(85, sky.w / dpr / 12));
+      } else if (sky.view.focus) { sky.view.focus = null; sky.view.pan = 1.1; if (sky.baseFov != null) sky.view.fov = sky.baseFov; }
       window.RealSky.draw(ctx, sky.w, sky.h, sky.view, t, dt, dpr);
+      if (sky.view.focus && PL().tint) { const gr = ctx.createLinearGradient(0, sky.h * .45, 0, sky.h); gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, PL().tint + "55"); ctx.fillStyle = gr; ctx.fillRect(0, 0, sky.w, sky.h); }
     } else {
     // background dust
     for (const d of sky.dust) {
@@ -507,7 +537,7 @@
   const COMBO_KEYS = [["4", "z"], ["5", "x"], ["6", "c"]];
   const COMBO_CD = 3.5;
   const esc = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-  const MAXB = 400;
+  let MAXB = 400; // boss health; scaled by planet and difficulty in reset()
 
   /* ===================== THE LEARNING MODEL ===================== */
   function newBrain() {
@@ -519,7 +549,7 @@
     };
   }
   // How likely HEX-9 is to read a combo it has seen `seen` times before
-  const adaptChance = (seen) => (seen <= 0 ? 0 : Math.min(0.92, 0.4 * seen + (S.phase - 1) * 0.1));
+  const adaptChance = (seen) => (seen <= 0 ? 0 : Math.min(DF().adapt > 1 ? 0.97 : 0.92, (0.4 * seen + (S.phase - 1) * 0.1) * DF().adapt));
   const comboLabel = (seq) => { const n = LOADOUT.find((c) => c.seq === seq); return n ? n.name : seq.split("").map((k) => NAMES[k]).join("-"); };
   function favCombo() {
     const top = Object.entries(S.brain.custom).sort((a, b) => b[1] - a[1])[0];
@@ -598,8 +628,11 @@
   function chooseShield() {
     const p = predict(); S.pred = p;
     let best = "L"; for (const k of ["M", "E"]) if (p[k] > p[best]) best = k;
-    if (S.phase === 1 && Math.random() < .5) best = pick(["L", "M", "E"]); // warming up: half guesses
-    else if (Math.random() < (S.phase === 2 ? .1 : .04)) best = pick(["L", "M", "E"]); // a little noise keeps it fair
+    const D = DF();
+    if (D.noise1 === null) {
+      if (S.phase === 1 && Math.random() < .5) best = pick(["L", "M", "E"]); // warming up: half guesses
+      else if (Math.random() < (S.phase === 2 ? .1 : .04)) best = pick(["L", "M", "E"]); // a little noise keeps it fair
+    } else if (Math.random() < (S.phase === 1 ? D.noise1 : D.noise)) best = pick(["L", "M", "E"]); // difficulty sets how often it guesses
     if (S.lockT > 0 && S.shieldLock) best = S.shieldLock; // SHIELD_TRAP plan: shield stays locked
     S.shieldNext = best; // the type the NEXT wall will be built from
     renderBrain();
@@ -632,7 +665,7 @@
       const x = wallRowX(r) + k * 13 + 6, y = WALL.top + r * WALL.rowH + 5;
       for (let q = 0; q < 3; q++) S.parts.push({ x, y, vx: -40 - rand(120), vy: (Math.random() - .7) * 140, l: .8 + Math.random() * .4, c: COL[S.shield] });
     }
-    S.shield = null; S.wallDown = WALL_DOWN[S.phase - 1]; S.shake = 12; freeze(.09);
+    S.shield = null; S.wallDown = WALL_DOWN[S.phase - 1] * DF().wallDown; S.shake = 12; freeze(.09);
     banner("WALL DOWN"); tone(90, .5, "sawtooth", .09, 40); tone(1200, .2, "square", .05, 300);
     setMind("My wall is down. I need " + S.wallDown.toFixed(1) + " seconds to rebuild it.");
     renderBrain(); renderAttackHints(); coach("Wall's down. <b class=\"yes\">Everything hits now.</b>", 2400);
@@ -674,6 +707,7 @@
   /* ===================== STATE ===================== */
   let S;
   function reset() {
+    MAXB = Math.round(400 * DF().hp * PL().hp);
     S = {
       mode: "play", t: 0, phase: 1, you: 100, boss: MAXB, lane: 1, laneY: LANES[1],
       brain: newBrain(), pred: { L: 1 / 3, M: 1 / 3, E: 1 / 3 }, shield: null, shieldNext: null, shieldSwap: 0,
@@ -684,6 +718,9 @@
       plan: null, planT: 2.5, planning: false, lastTactics: [], shieldLock: null, lockT: 0, rushCd: 0, minionsSent: 0, beamsUsed: 0, lastHitT: 0, prevBoss: MAXB, repairNoted: false,
       shieldPop: 0, bossShieldFlash: 0, wallHp: 0, wallMax: 15, wallDown: 0, wallOrder: [], pops: [], wallShiftCd: 4, warnStart: 0, ending: null, intro: null, introLive: false, charge: 0, charging: false, beam: 0, beamCd: 0, beamDmg: 0, beamAdaptT: 0, beamSec: -1, streak: 0, killStreak: 0, cheerAt: 0, cheered50: false, cheered25: false,
     };
+    if (!DEMO.on && DF().startPhase > 1) { S.phase = DF().startPhase; $("phase").textContent = "PHASE " + S.phase; } else $("phase").textContent = "PHASE 1";
+    S.retuneCd = 0; S.expect = null;
+    SKYFOCUS = PL().con || null;
     raiseWall(null, 1, "start");
     renderCombos(); renderBars(); renderMemo(); renderShieldBtn(); renderLaserBtn(); beamHum(false); setMind("Phase 1: watching you. Guessing at random.");
   }
@@ -759,6 +796,11 @@
   ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => aL.addEventListener(ev, stopCharge));
   aL.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); }); $("aM").onclick = () => fire("M"); $("aE").onclick = () => fire("E"); [0, 1, 2].forEach((i) => ($("cb" + i).onclick = () => useCombo(i))); $("gear").onclick = () => openLoadout(true); $("aS").onclick = activateShield;
   $("up").onclick = () => move(-1); $("down").onclick = () => move(1);
+  cv.addEventListener("pointerdown", (e) => { // tap a lane on the screen to fly there
+    if (!S || S.mode !== "play" || (DEMO.on && DEMO.auto)) return;
+    const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * H, to = [0, 1, 2].sort((a, b) => Math.abs(LANES[a] - y) - Math.abs(LANES[b] - y))[0];
+    while (S.lane !== to) move(to > S.lane ? 1 : -1);
+  });
   addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if (k === "1" || k === "j") stopCharge(); });
   addEventListener("blur", () => stopCharge());
   addEventListener("keydown", (e) => {
@@ -771,7 +813,7 @@
     else if (COMBO_KEYS.some((ks) => ks.includes(k))) useCombo(COMBO_KEYS.findIndex((ks) => ks.includes(k)));
     else if ((k === "p" || k === "escape") && S && S.mode === "play") openLoadout(true);
     else if (k === "w" || k === "arrowup") { e.preventDefault(); move(-1); } else if (k === "s" || k === "arrowdown") { e.preventDefault(); move(1); }
-    else if (k === "enter" && !$("lobby").hidden && $("ov").hidden) { e.preventDefault(); begin(); }
+    else if (k === "enter" && !$("lobby").hidden && $("ov").hidden) { e.preventDefault(); openGalaxy(); }
     else if ((k === "enter" || k === " ") && !$("ov").hidden) { e.preventDefault(); const b = $("ov").querySelector(".start") || $("ov").querySelector("button"); if (b) b.click(); }
   });
 
@@ -783,6 +825,12 @@
     if (matched) B.right++;
     learn(m);
     if (DEMO.on) demoHit(m, matched, wallUp, c);
+    else {
+      const p = predict(), top = ["L", "M", "E"].sort((x, y) => p[y] - p[x])[0]; S.expect = { m: top, p: p[top], t: S.t };
+      if (DF().retune !== null && S.shield && (S.retuneCd || 0) <= 0 && top !== S.shield && p[top] >= .42) { // hard modes: the wall re-tunes to your next attack after every shot
+        S.shield = top; S.bossShieldFlash = .45; S.retuneCd = DF().retune; renderAttackHints();
+      }
+    }
     if (S.shield) { // the wall takes it
       const resisted = matched || (c && c.adapt);
       if (c) { c.n++; c.blocked++; }
@@ -1014,7 +1062,7 @@
     const B = S.brain, tac = S.plan ? S.plan.tactic : null;
     const byUse = [0, 1, 2].sort((a, b) => B.lane[b] - B.lane[a]), fav = byUse[0], least = byUse[2];
     const dodgeTo = (from) => { const d = B.dodge[from], to = [0, 1, 2].filter((x) => x !== from); if (d) to.sort((a, b) => d[b] - d[a]); else to.sort(() => Math.random() - .5); return to[0]; };
-    const rt = median(S.brain.move.react), warnT = S.phase === 1 ? 1.0 : S.phase === 2 ? .85 : Math.max(.6, Math.min(.72, rt ? rt + .3 : .72));
+    const rt = median(S.brain.move.react), warnT = (S.phase === 1 ? 1.0 : S.phase === 2 ? .85 : Math.max(.6, Math.min(.72, rt ? rt + .3 : .72))) * DF().warn;
     let warn;
     if (tac === "SWEEP" && S.phase >= 2) warn = [0, 1, 2].filter((l) => l !== least).map((l, i) => ({ l, t: warnT + i * .12 }));
     else if (tac === "FEINT" && S.phase >= 2) { const real = dodgeTo(S.lane); warn = [{ l: S.lane, t: warnT, fake: true }, { l: real, t: warnT + .3 }]; }
@@ -1034,7 +1082,7 @@
     const seen = new Set(); warn = warn.filter((w) => !seen.has(w.l) && seen.add(w.l)).slice(0, 2);
     S.warn = warn; S.warnStart = S.t;
     tone(520, .08, "square", .04); setTimeout(() => tone(520, .08, "square", .04), 160);
-    S.bossT = (S.phase === 1 ? 2.6 : S.phase === 2 ? 2.1 : 1.7) + warnT;
+    S.bossT = (S.phase === 1 ? 2.6 : S.phase === 2 ? 2.1 : 1.7) * DF().atk + warnT;
   }
 
 
@@ -1219,7 +1267,7 @@
         if (S.dShield > 0) { shieldAbsorb(DX + 14, mn.y); return; } // destroyed on the shield, counts as a kill
         if (DEMO.on) { demoThrottle(mn); return; } // demo: the defense only slows the attacker down, it never hurts it
         mn.crashed = true;
-        S.you = Math.max(0, S.you - (mn.type === "T" ? 16 : 10)); S.flash = .25; S.shake = 6;
+        S.you = Math.max(0, S.you - Math.round((mn.type === "T" ? 16 : 10) * DF().pdmg)); S.flash = .25; S.shake = 6;
         burst(DX + 8, S.laneY, PAL.r, 14); tone(90, .25, "sawtooth", .07); renderBars();
       }
     });
@@ -1272,6 +1320,7 @@
     updateBeam(dt);
     if (S.mode !== "play") return;
     if (S.wallShiftCd > 0) S.wallShiftCd -= dt;
+    if (S.retuneCd > 0) S.retuneCd -= dt;
     if (!S.shield) { S.wallDown -= dt; if (S.wallDown <= 0) raiseWall(); else if (S.frame % 6 === 0) renderBrain(); }
     S.pops = (S.pops || []).filter((q) => (q.t -= dt) > 0);
     S.planT -= dt; if (S.planT <= 0) { S.planT = 9; planNext(); }
@@ -1312,7 +1361,7 @@
         lanes.forEach((l) => S.beams.push({ l, t: .28 }));
         if (lanes.length) tone(70, .35, "sawtooth", .09);
         if (lanes.includes(S.lane) && S.dShield > 0) shieldAbsorb(DX + 14, LANES[S.lane]);
-        else if (lanes.includes(S.lane)) { S.streak = 0; S.killStreak = 0; bossSays("playerHit"); S.you = Math.max(0, S.you - 22); S.flash = .3; S.shake = 9; burst(DX + 8, LANES[S.lane], PAL.r, 18); renderBars(); if (S.you <= 0) return lose(); }
+        else if (lanes.includes(S.lane)) { S.streak = 0; S.killStreak = 0; bossSays("playerHit"); S.you = Math.max(0, S.you - Math.round(22 * DF().pdmg)); S.flash = .3; S.shake = 9; burst(DX + 8, LANES[S.lane], PAL.r, 18); renderBars(); if (S.you <= 0) return lose(); }
       }
     }
     S.beams.forEach((b) => (b.t -= dt)); S.beams = S.beams.filter((b) => b.t > 0);
@@ -1336,6 +1385,7 @@
     if (!STILL) groundX = (groundX + sdt * 14) % 16;
     const gx = -Math.round(groundX), sh0 = Math.floor((skyT * 14) / 16);
     for (let i = 0; i < 22; i++) { const k = STILL ? i : i + sh0; g.drawImage(DAY ? TOPS[k % 3] : ROCK_TOP[k % 6], gx + i * 16, 152); g.drawImage(DAY ? ROCKS[k % 2] : ROCK_LOW[(k * 5) % 6], gx + i * 16, 168); }
+    if (!DEMO.on && PL().tint) { g.save(); g.globalCompositeOperation = "color"; g.globalAlpha = .75; g.fillStyle = PL().tint; g.fillRect(-10, 152, W + 20, 40); g.restore(); }
     if (!S) return;
     // warnings
     S.warn.forEach((w) => { if (Math.floor(w.t * 10) % 2 === 0) { g.fillStyle = "#ff4f5e55"; g.fillRect(0, LANES[w.l] - 9, BX, 18); g.fillStyle = "#ff4f5e"; g.fillRect(0, LANES[w.l] - 9, BX, 1); g.fillRect(0, LANES[w.l] + 8, BX, 1); } });
@@ -1419,6 +1469,13 @@
     // particles
     S.parts.forEach((p) => { g.fillStyle = p.c; g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); });
     if (DEMO.on) demoDraw();
+    else if (S.expect && S.mode === "play" && S.t - S.expect.t < 6) { // the AI shows what it thinks you'll do next
+      const ex = S.expect, txt = "EXPECTS " + NAMES[ex.m] + " " + Math.round(ex.p * 100) + "%";
+      g.font = "bold 8px Silkscreen, monospace"; g.textAlign = "right"; const w = g.measureText(txt).width + 14;
+      g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(W - 6 - w, 4, w, 12); g.fillStyle = COL[ex.m]; g.fillRect(W - 6 - w, 15, w * Math.min(1, ex.p), 1);
+      g.fillStyle = "#fff"; g.fillRect(W - w + 1, 8, 5, 3); g.fillStyle = COL[ex.m]; g.fillRect(W - w + 3, 8, 2, 3); // tiny eye
+      g.fillStyle = COL[ex.m]; g.fillText(txt, W - 10, 13); g.textAlign = "left";
+    }
     // boss death
     drawEnding();
     drawIntro();
@@ -1680,7 +1737,7 @@
     const L = $("lobby"); L.hidden = false; L.classList.remove("in"); void L.offsetWidth; L.classList.add("in");
     setTimeout(() => { try { $("lbPlay").focus({ preventScroll: true }); } catch (e) {} }, 50);
   }
-  $("lbPlay").onclick = () => begin();
+  $("lbPlay").onclick = () => openGalaxy();
   $("lbHangar").onclick = () => { $("lobby").hidden = true; openHangar(); };
   $("lbLoadout").onclick = () => { $("lobby").hidden = true; openLoadout(false); };
   $("lbDay").onclick = () => { setDay(!DAY); $("lbDay").textContent = DAY ? "NIGHT MODE" : "DAY MODE"; };
@@ -1713,7 +1770,7 @@
     requestAnimationFrame(step);
   }
   function begin() {
-    audio(); $("ov").hidden = true; $("lobby").hidden = true; applyHangar(); reset();
+    audio(); $("ov").hidden = true; $("lobby").hidden = true; reset(); applyHangar();
     S.mode = "intro"; S.intro = { t: 0, said: -1 };
     warp(() => { S.intro.t = 0; S.introLive = true; tone(55, .9, "sawtooth", .08); });
   }
@@ -1739,28 +1796,53 @@
       const off = Math.floor(I.t * 40) % 16;
       for (const y of [0, H - 8]) for (let x = -16; x < W + 16; x += 16) { g.fillStyle = "#ff4f5e"; g.beginPath(); g.moveTo(x + off, y); g.lineTo(x + off + 8, y); g.lineTo(x + off + 16, y + 8); g.lineTo(x + off + 8, y + 8); g.fill(); g.fillStyle = "#111"; }
       if (I.t > 1.1 && I.t < 1.68) {
-        g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(0, 74, W, 26);
+        g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(0, 74, W, DEMO.on ? 26 : 36);
         g.font = "bold 15px Silkscreen, monospace"; g.textAlign = "center"; g.fillStyle = "#ff4f5e";
-        g.fillText("WARNING: " + BN() + " INCOMING", W / 2 + (Math.random() < .1 ? rand(5) - 2 : 0), 92); g.textAlign = "left";
+        g.fillText("WARNING: " + BN() + " INCOMING", W / 2 + (Math.random() < .1 ? rand(5) - 2 : 0), 92);
+        if (!DEMO.on) { g.font = "bold 9px Silkscreen, monospace"; g.fillStyle = "#ffd43b"; g.fillText(PLANETS[RUN.planet].name + " · " + DF().name, W / 2, 104); }
+        g.textAlign = "left";
       }
     }
   }
 
 
+  /* ===================== GALAXY MAP: pick a planet and a difficulty ===================== */
+  function openGalaxy() {
+    $("lobby").hidden = true; if (S) S.mode = "title";
+    let sel = Math.min(RUN.planet, CAMP.unlocked), d = RUN.diff;
+    const paint = () => {
+      card('<h2>GALAXY MAP</h2><p>Beat a planet to unlock the next one. Each planet fights under its own real constellation.</p>' +
+        '<div class="gx">' + PLANETS.map((P, i) => {
+          const locked = i > CAMP.unlocked, b = BOSSES.find((x) => x.id === P.boss), best = CAMP.best[P.id];
+          return '<button class="gxP px' + (i === sel ? " on" : "") + (locked ? " locked" : "") + '" data-p="' + i + '"' + (locked ? ' aria-disabled="true"' : "") + ' style="--pc:' + (P.tint || "#b8b4c8") + '">' +
+            '<i class="orb" aria-hidden="true"></i><b>' + P.name + '</b><small>' + (locked ? "Locked · beat " + PLANETS[i - 1].name : (window.SKY_DATA && SKY_DATA.CL[P.con] ? SKY_DATA.CL[P.con][2] : P.con) + " · " + b.name) + "</small>" +
+            (best ? '<em class="medal">' + DIFFS[best].name + "</em>" : "") + "</button>";
+        }).join("") + "</div>" +
+        '<p class="gxBlurb">' + PLANETS[sel].blurb + "</p>" +
+        '<div class="df">' + DIFF_ORDER.map((k) => '<button class="dfB px' + (k === d ? " on" : "") + (k === "perfect" ? " hot" : "") + '" data-d="' + k + '">' + DIFFS[k].name + "</button>").join("") + "</div>" +
+        '<p class="small dfDesc">' + DIFFS[d].desc + "</p>" +
+        '<div class="row"><button class="start px" id="gxGo">LAUNCH TO ' + PLANETS[sel].name + '</button><button class="btn2 px" id="gxBack">BACK</button></div>');
+      $("ov").querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { const i = +b.dataset.p; if (i > CAMP.unlocked) { tone(160, .1, "square", .04); b.classList.add("shake"); setTimeout(() => b.classList.remove("shake"), 300); return; } sel = i; audio(); tone(500 + i * 90, .07, "square", .04); paint(); }));
+      $("ov").querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { d = b.dataset.d; audio(); tone(d === "perfect" ? 220 : 660, .08, "square", .04); paint(); }));
+      $("gxGo").onclick = () => { RUN.planet = sel; RUN.diff = d; CAMP.diff = d; saveCamp(); begin(); };
+      $("gxBack").onclick = title;
+    };
+    paint();
+  }
   function applyHangar() {
-    $("bossLbl").textContent = "BOSS: " + BN(); $("bossNm2").textContent = BN(); $("droneLbl").textContent = "DRONE: " + curDrone().name;
+    $("bossLbl").textContent = PLANETS[RUN.planet].name + " · " + BN() + " · " + DF().name; $("bossNm2").textContent = BN(); $("droneLbl").textContent = "DRONE: " + curDrone().name;
   }
   function openHangar() {
     const pick = { ...HANGAR };
     const paint = () => {
-      card("<h2>HANGAR</h2><p>Pick your drone and the boss you want to fight. Your drone's bonus attack hits harder, but the boss will notice if you lean on it.</p>" +
+      card("<h2>HANGAR</h2><p>Pick your drone. Its bonus attack hits harder, but the boss will notice if you lean on it. (Each planet has its own boss.)</p>" +
         '<h3 class="hgH">Your drone</h3><div class="hg hg3">' + DRONES.map((d) => '<button class="hgCard px' + (pick.drone === d.id ? " on" : "") + '" data-d="' + d.id + '" aria-pressed="' + (pick.drone === d.id) + '"><img src="' + preview(d.frames[0], 96, 72) + '" alt=""><b>' + d.name + '</b><small style="color:' + COL[d.perk] + '">' + d.perkText + "</small></button>").join("") + "</div>" +
-        '<h3 class="hgH">The boss</h3><div class="hg hg4">' + BOSSES.map((b) => '<button class="hgCard px' + (pick.boss === b.id ? " on" : "") + '" data-b="' + b.id + '" aria-pressed="' + (pick.boss === b.id) + '"><img src="' + preview(b.img, 96, 96) + '" alt=""><b>' + b.name + "</b><small>" + b.flavor + "</small></button>").join("") + "</div>" +
-        '<div class="row"><button class="start px" id="hgGo">SAVE &amp; PLAY</button><button class="btn2 px" id="hgBack">BACK</button></div>');
+
+        '<div class="row"><button class="start px" id="hgGo">SAVE &amp; CHOOSE PLANET</button><button class="btn2 px" id="hgBack">BACK</button></div>');
       $("ov").querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { pick.drone = b.dataset.d; audio(); tone(700, .06, "square", .04); paint(); }));
       $("ov").querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { pick.boss = b.dataset.b; audio(); tone(300, .1, "square", .05); paint(); }));
       const save = () => { HANGAR = pick; try { localStorage.setItem(HKEY, JSON.stringify(HANGAR)); } catch (e) {} applyHangar(); };
-      $("hgGo").onclick = () => { save(); begin(); };
+      $("hgGo").onclick = () => { save(); openGalaxy(); };
       $("hgBack").onclick = () => { save(); title(); };
     };
     paint();
@@ -1769,7 +1851,7 @@
   // Keep the whole game (health bars, screen, controls) inside the window: measure everything except the screen
   function fitScreen() {
     const l = document.querySelector(".left"), hud = l.querySelector(".hud"), deck = l.querySelector(".deck");
-    const used = hud.offsetHeight + deck.offsetHeight + 24 + 44 + 14;
+    const used = hud.offsetHeight + deck.offsetHeight + 24 + 22 + 16;
     document.documentElement.style.setProperty("--chrome", used + "px");
   }
   addEventListener("resize", fitScreen);
@@ -1785,6 +1867,10 @@
     try { localStorage.setItem("overclock.day", on ? "1" : "0"); } catch (e) {}
   }
   $("dayBtn").onclick = () => setDay(!DAY);
+  const fsBtn = $("fsBtn");
+  if (fsBtn) { if (!document.documentElement.requestFullscreen) fsBtn.hidden = true;
+    fsBtn.onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) {} };
+    document.addEventListener("fullscreenchange", () => { fsBtn.textContent = document.fullscreenElement ? "EXIT FULL" : "FULL SCREEN"; setTimeout(fitScreen, 60); }); }
   setDay(DAY);
 
   // Hide or show the brain panel (B key). Remembered on this device.
@@ -1831,9 +1917,18 @@
     S.shake = 12; S.hurtT = 0;
     banner(E.title);
     setTimeout(() => {
-      const won = kind === "deleted" || kind === "clutch";
-      card("<h2>" + E.title + "</h2><p>" + E.card.replace("{boss}", BN()) + "</p>" + endStats() + endButtons(won ? "PLAY AGAIN" : "RETRY"));
-      $("go").onclick = begin; $("lb").onclick = title;
+      const won = kind === "deleted" || kind === "clutch", P = PLANETS[RUN.planet], last = RUN.planet === PLANETS.length - 1;
+      let extra = "";
+      if (won) {
+        const bi = DIFF_ORDER.indexOf(CAMP.best[P.id] || ""); if (DIFF_ORDER.indexOf(RUN.diff) > bi) CAMP.best[P.id] = RUN.diff;
+        if (!last && CAMP.unlocked <= RUN.planet) { CAMP.unlocked = RUN.planet + 1; extra = '<p class="unlock">NEW PLANET UNLOCKED: <b>' + PLANETS[RUN.planet + 1].name + "</b></p>"; }
+        else if (last) extra = '<p class="unlock"><b>GALAXY CLEARED</b> on ' + DF().name + ". Try a harder difficulty.</p>";
+        saveCamp();
+      }
+      const next = won && !last;
+      card("<h2>" + E.title + "</h2><p>" + E.card.replace("{boss}", BN()) + "</p>" + extra + endStats() +
+        '<div class="row"><button class="start px" id="go">' + (next ? "NEXT PLANET" : won ? "PLAY AGAIN" : "RETRY") + '</button><button class="btn2 px" id="gx">GALAXY MAP</button><button class="btn2 px" id="lb">LOBBY</button></div>');
+      $("go").onclick = () => { if (next) RUN.planet++; begin(); }; $("gx").onclick = openGalaxy; $("lb").onclick = title;
     }, E.dur * 1000);
   }
   function win() {

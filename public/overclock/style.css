@@ -580,3 +580,49 @@ html.crt-off body{animation:tvOff .45s cubic-bezier(.6,0,.9,.4) both;transform-o
 .socHint { color: var(--dim); font-family: var(--crt); font-size: 15px; }
 .socBig { font-family: var(--pix); font-weight: 700; font-size: 22px; color: var(--text); }
 .socRow .socPat { font-size: 17px; }
+
+/* ===================== FULL SCREEN + GALAXY MAP ===================== */
+body { padding: 10px max(12px, env(safe-area-inset-right, 0px)) 12px max(12px, env(safe-area-inset-left, 0px)); }
+.wrap, .wrap.noBrain { max-width: none; }
+@media (min-width: 921px) {
+  .wrap { grid-template-columns: minmax(0, 1fr) clamp(280px, 22vw, 360px); }
+  .left { max-width: calc((100dvh - var(--chrome, 330px)) * 1.7778); }
+  .brain { max-height: calc(100dvh - 24px); top: 10px; }
+}
+.gx { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.gxP { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; background: #0b0a16; padding: 10px 6px 8px; color: var(--text); min-width: 0; transition: transform .15s, background-color .15s; }
+.gxP:hover { transform: translateY(-3px); background: var(--deck-2); }
+.gxP.on { border-color: var(--emp); box-shadow: 0 0 0 3px #ffd43b55, 0 6px 0 var(--edge); }
+.gxP .orb { width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 32% 30%, #fff8 0 8%, var(--pc) 30%, #0008 100%); box-shadow: 0 0 18px var(--pc); animation: orb 6s linear infinite; }
+@keyframes orb { 50% { transform: translateY(-3px); } }
+.gxP b { font-size: 13px; line-height: 1.05; text-align: center; }
+.gxP small { font-family: var(--crt); font-size: 14px; color: var(--dim); line-height: 1; text-align: center; }
+.gxP.locked { opacity: .45; filter: grayscale(1); }
+.gxP.locked .orb { animation: none; }
+.gxP.locked::after { content: "LOCKED"; position: absolute; top: 6px; right: 6px; font-family: "Silkscreen", var(--pix); font-size: 9px; color: var(--hurt); }
+.gxP.shake { animation: gshake .3s; }
+@keyframes gshake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.medal { position: absolute; top: 4px; left: 4px; font-style: normal; font-family: "Silkscreen", var(--pix); font-size: 8px; background: var(--emp); color: #1a1408; padding: 1px 4px; }
+.gxBlurb { font-family: var(--crt); font-size: 19px; color: var(--text); }
+.df { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.dfB { background: var(--deck-2); color: var(--text); font-family: var(--pix); font-weight: 700; font-size: 15px; padding: 7px 14px; }
+.dfB.on { background: var(--emp); color: #1a1408; }
+.dfB.hot { color: var(--hurt); } .dfB.hot.on { background: var(--hurt); color: #fff; }
+.dfDesc { min-height: 1.3em; }
+.unlock { font-family: "Silkscreen", var(--pix); font-size: 14px; color: var(--heal); background: #0b2a1a; border: 3px solid var(--heal); padding: 6px 10px; }
+.unlock b { color: #fff; }
+@media (max-width: 700px) { .gx { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.card:has(.gx) { max-width: 780px; }
+/* full-width layout: HUD and controls span the column in one row each, the 16:9 screen takes all the height that is left */
+@media (min-width: 921px) {
+  .left { max-width: none; }
+  .screen { width: min(100%, calc((100dvh - var(--chrome, 330px)) * 1.7778)); margin-inline: auto; }
+  .hud { flex-wrap: nowrap; padding: 8px 12px; }
+  .hud .meter { min-width: 120px; }
+  .hudBtn { font-size: 11px; padding: 3px 8px; min-height: 30px; }
+  #dayBtn { display: none; }
+}
+@media (min-width: 1240px) {
+  .deck { grid-template-columns: minmax(0, 1.1fr) auto minmax(0, 1fr); align-items: center; }
+  .comboBar { grid-column: auto; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+}

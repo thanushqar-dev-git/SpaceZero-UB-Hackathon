@@ -16,7 +16,7 @@
   const STARS = [];
   for (const s of D.S) { if (s[2] > 5.2) break; const v = vec(s[0], s[1]); STARS.push({ v, m: s[2], c: bvColor(s[3]) }); }
   const LINES = [];
-  for (const ab in D.LN) for (const seg of D.LN[ab]) LINES.push(seg.map(([r, d]) => vec(r, d)));
+  for (const ab in D.LN) for (const seg of D.LN[ab]) { const pts = seg.map(([r, d]) => vec(r, d)); pts.ab = ab; LINES.push(pts); }
   const NAMES = Object.keys(D.CL).filter((ab) => D.CL[ab][4] === 1).map((ab) => ({ name: D.CL[ab][2].toUpperCase(), v: vec(D.CL[ab][0], D.CL[ab][1]) }));
   const PLANETS = ["Moon", "Venus", "Mars", "Jupiter", "Saturn"];
   const PCOL = { Moon: "#f1ede1", Venus: "#fff3d1", Mars: "#ff8f61", Jupiter: "#f3dcb6", Saturn: "#ead59c" };
@@ -57,10 +57,23 @@
     ctx.strokeStyle = `rgba(150,170,255,${(view.pixel ? 0.28 : 0.3) * AL})`;
     ctx.beginPath();
     for (const seg of LINES) {
+      if (view.focus && seg.ab === view.focus) continue;
       let prev = null;
       for (const v of seg) { const p = P(hor(c.rot, v)); if (p && prev && Math.abs(p[0] - prev[0]) < w * 0.6) { ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); } prev = p; }
     }
     ctx.stroke();
+    // one highlighted constellation (the background of a planet in OVERCLOCK)
+    if (view.focus) {
+      ctx.strokeStyle = `rgba(255,212,59,${0.75 * AL})`; ctx.lineWidth = (view.pixel ? 1 : 2) * dpr; ctx.shadowColor = "rgba(255,212,59,.6)"; ctx.shadowBlur = 8 * dpr;
+      ctx.beginPath();
+      for (const seg of LINES) {
+        if (seg.ab !== view.focus) continue; let prev = null;
+        for (const v of seg) { const p = P(hor(c.rot, v)); if (p && prev && Math.abs(p[0] - prev[0]) < w * 0.6) { ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); } prev = p; }
+      }
+      ctx.stroke(); ctx.shadowBlur = 0;
+      const cl = D.CL[view.focus];
+      if (cl) { const p = P(hor(c.rot, vec(cl[0], cl[1]))); if (p) { ctx.font = Math.round(18 * dpr) + 'px "VT323", monospace'; ctx.textAlign = "center"; ctx.fillStyle = `rgba(255,212,59,${0.8 * AL})`; ctx.fillText(cl[2].toUpperCase(), p[0], p[1] + 34 * dpr); ctx.textAlign = "left"; } }
+    }
     // stars
     for (let i = 0; i < STARS.length; i++) {
       const s = STARS[i];
@@ -105,5 +118,10 @@
     }
     return null;
   }
-  window.RealSky = { draw, best, place: () => update().place };
+  // where a constellation is in this sky right now (azimuth/altitude in degrees); it may be below the horizon
+  function locate(ab) {
+    const cl = D.CL[ab]; if (!cl) return null; const h = hor(update().rot, vec(cl[0], cl[1]));
+    return { az: ((Math.atan2(h[1], h[0]) / DEG) % 360 + 360) % 360, alt: Math.asin(Math.max(-1, Math.min(1, h[2]))) / DEG, name: cl[2] };
+  }
+  window.RealSky = { draw, best, locate, place: () => update().place };
 })();
