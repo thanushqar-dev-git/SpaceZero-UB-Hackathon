@@ -537,6 +537,17 @@ for(const el of spots.concat(cards)){el.addEventListener("pointerenter",()=>{if(
   el.addEventListener("click",e=>{e.stopPropagation();go(el.dataset.room)})}
 scene.addEventListener("click",e=>{if(busy)return;const r=scene.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>120){astro.tx=Math.max(14,Math.min(306,x));astro.goal=null;astro.face="front";astro.peekWant=0;say(null)}});
 addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const i="1234".indexOf(e.key);if(i>=0)go(ORDER[i])});
+/* walk the astronaut with the keyboard */
+const KEYS={l:false,r:false};let keyHintShown=false;
+function nearestRoom(){const x=astro.x;return x<118?"console":x<166?"window":x<214?"garage":x<262?"radio":"window"} // every spot on the floor is next to something
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||busy||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase();
+  if(k==="a"||k==="arrowleft"){KEYS.l=true;e.preventDefault()}
+  else if(k==="d"||k==="arrowright"){KEYS.r=true;e.preventDefault()}
+  else if(k==="w"||k==="arrowup"||k==="e"){e.preventDefault();const r=nearestRoom();if(r)go(r);else say("Walk up to something first.",1400)}
+  else if(k===" "){e.preventDefault();if(astro.lift<2&&!astro.held){astro.lv=-150;astro.lift=0.5;SFX.boing()}}
+  else if(k==="s"||k==="arrowdown"){e.preventDefault();danceNow()}});
+addEventListener("keyup",e=>{const k=e.key.toLowerCase();if(k==="a"||k==="arrowleft")KEYS.l=false;if(k==="d"||k==="arrowright")KEYS.r=false;if(!KEYS.l&&!KEYS.r&&!busy&&!astro.goal)astro.tx=astro.x+astro.v*0.12});
+addEventListener("blur",()=>{KEYS.l=KEYS.r=false});
 
 /* ---------- play with the astronaut: tap to dance, grab to float, spin it around and it gets dizzy ---------- */
 const hitEl=document.getElementById("astroHit");
@@ -656,11 +667,11 @@ function snoise(dur,vol,type,freq,q,when,f2){if(!ac||!SND.out)return;try{const t
   g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+Math.min(0.02,dur/4));g.gain.exponentialRampToValueAtTime(0.0001,t+dur);src.connect(f).connect(g).connect(SND.out);src.start(t,Math.random()*1.5);src.stop(t+dur+0.05)}catch(e){}}
 function stone(f,dur,type,vol,f2,when){if(!ac||!SND.out)return;try{const t=ac.currentTime+(when||0),o=ac.createOscillator(),g=ac.createGain();o.type=type||"sine";o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);
   g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g).connect(SND.out);o.start(t);o.stop(t+dur+0.02)}catch(e){}}
-function blip(f,len=0.06){stone(f,len,"square",0.04)}
+function blip(f,len=0.06){stone(f,len*1.6,"triangle",0.07)} // soft and round, never harsh
 const SFX={
   step:(k)=>{snoise(0.07,0.22,"bandpass",k?1500:1250,4);stone(k?95:85,0.06,"sine",0.18,55)}, // boots on a metal deck
   whoosh:(up)=>snoise(0.9,0.12,"bandpass",up?300:1800,0.8,0,up?2200:250),
-  static:()=>{snoise(0.35,0.08,"bandpass",2600,1.5);for(let i=0;i<4;i++)stone(1800+Math.random()*1600,0.02,"square",0.015,null,Math.random()*0.3)},
+  static:()=>{snoise(0.35,0.06,"bandpass",2200,1.2);for(let i=0;i<3;i++)stone(1500+Math.random()*900,0.03,"sine",0.012,null,Math.random()*0.3)},
   hiss:()=>{snoise(0.7,0.14,"highpass",2500,0.7);stone(70,0.25,"sine",0.25,40,0.05)},
   servo:()=>{stone(160,0.45,"sawtooth",0.025,260)},
   crtOff:()=>{stone(1200,0.45,"sine",0.06,60);snoise(0.15,0.05,"highpass",4000,1,0.35)},
@@ -672,12 +683,15 @@ function startAmbience(){ // a very soft ship hum: filtered air noise, two quiet
   try{const src=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();src.buffer=noiseBuf();src.loop=true;f.type="lowpass";f.frequency.value=420;g.gain.value=0.045;src.connect(f).connect(g).connect(SND.out);src.start();
     const d1=ac.createOscillator(),d2=ac.createOscillator(),dg=ac.createGain(),lfo=ac.createOscillator(),lg=ac.createGain();d1.type="triangle";d1.frequency.value=110;d2.type="triangle";d2.frequency.value=164.8;dg.gain.value=0.012;lfo.frequency.value=0.13;lg.gain.value=0.006;lfo.connect(lg).connect(dg.gain);
     d1.connect(dg);d2.connect(dg);dg.connect(SND.out);d1.start();d2.start();lfo.start();SND.amb={src,d1,d2,lfo};
-    (function chirp(){setTimeout(()=>{if(SND.on&&!document.hidden){const n=2+Math.floor(Math.random()*3);for(let i=0;i<n;i++)stone(1400+Math.random()*900,0.04,"square",0.012,null,i*0.07)}chirp()},6000+Math.random()*7000)})()}catch(e){}}
+    (function chirp(){setTimeout(()=>{if(SND.on&&!document.hidden){const n=2+Math.floor(Math.random()*3),sc=[1047,1175,1319,1568,1760];for(let i=0;i<n;i++)stone(sc[Math.floor(Math.random()*sc.length)],0.09,"sine",0.018,null,i*0.09)}chirp()},6000+Math.random()*7000)})()}catch(e){}}
 function setSound(on){SND.on=on;try{localStorage.setItem("ssz.sound",on?"1":"0")}catch(e){}ensureAudio();if(SND.out)SND.out.gain.setTargetAtTime(sndLevel(),ac.currentTime,0.05);const b=document.getElementById("sndBtn");if(b)b.textContent=on?"SOUND: ON":"SOUND: OFF";const m=document.getElementById("sndMute");if(m)m.textContent=on?"MUTE ALL":"UNMUTE"}
 
 /* ---------- loop ---------- */
 let last=performance.now();const t0=last;
 function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(now-t0)/1000;
+  // keyboard walking
+  if((KEYS.l||KEYS.r)&&!busy&&!astro.held){const dir=(KEYS.r?1:0)-(KEYS.l?1:0);astro.goal=null;astro.face="front";astro.peekWant=0;astro.tx=Math.max(14,Math.min(306,astro.x+dir*40));
+    const near=nearestRoom();if(near!==hot)setHot(near);if(near&&!keyHintShown){keyHintShown=true;say("Press W to go in. Space jumps, S dances.",2600)}}
   // walking: ease in, cruise, ease out
   const dx=astro.tx-astro.x;
   if(Math.abs(dx)>0.15){const want=Math.sign(dx)*Math.min(reduced?400:74,Math.abs(dx)*3+6);astro.v+=(want-astro.v)*Math.min(1,dt*(reduced?60:6));astro.x+=astro.v*dt;
@@ -739,7 +753,7 @@ const h1=document.querySelector("header h1");setInterval(()=>{if(reduced)return;
 const START_HASH=location.hash;
 addEventListener("pageshow",e=>{if(e.persisted)reset()});
 reset();requestAnimationFrame(frame);
-if(!/telescope|console|radio|garage/.test(START_HASH))setTimeout(()=>{if(!busy&&bubble.hidden)say("Hi! Try the console, telescope, radio or garage hatch. Or grab me!",3800)},1400);
+if(!/telescope|console|radio|garage/.test(START_HASH))setTimeout(()=>{if(!busy&&bubble.hidden)say("Hi! Walk me with A and D (or click things). Or grab me!",3800)},1400);
 })();
 </script>
 </body>

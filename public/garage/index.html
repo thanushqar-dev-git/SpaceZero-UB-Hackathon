@@ -384,8 +384,8 @@ let rayHit = -1;
 
 /* ---------- sound ---------- */
 let ac = null; function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } }
-function blip(f, len = .06, type = "square", v = .035) { if (!ac) return; try { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.value = v; g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + len); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + len); } catch (e) {} }
-function sfxBuild(n) { for (let i = 0; i < Math.min(n, 14); i++) setTimeout(() => blip(300 + i * 60, .05), i * 110); setTimeout(() => blip(1046, .18, "triangle", .05), Math.min(n, 14) * 110 + 120); }
+function blip(f, len = .09, type = "triangle", v = .06) { if (!ac) return; try { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.value = v; g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + len); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + len); } catch (e) {} }
+function sfxBuild(n) { for (let i = 0; i < Math.min(n, 14); i++) setTimeout(() => blip(300 + i * 60, .05), i * 110); setTimeout(() => blip(1046, .3, "sine", .06), Math.min(n, 14) * 110 + 120); }
 
 /* ---------- animation loop ---------- */
 function applyExplode() {

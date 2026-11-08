@@ -1770,7 +1770,8 @@
   /* ===================== AUDIO ===================== */
   let ac = null;
   function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === "suspended") ac.resume().catch(() => {}); }
-  function tone(f, d, type, v, to) { if (!ac) return; const o = ac.createOscillator(), gn = ac.createGain(); o.type = type || "square"; o.frequency.setValueAtTime(f, ac.currentTime); if (to) o.frequency.exponentialRampToValueAtTime(to, ac.currentTime + d); gn.gain.setValueAtTime(v || .05, ac.currentTime); gn.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d); o.connect(gn).connect(sfxOut()); o.start(); o.stop(ac.currentTime + d); }
+  function tone(f, d, type, v, to) { if (!ac) return; const o = ac.createOscillator(), gn = ac.createGain(); const kind = type || "square"; if (kind === "square") o.setPeriodicWave(softWave("sq")); else if (kind === "sawtooth") o.setPeriodicWave(softWave("saw")); else o.type = kind;
+    o.frequency.setValueAtTime(f, ac.currentTime); if (to) o.frequency.exponentialRampToValueAtTime(to, ac.currentTime + d); const t0 = ac.currentTime, vv = (v || .05) * 1.3; gn.gain.setValueAtTime(.0001, t0); gn.gain.exponentialRampToValueAtTime(vv, t0 + Math.min(.012, d / 5)); gn.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.connect(gn).connect(sfxOut()); o.start(); o.stop(ac.currentTime + d); }
   const tune = (n, gap) => n.forEach((f, i) => setTimeout(() => tone(f, .12, "square", .05), i * (gap || 100)));
   /* ===================== AUDIO SETTINGS: master, music, effects, voices, and how much the characters talk ===================== */
   const AKEY = "ssz.audio";
@@ -1778,7 +1779,16 @@
   try { const v = JSON.parse(localStorage.getItem(AKEY)); if (v) for (const k in AUD) if (v[k] !== undefined) AUD[k] = k === "talk" ? (["normal", "less", "off"].includes(v.talk) ? v.talk : "less") : Math.max(0, Math.min(1, +v[k] || 0)); } catch (e) {}
   const saveAud = () => { try { localStorage.setItem(AKEY, JSON.stringify(AUD)); } catch (e) {} };
   let SFXG = null;
-  function sfxOut() { if (!SFXG) { SFXG = ac.createGain(); SFXG.connect(ac.destination); } SFXG.gain.value = AUD.master * AUD.sfx * 1.25; return SFXG; }
+  let WAVES = null;
+  function softWave(kind) { // gentler versions of square and saw: fewer harsh high harmonics
+    if (!WAVES) { const mk = (fn) => { const n = 16, re = new Float32Array(n), im = new Float32Array(n); for (let h = 1; h < n; h++) im[h] = fn(h); return ac.createPeriodicWave(re, im); };
+      WAVES = { sq: mk((h) => (h % 2 ? 1 / h : 0) * Math.pow(.62, h - 1)), saw: mk((h) => (1 / h) * Math.pow(.7, h - 1)) }; }
+    return WAVES[kind];
+  }
+  let VERB = null;
+  function makeVerb(sec) { const c = ac.createConvolver(), len = Math.floor(ac.sampleRate * sec), b = ac.createBuffer(2, len, ac.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); } c.buffer = b; return c; }
+  function sfxOut() { if (!SFXG) { SFXG = ac.createGain(); const lp = ac.createBiquadFilter(), comp = ac.createDynamicsCompressor(); lp.type = "lowpass"; lp.frequency.value = 4800; comp.threshold.value = -18; comp.ratio.value = 4;
+      SFXG.connect(lp).connect(comp).connect(ac.destination); VERB = makeVerb(1.4); const wet = ac.createGain(); wet.gain.value = .18; SFXG.connect(VERB); VERB.connect(wet).connect(comp); } SFXG.gain.value = AUD.master * AUD.sfx * 1.25; return SFXG; }
   const voiceVol = () => Math.max(0, Math.min(1, AUD.master * AUD.voice));
   function openSettings() {
     const inFight = S && S.mode === "play"; if (inFight) { S.mode = "pause"; stopCharge(); beamHum(false); }
@@ -1796,60 +1806,77 @@
     $("ov").querySelectorAll("[data-talk]").forEach((b) => (b.onclick = () => { AUD.talk = b.dataset.talk; saveAud(); $("ov").querySelectorAll("[data-talk]").forEach((x) => x.classList.toggle("on", x === b)); tone(520, .05, "square", .04); if (AUD.talk === "off") stopVoice(); }));
     $("setDone").onclick = () => { $("ov").hidden = true; if (inFight) { S.mode = "play"; lastT = performance.now(); } else if (lobbyOpen || !wasOv) title(); };
   }
-  const musicLevel = () => .32 * AUD.master * AUD.music;
+  const musicLevel = () => .55 * AUD.master * AUD.music;
 
   /* ===================== FIGHT MUSIC: a little chiptune made live with Web Audio (no files) =====================
      Each planet has its own chord loop. Phase 1: drums + bass. Phase 2 adds an arpeggio. Phase 3 adds a lead and speeds up. */
   const MUSIC = { on: true, next: 0, step: 0, gain: null, noise: null };
   try { MUSIC.on = localStorage.getItem("overclock.music") !== "0"; } catch (e) {}
-  const SONGS = [ // [root MIDI note, "m" minor or "M" major] per bar, 4 bars
-    { bpm: 118, prog: [[57, "m"], [53, "M"], [48, "M"], [55, "M"]] }, // Luna: Am F C G
-    { bpm: 124, prog: [[50, "m"], [46, "M"], [48, "M"], [45, "M"]] }, // Mars: Dm Bb C A
-    { bpm: 112, prog: [[52, "m"], [48, "M"], [55, "M"], [50, "M"]] }, // Europa: Em C G D
-    { bpm: 128, prog: [[45, "m"], [41, "M"], [43, "M"], [40, "M"]] }, // Titan: Am F G E (low)
-    { bpm: 136, prog: [[54, "m"], [50, "M"], [52, "M"], [49, "M"]] }, // The Core: F#m D E C#
+  // Each planet: a 4-bar loop of 7th chords. [root MIDI note, chord]. Soft pads, a warm bass, a plucked arpeggio and gentle drums.
+  const CH = { m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], m9: [0, 3, 7, 14], add9: [0, 4, 7, 14], sus: [0, 5, 7, 12] };
+  const SONGS = [
+    { bpm: 100, prog: [[57, "m9"], [53, "maj7"], [48, "add9"], [55, "sus"]] },  // Luna: Am9 Fmaj7 Cadd9 Gsus
+    { bpm: 106, prog: [[50, "m7"], [46, "maj7"], [48, "add9"], [45, "m7"]] },  // Mars: Dm7 Bbmaj7 Cadd9 Am7
+    { bpm: 94, prog: [[52, "m9"], [48, "maj7"], [55, "add9"], [50, "sus"]] },   // Europa: Em9 Cmaj7 Gadd9 Dsus
+    { bpm: 108, prog: [[45, "m7"], [41, "maj7"], [43, "add9"], [40, "m7"]] },  // Titan: Am7 Fmaj7 Gadd9 Em7
+    { bpm: 116, prog: [[54, "m9"], [50, "maj7"], [52, "add9"], [49, "m7"]] },  // The Core: F#m9 Dmaj7 Eadd9 C#m7
   ];
-  const LEAD = [0, -1, 7, -1, 12, -1, 10, 7, -1, 3, -1, 5, 7, -1, 3, 2]; // scale-ish offsets from the chord root, -1 = rest
+  const MEL = [[0, 2], [-1], [3, 1], [-1], [4, 2], [-1], [3, 1], [2, 1], [-1], [1, 2], [-1], [2, 1], [0, 3], [-1], [-1], [-1]]; // [pentatonic step, length in 16ths]
+  const PENTA = [0, 3, 5, 7, 10, 12, 15];
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
   function mOut() {
-    if (!MUSIC.gain) { MUSIC.gain = ac.createGain(); MUSIC.gain.gain.value = musicLevel(); const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200; MUSIC.gain.connect(lp).connect(ac.destination); }
+    if (!MUSIC.gain) {
+      MUSIC.gain = ac.createGain(); MUSIC.gain.gain.value = musicLevel();
+      const lp = ac.createBiquadFilter(), comp = ac.createDynamicsCompressor(); lp.type = "lowpass"; lp.frequency.value = 6000; comp.threshold.value = -16; comp.ratio.value = 3;
+      MUSIC.gain.connect(lp).connect(comp).connect(ac.destination);
+      MUSIC.verb = makeVerb(2.6); MUSIC.wet = ac.createGain(); MUSIC.wet.gain.value = .5; MUSIC.verb.connect(MUSIC.wet).connect(MUSIC.gain);
+    }
     return MUSIC.gain;
   }
-  function mNote(t, midi, dur, type, vol) {
-    const o = ac.createOscillator(), g2 = ac.createGain(); o.type = type; o.frequency.setValueAtTime(hz(midi), t);
-    g2.gain.setValueAtTime(vol, t); g2.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g2).connect(mOut()); o.start(t); o.stop(t + dur + .02);
+  // one synth voice: oscillator(s) -> low-pass -> envelope -> pan -> music bus (+ echo send)
+  function mVoice(t, midi, dur, o) {
+    const out = mOut(), f = ac.createBiquadFilter(), g2 = ac.createGain(), pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
+    f.type = "lowpass"; f.frequency.setValueAtTime(o.cut || 2000, t); if (o.cutTo) f.frequency.exponentialRampToValueAtTime(o.cutTo, t + Math.min(dur, .5)); f.Q.value = o.q || .7;
+    const a = o.att || .01, r = o.rel || .2, v = o.vol || .2;
+    g2.gain.setValueAtTime(.0001, t); g2.gain.exponentialRampToValueAtTime(v, t + a); g2.gain.setValueAtTime(v, t + Math.max(a, dur - r * .3)); g2.gain.exponentialRampToValueAtTime(.0001, t + dur + r);
+    const oscs = (o.det || [0]).map((dc) => { const os = ac.createOscillator(); if (o.wave === "sq") os.setPeriodicWave(softWave("sq")); else if (o.wave === "saw") os.setPeriodicWave(softWave("saw")); else os.type = o.wave || "triangle";
+      os.frequency.setValueAtTime(hz(midi), t); os.detune.value = dc; if (o.vib) { const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 5.2; lg.gain.value = o.vib; l.connect(lg).connect(os.detune); l.start(t + .15); l.stop(t + dur + r); } os.connect(f); os.start(t); os.stop(t + dur + r + .05); return os; });
+    let node = f.connect(g2); if (pan) { pan.pan.value = o.pan || 0; node = node.connect(pan); }
+    node.connect(out); if (o.verb) { const s2 = ac.createGain(); s2.gain.value = o.verb; node.connect(s2).connect(MUSIC.verb); }
+    return oscs;
   }
-  function mNoise(t, dur, vol, hp) {
+  function mNoise(t, dur, vol, type, freq, verb) {
     if (!MUSIC.noise) { const b = ac.createBuffer(1, ac.sampleRate * .5, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; MUSIC.noise = b; }
-    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g2 = ac.createGain(); src.buffer = MUSIC.noise; f.type = "highpass"; f.frequency.value = hp;
-    g2.gain.setValueAtTime(vol, t); g2.gain.exponentialRampToValueAtTime(.0001, t + dur); src.connect(f).connect(g2).connect(mOut()); src.start(t); src.stop(t + dur + .02);
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g2 = ac.createGain(); src.buffer = MUSIC.noise; f.type = type; f.frequency.value = freq;
+    g2.gain.setValueAtTime(vol, t); g2.gain.exponentialRampToValueAtTime(.0001, t + dur); src.connect(f).connect(g2).connect(mOut()); if (verb) { const s2 = ac.createGain(); s2.gain.value = verb; g2.connect(s2).connect(MUSIC.verb); } src.start(t); src.stop(t + dur + .02);
   }
-  function mKick(t) { const o = ac.createOscillator(), g2 = ac.createGain(); o.type = "sine"; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .12); g2.gain.setValueAtTime(1, t); g2.gain.exponentialRampToValueAtTime(.0001, t + .18); o.connect(g2).connect(mOut()); o.start(t); o.stop(t + .2); }
-  function musicStep(t, step) {
-    const song = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)], bar = Math.floor(step / 16) % 4, i = step % 16, [root, q] = song.prog[bar];
-    const tones = [0, q === "m" ? 3 : 4, 7], ph = S.phase, hot = S.boss / MAXB < .25;
-    // drums
-    if (i % 8 === 0 || (ph >= 2 && i === 10) || (ph === 3 && i === 14)) mKick(t);
-    if (i === 4 || i === 12) mNoise(t, .14, .5, 1800);
-    if (ph === 3 || i % 2 === 0) mNoise(t, .035, i % 4 === 2 ? .28 : .16, 7000);
-    // bass: in the range laptop speakers can actually play
-    if ([0, 3, 6, 8, 11, 14].includes(i)) mNote(t, root + (i === 6 || i === 14 ? 12 : 0), .17, "square", .34);
-    if (i === 0 || i === 8) mNote(t, root - 12, .3, "triangle", .7);
-    // chord stabs from the start, so phase 1 already has a tune
-    if (i === 0 || i === 6 || i === 12) tones.forEach((tt) => mNote(t, root + 12 + tt, .22, "triangle", .32));
-    // arpeggio (phase 2+)
-    if (ph >= 2) mNote(t, root + 12 + tones[i % 3] + (i % 6 >= 3 ? 12 : 0), .1, "square", .2);
-    // lead (phase 3, or when the boss is almost dead)
-    if ((ph === 3 || hot) && LEAD[i] >= 0) mNote(t, root + 24 + LEAD[i] + (bar === 3 ? 2 : 0), .22, "square", .22);
+  function mKick(t, v) { const o = ac.createOscillator(), g2 = ac.createGain(); o.type = "sine"; o.frequency.setValueAtTime(115, t); o.frequency.exponentialRampToValueAtTime(46, t + .14); g2.gain.setValueAtTime(v || .55, t); g2.gain.exponentialRampToValueAtTime(.0001, t + .32); o.connect(g2).connect(mOut()); o.start(t); o.stop(t + .34); }
+  function musicStep(t, step, sx) {
+    const song = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)], bar = Math.floor(step / 16) % 4, i = step % 16, [root, kind] = song.prog[bar];
+    const ch = CH[kind], ph = S.phase, hot = S.boss / MAXB < .25, beat = sx * 4;
+    // pad: a warm chord held for the whole bar
+    if (i === 0) ch.forEach((n, k) => mVoice(t, root + n, beat * 4 - .1, { wave: "saw", det: [-8, 8], cut: 900, att: .45, rel: .9, vol: .07, verb: .7, pan: (k - 1.5) * .25 }));
+    // bass: soft eighth notes with a little bounce
+    if (i % 2 === 0) mVoice(t, root - 12 + (i === 6 || i === 14 ? 12 : 0), sx * 1.6, { wave: "triangle", cut: 900, att: .01, rel: .08, vol: i % 4 === 0 ? .42 : .26 });
+    // drums: gentle kick, a soft clap on 2 and 4 from phase 2, quiet offbeat hats
+    if (i === 0 || i === 8 || (ph === 3 && i === 10)) mKick(t, .5);
+    if (ph >= 2 && (i === 4 || i === 12)) mNoise(t, .16, .16, "bandpass", 1600, .4);
+    if (i % 4 === 2) mNoise(t, .04, .045, "highpass", 8000);
+    if (ph === 3 && i % 2 === 1) mNoise(t, .025, .02, "highpass", 9000);
+    // arpeggio (phase 2+): plucked chord tones bouncing left and right
+    if (ph >= 2 && i % 2 === 0) { const n = ch[(i / 2) % ch.length] + 12 + (i % 8 >= 4 ? 12 : 0); mVoice(t, root + n, sx * 1.4, { wave: "sq", cut: 2600, cutTo: 700, att: .004, rel: .22, vol: .07, verb: .45, pan: i % 4 ? .35 : -.35 }); }
+    // melody (phase 3, or when the boss is almost done): a calm pentatonic tune with vibrato
+    if (ph === 3 || hot) { const m = MEL[i]; if (m[0] >= 0) mVoice(t, root + 12 + PENTA[(m[0] + (bar === 2 ? 1 : 0)) % PENTA.length], sx * m[1] * .95, { wave: "triangle", cut: 3000, att: .03, rel: .3, vol: .1, verb: .55, vib: 9 }); }
   }
   setInterval(() => { // schedule a little ahead so timing stays tight
     if (ac && ac.state === "suspended" && MUSIC.on && S && S.mode === "play") ac.resume().catch(() => {});
     const playing = ac && ac.state === "running" && MUSIC.on && AUD.music > 0 && AUD.master > 0 && S && S.mode === "play" && document.visibilityState !== "hidden";
     if (!playing) { MUSIC.next = 0; return; }
     const now = ac.currentTime; if (MUSIC.next < now) MUSIC.next = now + .06;
-    const bpm = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)].bpm + (S.phase - 1) * 8 + (DF().startPhase > 1 ? 6 : 0);
+    const bpm = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)].bpm + (S.phase - 1) * 6 + (DF().startPhase > 1 ? 4 : 0);
     if (MUSIC.gain) MUSIC.gain.gain.setTargetAtTime(musicLevel() * (talking ? .45 : 1), now, .1); // duck under the voices
-    while (MUSIC.next < now + .14) { musicStep(MUSIC.next, MUSIC.step); MUSIC.next += 60 / bpm / 4; MUSIC.step++; }
+    const sx = 60 / bpm / 4;
+    while (MUSIC.next < now + .14) { musicStep(MUSIC.next, MUSIC.step, sx); MUSIC.next += sx; MUSIC.step++; }
   }, 25);
   function setMusic(on) {
     MUSIC.on = on; try { localStorage.setItem("overclock.music", on ? "1" : "0"); } catch (e) {}
@@ -1858,9 +1885,8 @@
   addEventListener("keydown", (e) => { if (e.key === "m" || e.key === "M") { if (e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA") setMusic(!MUSIC.on); } });
 
   function critSfx() { // a punchy crunch: low boom + bright rising zing
-    tone(70, .45, "sine", .3, 32); tone(140, .18, "sawtooth", .1, 60);
-    [784, 1175, 1568, 2349].forEach((f, i) => setTimeout(() => tone(f, .07, "square", .05), i * 28));
-    tone(3000, .12, "triangle", .04, 1200);
+    tone(80, .5, "sine", .32, 34); tone(160, .2, "sawtooth", .07, 70);
+    [659, 988, 1319, 1976].forEach((f, i) => setTimeout(() => tone(f, .12, "triangle", .06), i * 32));
   }
   function sfx(m) { if (m === "L") tone(1400, .12, "square", .04, 500); else if (m === "M") tone(200, .25, "sawtooth", .05, 80); else tone(300, .3, "triangle", .06, 900); }
 
