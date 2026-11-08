@@ -383,7 +383,7 @@ const FLIES=Array.from({length:12},(_,i)=>({a:hash(i*31+5)*6.28,b:hash(i*7+2)*6.
 const GRASS=Array.from({length:150},(_,i)=>({x:hash(i*13+3),h:0.35+hash(i*17)*0.65,l:hash(i*19)}));
 
 /* ---------- drawing ---------- */
-let HORC=[9,14,30],lim=6,night=1,dayF=0,t0=performance.now(),pickN=0;const PICK_I=new Int32Array(NS),PICK_X=new Float32Array(NS),PICK_Y=new Float32Array(NS);
+let XR=0,HORC=[9,14,30],lim=6,night=1,dayF=0,t0=performance.now(),pickN=0;const PICK_I=new Int32Array(NS),PICK_X=new Float32Array(NS),PICK_Y=new Float32Array(NS);
 const bodyScreen={};let dsoScreen=[],personBox=null,handX=0,handY=0,armAng=1.9,scopeAng=-0.62,selScreen=null;
 const mix=(a,b,t)=>a.map((v,i)=>Math.round(lerp(v,b[i],t)));
 const rgb=(c,a=1)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -401,7 +401,7 @@ function draw(ts){
   if(!state.forceNight&&sa>-18&&P(sun.h[0],sun.h[1],sun.h[2])){const a=0.55*smooth(-18,-1,sa)*(1-dayF*0.75);const r=SC*1.6;g.globalAlpha=a;g.drawImage(SP_WARM,px-r,py-r,2*r,2*r);g.globalAlpha=1}
   g.globalCompositeOperation="lighter";
   // milky way
-  if(state.milky&&night>0.02){const sz=SC*2.6*DEG*2;for(let i=0;i<NM;i++){if(MU[i]<-0.08)continue;if(!P(MN[i],ME[i],MU[i])||!onScreen(80))continue;const s=pk/SC*sz*0.5;g.globalAlpha=MW[i]*0.085*night*clamp(1+MU[i]*0.4,0,1.3);g.drawImage(SP_MW,px-s,py-s,2*s,2*s)}g.globalAlpha=1}
+  if(state.milky&&night>0.02){const sz=SC*2.6*DEG*2;for(let i=0;i<NM;i++){if(MU[i]<-0.08&&XR<0.05)continue;if(!P(MN[i],ME[i],MU[i])||!onScreen(80))continue;const s=pk/SC*sz*0.5;g.globalAlpha=MW[i]*0.085*night*clamp(1+MU[i]*0.4,0,1.3);g.drawImage(SP_MW,px-s,py-s,2*s,2*s)}g.globalAlpha=1}
   g.globalCompositeOperation="source-over";
   // constellation lines
   const selCon=state.sel&&state.sel.type==="con"?state.sel.ab:null;
@@ -413,12 +413,12 @@ function draw(ts){
       g.stroke()}}
   // deep sky
   dsoScreen=[];
-  for(const o of DSO){if(o.h[2]<-0.02||!P(o.h[0],o.h[1],o.h[2])||!onScreen())continue;const r=Math.max(5,pk/SC*(o.big?1.2:0.6)*DEG*SC*1.4);g.globalAlpha=0.35*Math.max(night,0.15);g.drawImage(SP_MW,px-r*1.6,py-r,r*3.2,r*2);g.globalAlpha=1;dsoScreen.push({o,x:px,y:py})}
+  for(const o of DSO){if((o.h[2]<-0.02&&XR<0.05)||!P(o.h[0],o.h[1],o.h[2])||!onScreen())continue;const r=Math.max(5,pk/SC*(o.big?1.2:0.6)*DEG*SC*1.4);g.globalAlpha=0.35*Math.max(night,0.15);g.drawImage(SP_MW,px-r*1.6,py-r,r*3.2,r*2);g.globalAlpha=1;dsoScreen.push({o,x:px,y:py})}
   // stars
   const zb=clamp(Math.sqrt(110/state.fov),1,2.6),tw=(ts-t0)/1000;pickN=0;
-  for(let i=0;i<NS;i++){const m=SMAG[i];if(m>lim+0.2)break;if(HU[i]<-0.03)continue;if(!P(HN[i],HE[i],HU[i])||!onScreen(10))continue;
+  for(let i=0;i<NS;i++){const m=SMAG[i];if(m>lim+0.2)break;if(HU[i]<-0.03&&XR<0.05)continue;if(!P(HN[i],HE[i],HU[i])||!onScreen(10))continue;
     const b=lim+1.1-m;let a=clamp(0.22+(lim-m)/2.3,0.07,1);if(!reduced&&m<4)a*=0.86+0.14*Math.sin(tw*2.1+i*1.73);
-    if(HU[i]<0.08)a*=0.55+HU[i]*5.6;
+    if(HU[i]<0.08)a*=HU[i]<0?0.6:0.55+HU[i]*5.6;
     const r=Math.max(0.55,0.36*b)*zb;
     if(m<1.8){const gs=r*(5.5-m*0.8);g.globalAlpha=a*0.45;g.drawImage(SP_WHITE,px-gs,py-gs,2*gs,2*gs);g.globalAlpha=1}
     g.fillStyle=SCOL[i]+a+")";if(r<1.1)g.fillRect(px-r,py-r,2*r,2*r);else{g.beginPath();g.arc(px,py,r,0,6.2832);g.fill()}
@@ -460,11 +460,12 @@ function drawMoon(x,y,r,b){const sun=bodies.Sun;const m=b.h,s=sun.h;const dot=m[
   g.save();g.translate(x,y);g.rotate(ang);g.fillStyle="rgba(40,44,58,.92)";g.beginPath();g.arc(0,0,r,0,6.2832);g.fill();
   g.fillStyle="#f1ede1";g.beginPath();g.arc(0,0,r,-Math.PI/2,Math.PI/2,false);g.ellipse(0,0,Math.abs(r*(1-2*f)),r,0,Math.PI/2,-Math.PI/2,f<0.5);g.fill();g.restore()}
 function drawGround(ts){
-  const a0=state.alt0;const hcy=CY-SC*2*Math.cos(a0)/Math.sin(a0),hr=SC*2/Math.sin(a0);
+  const a0=state.alt0;let sa0=Math.sin(a0);if(Math.abs(sa0)<0.017)sa0=sa0<0?-0.017:0.017;const hcy=CY-SC*2*Math.cos(a0)/sa0,hr=Math.abs(SC*2/sa0);
+  g.save();g.globalAlpha=1-0.64*XR;
   const gTop=mix(mix([13,17,22],[42,46,58],smooth(-14,-2,state.forceNight?-40:sunAlt)*(1-dayF)),[60,84,52],dayF),gBot=mix([3,4,6],[26,38,24],dayF);
   const gy=CY+SC*2*Math.tan(a0/2);
   const gr=g.createLinearGradient(0,gy,0,H);gr.addColorStop(0,rgb(gTop));gr.addColorStop(1,rgb(gBot));
-  g.fillStyle=gr;g.beginPath();g.rect(0,0,W,H);g.arc(CX,hcy,hr,0,6.2832,true);g.fill("evenodd");
+  g.fillStyle=gr;g.beginPath();if(sa0>0){g.rect(0,0,W,H);g.arc(CX,hcy,hr,0,6.2832,true);g.fill("evenodd")}else{g.arc(CX,hcy,hr,0,6.2832);g.fill()}
   // far mountains (hazy), then hills and trees along the horizon
   const layer=(prof,color)=>{g.fillStyle=color;
     let run=[];const flush=()=>{if(run.length<4){run=[];return}g.beginPath();g.moveTo(run[0],run[1]);for(let k=2;k<run.length;k+=2)g.lineTo(run[k],run[k+1]);
@@ -474,6 +475,13 @@ function drawGround(ts){
       if(ok){if(!run.length)run.azA=az;run.push(px,py);run.azB=az}else flush()}flush()};
   layer(MOUNT,rgb(mix(mix(gTop,HORC,0.5),[44,52,80],0.5*(1-dayF))));
   layer(PROF,rgb(mix(gTop,[0,0,0],0.35)));
+  g.restore();
+  // x-ray: rings of equal depth under the horizon
+  if(XR>0.02){g.save();g.globalAlpha=XR;g.strokeStyle="rgba(243,196,107,.28)";g.lineWidth=1;g.setLineDash([3,6]);g.font='500 11px "JetBrains Mono",monospace';g.fillStyle="rgba(243,196,107,.6)";g.textAlign="left";
+    for(const dep of[15,30,45,60]){const h=-dep*DEG,ch=Math.cos(h);g.beginPath();let pen=false;
+      for(let az=0;az<=360;az+=3){const ar=az*DEG;if(P(ch*Math.cos(ar),ch*Math.sin(ar),Math.sin(h))&&pk<SC*10){if(pen)g.lineTo(px,py);else g.moveTo(px,py);pen=true}else pen=false}g.stroke();
+      if(P(ch*Math.cos(state.az0),ch*Math.sin(state.az0),Math.sin(h))&&onScreen(-30))g.fillText(dep+"° below",px+6,py-6)}
+    g.restore()}
   // compass points
   g.textAlign="center";g.textBaseline="middle";
   const names=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
@@ -485,13 +493,14 @@ function drawPerson(ts){
   const {h,base,x,s}=personGeom();const tw=(ts-t0)/1000;
   const fg=mix([5,6,9],[20,30,18],dayF),rim=mix([120,140,200],[255,240,210],dayF);
   // foreground knoll
-  g.fillStyle=rgb(fg);g.beginPath();g.ellipse(x,base+h*0.95,Math.max(W*0.42,h*3),h*1.02,0,Math.PI,0);g.fill();
+  g.globalAlpha=1-0.5*XR;g.fillStyle=rgb(fg);g.beginPath();g.ellipse(x,base+h*0.95,Math.max(W*0.42,h*3),h*1.02,0,Math.PI,0);g.fill();
   g.fillRect(0,base+h*0.9,W,H);
   // grass
   g.strokeStyle=rgb(fg);g.lineWidth=1.4;g.lineCap="round";
   const rx=Math.max(W*0.42,h*3),ry=h*1.02;
   for(const b of GRASS){const gx=x+(b.x*2-1)*rx*0.96;const dx=(gx-x)/rx;const gy=base+h*0.95-ry*Math.sqrt(Math.max(0,1-dx*dx));const len=(6+b.h*12)*s;const sway=reduced?0:Math.sin(tw*1.3+b.l*6)*2.2*s;
     g.beginPath();g.moveTo(gx,gy+2);g.quadraticCurveTo(gx+sway*0.4,gy-len*0.5,gx+sway+(b.l-.5)*5*s,gy-len);g.stroke()}
+  g.globalAlpha=1;
   // the person (seen from behind), arm points at the selected object
   let target=null;if(selScreen&&selScreen.y<base-h*0.4)target=selScreen;
   const shY=base-79*s,shRX=x+10.5*s,shLX=x-10.5*s;
@@ -537,8 +546,9 @@ function drawSelection(ts){selScreen=null;if(!state.sel)return;const gt=guideTar
   if(!gt.on){if(state.guide){selScreen=gt;drawArrow(gt,ts)}return}
   const p=gt;selScreen=p;if(state.sel.type==="con")return;
   const pulse=reduced?0:Math.sin((ts-t0)/400)*1.5;const r=(state.sel.type==="body"&&bodyScreen[state.sel.name]?bodyScreen[state.sel.name].r:3)+11+pulse;
-  g.strokeStyle="rgba(243,196,107,.9)";g.lineWidth=1.5;if(p.below)g.setLineDash([4,4]);g.beginPath();g.arc(p.x,p.y,r,0,6.2832);g.stroke();g.setLineDash([]);
-  if(p.below){g.font='500 11px "JetBrains Mono",monospace';g.textAlign="center";g.fillStyle="rgba(243,196,107,.9)";g.fillText("below the horizon",p.x,p.y+r+12)}}
+  if(p.below){g.globalAlpha=0.8;g.drawImage(SP_WHITE,p.x-14,p.y-14,28,28);g.globalAlpha=1;g.fillStyle="#fff7e0";g.beginPath();g.arc(p.x,p.y,2.6,0,6.2832);g.fill()}
+  g.strokeStyle="rgba(243,196,107,.9)";g.lineWidth=1.5;g.beginPath();g.arc(p.x,p.y,r,0,6.2832);g.stroke();
+  if(p.below){g.font='500 11px "JetBrains Mono",monospace';g.textAlign="center";g.fillStyle="rgba(243,196,107,.9)";{const hh=hOf(state.sel);g.fillText(fmtN(-Math.asin(clamp(hh[2],-1,1))*RAD,0)+"° below the horizon",p.x,p.y+r+12)}}}
 
 /* ---------- words ---------- */
 const DIR16=["north","north-north-east","north-east","east-north-east","east","east-south-east","south-east","south-south-east","south","south-south-west","south-west","west-south-west","west","west-north-west","north-west","north-north-west"];
@@ -608,10 +618,13 @@ function shortPlace(){return state.place.split(",")[0]}
 
 /* ---------- selection and camera ---------- */
 let tween=null;
+// When the chosen object is under the horizon, the ground turns see-through so you can still see it.
+function selBelow(){const s=state.sel;if(!s)return false;const h=hOf(s);return !!h&&h[2]<-0.005}
+const minAlt=()=>selBelow()?-60*DEG:2*DEG;
 function hOf(sel){if(sel.type==="star")return [HN[sel.i],HE[sel.i],HU[sel.i]];if(sel.type==="body")return bodies[sel.name].h;if(sel.type==="dso")return sel.o.h;if(sel.type==="con")return conByAb[sel.ab].h;return null}
 function goTo(sel,fly=true){if(!sel)return;state.sel=sel;renderCard();if(!fly)return;const h=hOf(sel);if(!h)return;const {alt,az}=altAz(h);
   setView();const lowAlt=clamp(2*Math.atan(((W<720?0.70:0.76)*H-CY)/(2*SC)),3*DEG,60*DEG);
-  const tAlt=alt<0.05?lowAlt:clamp(Math.max(alt-(W<720?0.12:0.06),lowAlt),3*DEG,75*DEG);let tAz=az;if(W>=720&&!card.hidden)tAz=az+0.12*state.fov*DEG/Math.max(Math.cos(tAlt),.4);
+  const tAlt=alt<-4*DEG?clamp(alt*0.72,-55*DEG,lowAlt):alt<0.05?lowAlt:clamp(Math.max(alt-(W<720?0.12:0.06),lowAlt),3*DEG,75*DEG);let tAz=az;if(W>=720&&!card.hidden)tAz=az+0.12*state.fov*DEG/Math.max(Math.cos(tAlt),.4);
   const tFov=sel.type==="con"?Math.max(state.fov,70):state.fov;startTween(tAz,tAlt,tFov)}
 function startTween(az,alt,fov){let d=az-state.az0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;tween={a0:state.az0,a1:state.az0+d,b0:state.alt0,b1:alt,f0:state.fov,f1:fov,t:0,dur:reduced?1:900};state.userMoved=true}
 function pick(x,y){
@@ -637,7 +650,7 @@ cv.addEventListener("pointermove",e=>{if(!pointers.has(e.pointerId))return;point
   if(pinch&&pointers.size>=2){const [a,b]=[...pointers.values()];state.fov=clamp(pinch.fov*pinch.d/(Math.hypot(a.x-b.x,a.y-b.y)||1),12,150);state.userMoved=true;hideHint();return}
   if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
   if(!drag.moved&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>6){drag.moved=true;cv.classList.add("dragging");hideHint()}
-  if(drag.moved){setView();state.az0-=dx/SC/Math.max(Math.cos(state.alt0),0.35);state.alt0=clamp(state.alt0+dy/SC,2*DEG,88*DEG);state.userMoved=true}});
+  if(drag.moved){setView();state.az0-=dx/SC/Math.max(Math.cos(state.alt0),0.35);state.alt0=clamp(state.alt0+dy/SC,minAlt(),88*DEG);state.userMoved=true}});
 function endPtr(e){if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);cv.classList.remove("dragging");
   if(drag&&!drag.moved&&e.type==="pointerup"){const r=cv.getBoundingClientRect();const s=pick(e.clientX-r.left,e.clientY-r.top);state.guide=false;if(s){state.sel=s;renderCard();hideHint()}else closeCard()}
   drag=null;if(pointers.size<2)pinch=null}
@@ -646,7 +659,7 @@ cv.addEventListener("wheel",e=>{e.preventDefault();state.fov=clamp(state.fov*Mat
 $("#zIn").onclick=()=>{state.fov=clamp(state.fov/1.3,12,150);state.userMoved=true};
 $("#zOut").onclick=()=>{state.fov=clamp(state.fov*1.3,12,150);state.userMoved=true};
 window.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const k=e.key;const st=4*DEG;
-  if(k==="ArrowLeft")state.az0-=st;else if(k==="ArrowRight")state.az0+=st;else if(k==="ArrowUp")state.alt0=clamp(state.alt0+st,2*DEG,88*DEG);else if(k==="ArrowDown")state.alt0=clamp(state.alt0-st,2*DEG,88*DEG);
+  if(k==="ArrowLeft")state.az0-=st;else if(k==="ArrowRight")state.az0+=st;else if(k==="ArrowUp")state.alt0=clamp(state.alt0+st,minAlt(),88*DEG);else if(k==="ArrowDown")state.alt0=clamp(state.alt0-st,minAlt(),88*DEG);
   else if(k==="+"||k==="=")state.fov=clamp(state.fov/1.2,12,150);else if(k==="-")state.fov=clamp(state.fov*1.2,12,150);else if(k==="Escape")closeCard();else return;state.userMoved=true;e.preventDefault()});
 function toggle(id,key){const b=$(id);b.onclick=()=>{state[key]=!state[key];b.setAttribute("aria-pressed",state[key])}}
 toggle("#tgLines","lines");toggle("#tgNames","names");toggle("#tgMilky","milky");
@@ -728,7 +741,7 @@ function nextRise(sel){let rs=null;if(sel.type==="star")rs=starRiseSet(sel.i);el
   if(Array.isArray(rs)){const r=rs.find(x=>x[0]==="Next rises");return r?` It rises ${r[1].replace(/^Today /,"today at ").replace(/^Tomorrow /,"tomorrow at ")}.`:""}
   return typeof rs==="string"?" "+rs:""}
 function describe(sel,label){const h=hOf(sel);const name=label||selName(sel);if(!h)return name;const {alt,az}=altAz(h);
-  if(alt<0)return `${name} is below the horizon right now. The gold arrow shows which way it is.${nextRise(sel)}`;
+  if(alt<0)return `${name} is ${fmtN(-alt*RAD,0)}° below the horizon right now, toward the ${dirName(az)}. I made the ground see-through so you can see where it is.${nextRise(sel)}`;
   return `${name} is ${altWords(alt)}, toward the ${dirName(az)} (${fmtN(alt*RAD,0)}° up). Follow the gold line from the person's hand.`}
 function upList(){const out=[];for(const b of ["Mercury","Venus","Mars","Jupiter","Saturn"]){const o=bodies[b];if(o.alt>0.02&&o.mag!=null&&o.mag<lim+1)out.push(b)}return out.sort((a,b)=>bodies[a].mag-bodies[b].mag)}
 function brightestStarUp(minAlt=0.05){for(let i=0;i<NS;i++){if(HU[i]>Math.sin(minAlt)&&D.N[SHIP[i]]&&D.N[SHIP[i]][0])return i}return -1}
@@ -787,6 +800,8 @@ function frame(now){const dt=Math.min(0.1,(now-last)/1000);last=now;
   if(state.playing){state.offsetMin+=dt*60;skyAt=0}
   if(tween){tween.t+=dt*1000;const t=clamp(tween.t/tween.dur,0,1),e=t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;state.az0=lerp(tween.a0,tween.a1,e);state.alt0=lerp(tween.b0,tween.b1,e);state.fov=lerp(tween.f0,tween.f1,e);if(t>=1)tween=null}
   const d=simDate();if(!skyAt||Math.abs(d.getTime()-skyAt)>15000||skyFor!==state.lat+","+state.lon)computeSky(d);
+  const below=selBelow();XR+=((below?1:0)-XR)*Math.min(1,dt*(reduced?60:5));
+  if(!below&&!tween&&state.alt0<2*DEG)state.alt0+=(2*DEG-state.alt0)*Math.min(1,dt*4);
   draw(now);
   if(flashT){const a=1-(now-flashT)/900;if(a>0){g.fillStyle=`rgba(4,6,12,${a*0.85})`;g.fillRect(0,0,W,H)}else flashT=0}
   if(now-lastUI>250){lastUI=now;updateClock();updateNote();facing.textContent=`Facing ${dirName(state.az0)} · ${fmtN(state.alt0*RAD,0)}° up`;
