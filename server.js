@@ -452,7 +452,8 @@ Shapes (all centred on their position):
 - gear {radius, teeth, toothDepth, thickness, hole} flat spur gear, axis Y
 - extrude {points: [[x, z], ...] 3-40 points of a flat outline, height, holes: optional [{"x","z","r"}]} a flat plate/bracket/fin outline in the XZ plane extruded up along Y
 Rules: 8-22 parts with real engineering detail (bolts, ribs, flanges, brackets, bearings). Real-world sizes and proportions. Every part must touch or overlap another so it is ONE connected object (no floating parts). Name every part clearly.
-Axis rules: round things lie flat with their axis on Y (wheels, gears, discs, propellers) and get assemblyRotation [90,0,0] to stand up. For repeat, the copy sits at distance "radius" along +X, so a spoke, blade or fin must have its LONG side along X (box width or extrude outline) with radius about halfway out; never use repeat with radius 0 unless position already offsets it. Bolts on a circle: small cylinders with repeat radius = bolt circle radius. Use mirror for left/right pairs (legs, wings, arms).`;
+Axis rules: round things lie flat with their axis on Y (wheels, gears, discs, propellers) and get assemblyRotation [90,0,0] to stand up. For repeat, the copy sits at distance "radius" along +X, so a spoke, blade or fin must have its LONG side along X (box width or extrude outline) with radius about halfway out; never use repeat with radius 0 unless position already offsets it. Bolts on a circle: small cylinders with repeat radius = bolt circle radius. Use mirror for left/right pairs (legs, wings, arms).
+With repeat, put the ring distance ONLY in repeat.radius and keep position x and z at 0 (position y sets the height). Parts repeated around a flat-lying wheel (tread cleats, teeth) run across the tread, so their long side is along Y (box height), not Z.`;
 const PART_EXAMPLE = `Example (shortened) for "bike wheel": {"name":"Bicycle Wheel","description":"A spoked wheel with a rubber tire.","material":"aluminum","assemblyRotation":[90,0,0],"parts":[{"name":"Tire","shape":"torus","dims":{"radius":330,"tube":18},"position":[0,0,0],"rotation":[0,0,0],"material":"rubber"},{"name":"Rim","shape":"tube","dims":{"outerRadius":315,"innerRadius":300,"height":20},"position":[0,0,0],"rotation":[0,0,0]},{"name":"Spoke","shape":"box","dims":{"width":280,"height":2,"depth":2},"position":[0,0,0],"rotation":[0,0,0],"material":"steel","repeat":{"count":32,"radius":160}},{"name":"Hub","shape":"cylinder","dims":{"radiusTop":20,"radiusBottom":20,"height":90},"position":[0,0,0],"rotation":[0,0,0]}]}`;
 const clampN = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
 const vec3 = (a, lim, d = 0) => (Array.isArray(a) ? [0, 1, 2].map((i) => clampN(a[i], -lim, lim, d)) : [d, d, d]);
@@ -480,6 +481,8 @@ function cleanPart(spec) {
     }
     let rep = p.repeat && Number.isFinite(+p.repeat.count) ? { count: Math.round(clampN(p.repeat.count, 1, 36, 1)), radius: clampN(p.repeat.radius, 0, 5000, 0) } : null;
     const position = vec3(p.position, 8000), rotation = vec3(p.rotation, 360);
+    // common slip: the ring radius written twice (in position AND in repeat.radius) -> copies land twice as far out
+    if (rep && rep.radius > 0 && Math.abs(position[0] - rep.radius) < rep.radius * .3) position[0] = 0;
     // common slip: spokes/blades repeated with radius 0 and no offset -> push each copy out by half its length
     if (rep && rep.count > 1 && rep.radius === 0 && Math.abs(position[0]) < 1 && Math.abs(position[2]) < 1 && p.shape === "box" && dims.width > dims.depth * 1.8) rep.radius = dims.width / 2;
     const arr = p.array && Number.isFinite(+p.array.count) ? { count: Math.round(clampN(p.array.count, 1, 24, 1)), step: vec3(p.array.step, 3000) } : null;
