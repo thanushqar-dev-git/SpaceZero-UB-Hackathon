@@ -108,30 +108,20 @@
     </details>
   </aside>
 
-  <aside class="brain soc px" id="soc" aria-label="Security operations center">
-    <h2>SECURITY OPERATIONS CENTER</h2>
-    <p class="sub" id="socMode">Autoplay: a scripted attacker.</p>
+  <aside class="brain soc px" id="soc" aria-label="SENTINEL, the AI guard">
+    <h2>SENTINEL</h2>
+    <p class="sub">The AI guard. It learns the hacker's habits.</p>
+    <p class="socMode" id="socMode">A bot is hacking.</p>
     <div class="box">
-      <h3>Prediction confidence</h3>
-      <div class="socConf"><b id="socPct">33%</b><span class="t"><i id="socBar"></i><em title="honeypot threshold"></em></span></div>
-      <div class="mind" id="socNext">Gathering data...</div>
-      <div class="mind socStage" id="socStage">Learning stage 1 of 3</div>
+      <h3>How sure it is</h3>
+      <div class="socConf"><b id="socPct">33%</b><span class="t"><i id="socBar"></i><em title="fake server at 75%"></em></span></div>
+      <small class="socHint">At 75% it sets up a fake server.</small>
     </div>
-    <div class="box">
-      <h3>Detected pattern</h3>
-      <div class="socPat" id="socPat">Not enough data yet</div>
-    </div>
-    <div class="box">
-      <h3>Defenses deployed</h3>
-      <div class="socTop"><div>Blocked (last 15 s)<b id="socBlk">–</b></div><div>Attacks seen<b id="socAll">0</b></div></div>
-      <div class="socCnt" id="socCnt"></div>
-    </div>
-    <div class="box">
-      <h3>Defense log</h3>
-      <ol class="socLog" id="socLog"></ol>
-    </div>
+    <div class="box socRow"><h3>It expects next</h3><div class="socBig" id="socNext">still watching...</div></div>
+    <div class="box socRow"><h3>Habit it found</h3><div class="socPat" id="socPat">still watching...</div></div>
+    <div class="box socRow"><h3>Blocked lately</h3><div class="socBig" id="socBlk">–</div></div>
+    <div class="box"><h3>What it did</h3><ol class="socLog" id="socLog"></ol></div>
     <div class="socBtns"><button class="start px" id="socTake">TAKE CONTROL</button><button class="btn2 px" id="socExit">EXIT DEMO</button></div>
-    <p class="honest">SENTINEL runs the same pattern-learning model as the game's boss. Adaptive defense only: it blocks, traps and deceives. It never attacks back.</p>
   </aside>
 </div>
 

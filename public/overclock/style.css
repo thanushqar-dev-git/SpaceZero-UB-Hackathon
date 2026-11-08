@@ -573,3 +573,10 @@ html.crt-off body{animation:tvOff .45s cubic-bezier(.6,0,.9,.4) both;transform-o
 .socBtns button[hidden] { display: none; }
 .lbDemo { color: #0b0a16; background: #63e08b; }
 @media (prefers-reduced-motion: reduce) { .demoCap { transition: none; } .socLog li { animation: none; } }
+
+/* demo, simpler version */
+.wrap.demo #dayBtn, .wrap.demo #brainBtn, .wrap.demo .comboBar, .wrap.demo .stationBtn { display: none; }
+.socMode { margin: 0; font-family: var(--pix); font-weight: 700; font-size: 14px; color: #0b0a16; background: #63e08b; padding: 6px 8px; }
+.socHint { color: var(--dim); font-family: var(--crt); font-size: 15px; }
+.socBig { font-family: var(--pix); font-weight: 700; font-size: 22px; color: var(--text); }
+.socRow .socPat { font-size: 17px; }
