@@ -438,7 +438,7 @@ async function build(prompt) {
     clearTimeout(to);
     const d = await r.json().catch(() => ({}));
     if (r.status === 429) toast("Too many builds in a minute. Using the parts library.");
-    if (d && d.template) { spec = makeFromTemplate(d.template, d.params, d); reviewed = true; }
+    if (d && d.template) { spec = makeFromTemplate(d.template, d.params, d); reviewed = true; if (d.notice) toast(d.notice); if (d.source === "template") source = "template"; }
     else if (d && d.part && Array.isArray(d.part.parts)) { spec = d.part; reviewed = !!d.reviewed; }
   } catch (e) { /* offline or slow */ }
   if (!spec && pickTemplate(prompt)) { spec = makeFromTemplate(pickTemplate(prompt), {}); source = "template"; toast("Gemini is busy, so the Garage built it from its own template."); }
@@ -454,12 +454,13 @@ async function build(prompt) {
   try { const u = new URL(location.href); u.searchParams.set("part", prompt); history.replaceState(null, "", u); } catch (e) {}
 }
 $("form").addEventListener("submit", (e) => { e.preventDefault(); audio(); build($("prompt").value); });
-const EXAMPLES = ["sports car", "F1 car", "mars rover", "rocket", "drone", "jet engine", "rocket engine", "V8 engine", "robot arm", "car wheel", "piston", "satellite"];
+const EXAMPLES = ["sports car", "motorcycle", "F1 car", "airplane", "helicopter", "mars rover", "rocket", "drone", "V8 engine", "turbocharger", "robot arm", "katana"];
+const PRESETS = { "V8 engine": { layout: "v8" }, katana: { style: "katana" } };
 $("chips").innerHTML = EXAMPLES.map((e) => '<button class="chip" type="button" data-e="' + e + '">' + e + "</button>").join("");
 $("chips").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { audio(); quick(b.dataset.e); }));
 function quick(name) { // examples load instantly from the templates (no waiting during a demo)
   const tid = pickTemplate(name), lib = tid ? null : findInLibrary(name); if ((!tid && !lib) || busy) return build(name);
-  const spec = tid ? makeFromTemplate(tid, name === "V8 engine" ? { layout: "v8" } : name === "F1 car" ? {} : {}) : JSON.parse(JSON.stringify(lib)); SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false"); $("prompt").value = name;
+  const spec = tid ? makeFromTemplate(tid, PRESETS[name] || {}) : JSON.parse(JSON.stringify(lib)); SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false"); $("prompt").value = name;
   const { size, center } = buildModel(spec); frame(spec, size, center); showSheet(spec, tid ? "template" : "library", size); buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
 }
 

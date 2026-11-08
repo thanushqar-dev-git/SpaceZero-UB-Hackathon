@@ -548,16 +548,22 @@ async function askGeminiJSON(system, user, signal, opt = {}) {
 // Step 1 of a build: Gemini picks one of the Garage's hand-tuned design templates and sets its sizes and options.
 // Templates give clean, correctly scaled models every time. Only requests no template fits go to free-form design.
 const TEMPLATE_RULES = `You are the design brain of "the Garage", an app that turns a typed request into a 3D model. Choose the design template from the catalog that best matches what the user typed, and set its parameters to match the request: real-world sizes in millimetres, colours they mention (as hex), counts and options they mention. Use what you know about the real object. Examples: "Falcon 9" -> rocket with height 70000, stages 2, engines 9, legs true, boosters 0, fins 0; "Saturn V" -> rocket height 110000, stages 3, engines 5, legs false; "model rocket" -> rocket height 600, stages 1, engines 1, fins 3; "Lamborghini" -> car style sports; "F1 car" -> f1; "hexacopter" -> drone arms 6; "V12" -> engine layout v12; "off-road wheel" -> wheel offroad true; "Mars rover" -> rover. If the request combines things ("V8 engine with a Hellcat body", "rover with a big antenna"), choose the template for the main whole object (here the car, style muscle) and treat the rest as details. Car brands and models map to car: Hellcat/Challenger/Charger/Mustang/Camaro -> style muscle; Lamborghini/Ferrari/McLaren/Porsche/Corvette -> style sports. Pick the closest template even for a variation (a "race car" is f1, a "monster truck" is car style pickup, an "airplane engine" is jet).
+Weapons exist here only as fantasy or sci-fi display props: sword (longsword, katana, laser sword), axe (battle axe, war hammer), shield, bow, blaster (a clearly fictional toy ray gun) and turret (a sci-fi space laser turret). A tank is a model vehicle. Scooters and mopeds -> motorcycle (sport, length 1800). Jumbo jets -> airplane airliner with length 70000.
 Only if the request is clearly something no template can represent at all (for example a chair, a teapot, a house, a sword) return {"template":null}.
 Return ONLY JSON: {"template":"<id or null>","params":{...},"name":"short display name for what they asked (Title Case)","description":"one plain sentence about what it is"}.
 Catalog (id: what it is. Params):
 ${catalogText()}`;
 const TEMPLATE_BY_ID = Object.fromEntries(TEMPLATES.map((t) => [t.id, t]));
+const SCIFI_PROP = /\b(laser|ray|plasma|space|sci-?fi|toy|nerf|water|blaster|phaser|bubble|foam|cartoon)\b/i;
+const REAL_MODEL = /\b(glock|ar-?\s?15|ak-?\s?47|m-?\s?16|receivers?|silencers?|suppressors?|ghost\s?gun|bump\s?stock|ammo|ammunition|bullets?|cartridges?|grenades?|bombs?|explosives?|ied|detonators?|landmines?|warheads?|uzi|9\s?mm|caliber|calibre)\b/i;
+const REAL_WEAPON = /\b(guns?|firearms?|rifles?|pistols?|handguns?|revolvers?|shotguns?|glock|ar-?\s?15|ak-?\s?47|m-?\s?16|ar\s?lower|lower\s?receiver|receivers?|silencers?|suppressors?|ghost\s?gun|bump\s?stock|magazines?|ammo|ammunition|bullets?|cartridges?|grenades?|bombs?|explosives?|ied|detonators?|landmines?|warheads?|uzi|sniper)\b/i;
 
 app.post("/api/part", rateLimit(12, 60_000), async (req, res) => {
   const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.replace(/\s+/g, " ").trim().slice(0, 140) : "";
   const review = req.body?.review !== false;
   if (!prompt) return res.status(400).json({ error: "Type a part name." });
+  // the Garage hands out printable files, so it never designs real guns, gun parts or explosives
+  if (REAL_WEAPON.test(prompt) && !(SCIFI_PROP.test(prompt) && !REAL_MODEL.test(prompt))) return res.json({ template: "blaster", params: {}, name: "Sci-Fi Blaster (toy prop)", description: "Real guns, gun parts and explosives are off-limits in the Garage, so here is a clearly fictional toy blaster instead.", notice: "The Garage doesn't make real guns or explosives. Here's a sci-fi toy blaster instead.", source: "template" });
   if (!GEMINI_KEY) return res.json({ part: null, source: "offline" });
   if (req.body?.freeform !== true) try {
     const pick = await withTimeout((signal) => askGeminiJSON(TEMPLATE_RULES, "User request: " + prompt, signal, { ms: 12000, tokens: 1200, temp: 0.2 }), 20000);

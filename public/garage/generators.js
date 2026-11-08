@@ -87,7 +87,7 @@ function nozzleProfile(rc, rt, re, len) { // chamber -> throat -> bell, throat a
 /* ---------- the catalog ---------- */
 export const TEMPLATES = [
   {
-    id: "car", title: "Car", keys: ["car", "sports car", "supercar", "sedan", "suv", "pickup", "truck", "vehicle", "automobile", "coupe", "hatchback", "jeep", "lamborghini", "ferrari", "porsche", "tesla", "mustang", "muscle car", "hellcat", "hell cat", "challenger", "charger", "camaro", "corvette", "dodge", "bmw", "audi", "mercedes", "toyota", "honda"],
+    id: "car", title: "Car", keys: ["car", "sports car", "supercar", "sedan", "suv", "pickup", "pickup truck", "vehicle", "automobile", "coupe", "hatchback", "jeep", "lamborghini", "ferrari", "porsche", "tesla", "mustang", "muscle car", "hellcat", "hell cat", "challenger", "charger", "camaro", "corvette", "dodge", "bmw", "audi", "mercedes", "toyota", "honda"],
     about: "A road car with a shaped body, glass cabin, 4 wheels with tires and brakes, lights, mirrors. Styles: sports (supercar), muscle (Hellcat, Challenger, Mustang, Camaro: long hood with scoop, wide stance), sedan, suv, pickup.",
     params: { style: [["sports", "muscle", "sedan", "suv", "pickup"], "body style"], length: [4500, 2500, 7000, "overall length mm"], color: ["#d8262f", "paint colour hex"], spokes: [5, 0, 12, "wheel spokes (0 = solid disc)"] },
     make(P) {
@@ -649,7 +649,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: "jet", title: "Jet engine (turbofan)", keys: ["jet engine", "turbofan", "turbine", "jet", "turbojet", "airplane engine", "aircraft engine", "gas turbine"],
+    id: "jet", title: "Jet engine (turbofan)", keys: ["jet engine", "turbofan", "turbine", "turbojet", "airplane engine", "aircraft engine", "gas turbine"],
     about: "A turbofan jet engine: nacelle, fan blades and spinner, outlet guide vanes, core cowl, exhaust cone and wing pylon.",
     params: { fanDiameter: [2000, 100, 3500, "fan diameter mm"], blades: [22, 8, 40, "fan blades"] },
     make(P) {
@@ -692,6 +692,629 @@ export const TEMPLATES = [
         box("Gripper palm", r * 0.03, r * 0.06, r * 0.14, [tip[0] + r * 0.015, tip[1] - r * 0.03, 0], [0, 0, alignY([tip[0] - wr[0], tip[1] - wr[1], 0])[2]], { material: "aluminum" }),
         beam("Gripper fingers", [tip[0] + r * 0.02, tip[1] - r * 0.05, r * 0.045], [tip[0] + r * 0.06, tip[1] - r * 0.13, r * 0.045], r * 0.02, r * 0.025, { material: "aluminum", color: "#c9ced6", mirror: "z" }),
         rod("Cable loom", [-r * 0.08, r * 0.2, -r * 0.12], [el[0] - r * 0.05, el[1], -r * 0.12], r * 0.012, { material: "rubber", color: "#1d1f24" }),
+      ] };
+    },
+  },
+  /* ===================== more vehicles ===================== */
+  {
+    id: "motorcycle", title: "Motorcycle", keys: ["motorcycle", "motorbike", "moter cycle", "motor cycle", "bike", "superbike", "sportbike", "harley", "cruiser", "chopper", "dirt bike", "dirtbike", "ducati", "yamaha", "kawasaki", "ninja", "scooter", "moped", "vespa"],
+    about: "A motorcycle: frame, front fork, swingarm and shock, engine, exhaust, fuel tank, seat, handlebars, two wheels with tires and brake discs. Styles: sport (fairing, clip-on bars), cruiser (V-twin, high bars, chrome), dirt (long suspension, knobby tires).",
+    params: { style: [["sport", "cruiser", "dirt"], "motorcycle style"], length: [2100, 1200, 2800, "overall length mm"], color: ["#d8262f", "paint colour hex"] },
+    make(P) {
+      const k = P.length / 2100, s = (v) => v * k, st = P.style, paint = { material: "paint", color: P.color }, dark = { material: "plastic", color: "#17181c" }, chrome = { material: "steel", color: "#dfe3e8" };
+      const C = { sport: { Rf: 300, Rr: 300, xf: 700, xr: -720, head: [470, 930], fz: 75 }, cruiser: { Rf: 330, Rr: 320, xf: 840, xr: -760, head: [520, 960], fz: 90 }, dirt: { Rf: 360, Rr: 330, xf: 760, xr: -720, head: [440, 1080], fz: 80 } }[st];
+      const Rf = s(C.Rf), Rr = s(C.Rr), xf = s(C.xf), xr = s(C.xr), hx = s(C.head[0]), hy = s(C.head[1]), fz = s(C.fz), wo = { spokes: st === "sport" ? 5 : 0, lugs: 0, brake: true, rimRatio: st === "sport" ? 0.72 : 0.78, tread: st === "dirt" ? 30 : 0, rimColor: st === "cruiser" ? "#dfe3e8" : st === "dirt" ? "#c9ced6" : "#1b1d22" };
+      const fender = (n, R, x, y, w, col) => inFrame([tor(n, R * 1.06, w, P0, [0, 145, 0], col, 110)], [x, y, 0], [90, 0, 0]);
+      const parts = [
+        ...wheelAt("Front ", Rf, s(st === "sport" ? 120 : 110), xf, Rf, 0, { ...wo, caliper: "#d0a020" }),
+        ...wheelAt("Rear ", Rr, s(st === "sport" ? 180 : st === "cruiser" ? 170 : 130), xr, Rr, 0, wo),
+        rod("Fork tubes", [hx - s(20), hy + s(30), fz], [xf, Rf, fz], s(24), { ...chrome, mirror: "z" }),
+        rod("Fork lowers", [xf - (xf - hx) * 0.38, Rf + (hy - Rf) * 0.38, fz], [xf, Rf, fz], s(32), { material: "aluminum", color: "#2b2e34", mirror: "z" }),
+        rod("Front axle", [xf, Rf, -fz - s(10)], [xf, Rf, fz + s(10)], s(12), { material: "steel" }),
+        rod("Steering head", [hx - s(15), hy + s(30), 0], [hx + s(25), hy - s(90), 0], s(38), { material: "aluminum", color: "#3a3d44" }),
+        box("Top triple clamp", s(80), s(28), fz * 2 + s(60), [hx - s(18), hy + s(30), 0], P0, { material: "aluminum" }),
+        beam("Frame spars", [hx, hy - s(40), s(80)], [s(-130), s(500), s(100)], s(70), s(40), { material: "aluminum", color: st === "sport" ? "#c9ced6" : "#1b1d22", mirror: "z" }),
+        beam("Swingarm", [s(-130), s(480), s(100)], [xr, Rr, s(100)], s(55), s(35), { material: "aluminum", color: st === "cruiser" ? "#1b1d22" : "#c9ced6", mirror: "z" }),
+        rod("Rear axle", [xr, Rr, s(-115)], [xr, Rr, s(115)], s(13), { material: "steel" }),
+        rod("Rear shock", [s(-120), s(720), 0], [s(-330), s(430), 0], s(26), { material: "steel", color: "#e0b21a" }),
+      ];
+      if (st === "cruiser") {
+        parts.push(box("Crankcase", s(380), s(260), s(260), [s(60), s(400), 0], P0, chrome));
+        parts.push(cyl("Front cylinder", s(85), s(280), [s(170), s(640), 0], [0, 0, -30], chrome));
+        parts.push(cyl("Rear cylinder", s(85), s(280), [s(-60), s(640), 0], [0, 0, 30], chrome));
+        parts.push(tor("Cooling fins", s(88), s(6), [s(170), s(640), 0], [0, 0, -30], { ...chrome, array: { count: 5, step: [s(22) * 0.5, s(22) * 0.866, 0] } }));
+        parts.push(rod("Exhaust pipe (upper)", [s(220), s(560), s(140)], [s(-900), s(420), s(170)], s(32), { ...chrome }));
+        parts.push(rod("Exhaust pipe (lower)", [s(150), s(330), s(150)], [s(-900), s(330), s(180)], s(32), { ...chrome }));
+        parts.push(side("Fuel tank", [[s(-40), s(760)], [s(130), s(860)], [s(400), s(880)], [s(500), s(820)], [s(430), s(740)], [0, s(720)]], s(340), s(60), P0, P0, paint));
+        parts.push(side("Seat", [[s(-470), s(700)], [s(-60), s(690)], [s(-40), s(750)], [s(-280), s(770)], [s(-480), s(800)]], s(300), s(40), P0, P0, dark));
+        parts.push(rod("Handlebar risers", [hx, hy + s(30), s(60)], [hx - s(40), hy + s(160), s(120)], s(16), { ...chrome, mirror: "z" }));
+        parts.push(rod("Handlebar", [hx - s(40), hy + s(160), s(-420)], [hx - s(40), hy + s(160), s(420)], s(16), chrome));
+        parts.push(cyl("Grips", s(20), s(130), [hx - s(40), hy + s(160), s(380)], [90, 0, 0], { ...dark, mirror: "z" }));
+        parts.push(cyl("Headlight", s(95), s(110), [hx + s(110), hy - s(40), 0], [0, 0, -90], { material: "glass", color: "#fff4cf" }));
+        parts.push(...fender("Rear fender", Rr, xr, Rr, s(55), paint), ...fender("Front fender", Rf, xf, Rf, s(45), paint));
+      } else {
+        parts.push(box("Engine block", s(360), s(300), s(300), [s(60), s(430), 0], P0, { material: "aluminum", color: "#3a3d44" }));
+        parts.push(box("Cylinder head", s(260), s(180), s(270), [s(170), s(640), 0], [0, 0, -20], { material: "aluminum", color: "#9aa1ab" }));
+        parts.push(cyl("Clutch cover", s(110), s(40), [0, s(380), s(170)], [90, 0, 0], { material: "aluminum", color: "#c9ced6" }));
+        parts.push(rod("Header pipe", [s(260), s(560), s(40)], [s(220), s(200), s(60)], s(26), { material: "steel", color: "#a87a52" }));
+        parts.push(rod("Link pipe", [s(220), s(200), s(60)], [s(-350), s(300), s(140)], s(28), { material: "steel" }));
+        parts.push(rod("Muffler", [s(-330), s(310), s(150)], st === "dirt" ? [s(-760), s(700), s(150)] : [s(-700), s(560), s(150)], s(58), { material: "titanium", color: "#8f96a3" }));
+        parts.push(side("Fuel tank", [[s(-60), s(760)], [s(120), s(870)], [s(380), s(890)], [s(470), s(840)], [s(430), s(720)], [0, s(700)]], s(330), s(60), P0, P0, paint));
+        parts.push(side("Seat", st === "dirt" ? [[s(-560), s(930)], [s(260), s(900)], [s(260), s(960)], [s(-560), s(990)]] : [[s(-480), s(800)], [s(-60), s(780)], [s(-40), s(830)], [s(-300), s(860)], [s(-480), s(880)]], s(260), s(40), P0, P0, dark));
+        parts.push(side("Tail section", [[s(-480), s(770)], [s(-480), s(900)], [s(-800), s(990)], [s(-830), s(940)], [s(-560), s(760)]], s(220), s(40), P0, P0, paint));
+        parts.push(box("Tail light", s(30), s(40), s(110), [s(-832), s(960), 0], P0, { material: "plastic", color: "#c3121e" }));
+        if (st === "sport") {
+          parts.push(side("Front fairing", [[s(380), s(560)], [s(470), s(960)], [s(620), s(1080)], [s(720), s(960)], [s(745), s(700)], [s(600), s(520)]], s(440), s(70), P0, P0, paint));
+          parts.push(side("Windscreen", [[s(560), s(1040)], [s(600), s(1180)], [s(650), s(1170)], [s(660), s(1050)]], s(300), s(20), P0, P0, { material: "glass", color: "#2b3a4a" }));
+          parts.push(box("Headlights", s(30), s(50), s(110), [s(742), s(830), s(90)], [0, 0, 10], { material: "plastic", color: "#fff4cf", mirror: "z" }));
+          parts.push(rod("Clip-on bars", [hx - s(10), hy + s(10), fz + s(20)], [hx - s(50), hy + s(5), s(330)], s(14), { ...dark, mirror: "z" }));
+          parts.push(...fender("Front fender", Rf, xf, Rf, s(28), paint));
+        } else {
+          parts.push(rod("Handlebar", [hx - s(20), hy + s(110), s(-400)], [hx - s(20), hy + s(110), s(400)], s(14), { material: "aluminum" }));
+          parts.push(rod("Bar risers", [hx - s(15), hy + s(30), s(40)], [hx - s(20), hy + s(110), s(40)], s(15), { material: "aluminum", mirror: "z" }));
+          parts.push(cyl("Grips", s(18), s(120), [hx - s(20), hy + s(110), s(360)], [90, 0, 0], { ...dark, mirror: "z" }));
+          parts.push(box("Number plate", s(30), s(220), s(260), [hx + s(70), hy - s(40), 0], [0, 0, -18], { material: "plastic", color: "#f2f2f4" }));
+          parts.push(side("Front fender (high)", [[hx - s(120), hy - s(160)], [xf + s(330), hy - s(240)], [xf + s(330), hy - s(200)], [hx - s(120), hy - s(120)]], s(150), s(20), P0, P0, paint));
+        }
+      }
+      return { name: { sport: "Sport Motorcycle", cruiser: "Cruiser Motorcycle", dirt: "Dirt Bike" }[st], material: "aluminum", massKg: Math.round({ sport: 200, cruiser: 300, dirt: 110 }[st] * k ** 3), parts };
+    },
+  },
+  {
+    id: "bicycle", title: "Bicycle", keys: ["bicycle", "bicycles", "cycle", "push bike", "road bike", "mountain bike", "mtb", "bmx"],
+    about: "A bicycle: diamond frame, fork, two spoked wheels, crankset with chainring, chain, saddle, handlebars. Styles: road (drop bars, thin tires) or mountain (flat bars, knobby tires).",
+    params: { style: [["road", "mountain"], "bicycle style"], length: [1750, 1000, 2200, "overall length mm"], color: ["#1f7ae0", "frame colour hex"] },
+    make(P) {
+      const k = P.length / 1750, s = (v) => v * k, mtb = P.style === "mountain", R = s(mtb ? 360 : 340), t = s(mtb ? 28 : 15), paint = { material: "paint", color: P.color };
+      const BB = [0, s(300)], ST = [s(-150), s(800)], HT = [s(560), s(820)], HB = [s(600), s(690)], RA = [s(-420), R], FA = [s(640), R];
+      const wheel = (n, x) => inFrame([
+        tor(n + "tire", R - t, t, P0, P0, { material: "rubber" }),
+        tube(n + "rim", R - t * 1.6, R - t * 1.6 - s(18), s(22), P0, P0, { material: "aluminum", color: "#1b1d22" }),
+        box(n + "spokes", R - t * 1.6 - s(40), s(2.4), s(2.4), P0, P0, { material: "steel", repeat: { count: 32, radius: s(22) + (R - t * 1.6 - s(40)) / 2 } }),
+        cyl(n + "hub", s(24), s(110), P0, P0, { material: "aluminum" }),
+        ...(mtb ? [box(n + "knobs", t * 0.5, t * 1.4, t * 0.7, P0, P0, { material: "rubber", repeat: { count: 44, radius: R - t * 0.25 } })] : []),
+      ], [x, R, 0], [90, 0, 0]);
+      const parts = [
+        ...wheel("Front ", FA[0]), ...wheel("Rear ", RA[0]),
+        rod("Top tube", [ST[0] + s(10), ST[1] - s(30), 0], [HT[0], HT[1] - s(20), 0], s(17), paint),
+        rod("Down tube", [BB[0], BB[1], 0], [HB[0], HB[1], 0], s(20), paint),
+        rod("Seat tube", [BB[0], BB[1], 0], [ST[0], ST[1], 0], s(17), paint),
+        rod("Head tube", [HT[0], HT[1] + s(20), 0], [HB[0], HB[1] - s(10), 0], s(22), paint),
+        rod("Chainstays", [BB[0], BB[1], s(30)], [RA[0], RA[1], s(62)], s(11), { ...paint, mirror: "z" }),
+        rod("Seatstays", [ST[0] + s(10), ST[1] - s(40), s(25)], [RA[0], RA[1], s(62)], s(10), { ...paint, mirror: "z" }),
+        rod("Fork", [HB[0], HB[1], s(45)], [FA[0], FA[1], s(55)], s(14), { ...paint, mirror: "z" }),
+        rod("Seatpost", [ST[0], ST[1], 0], [ST[0] - s(25), ST[1] + s(90), 0], s(14), { material: "aluminum" }),
+        side("Saddle", [[ST[0] - s(140), ST[1] + s(95)], [ST[0] + s(110), ST[1] + s(95)], [ST[0] + s(130), ST[1] + s(110)], [ST[0] + s(30), ST[1] + s(125)], [ST[0] - s(150), ST[1] + s(122)]], s(140), s(20), P0, P0, { material: "plastic", color: "#17181c" }),
+        rod("Stem", [HT[0], HT[1] + s(20), 0], [HT[0] + s(70), HT[1] + s(60), 0], s(15), { material: "aluminum", color: "#2b2e34" }),
+        rod("Handlebar", [HT[0] + s(70), HT[1] + s(60), s(mtb ? -370 : -210)], [HT[0] + s(70), HT[1] + s(60), s(mtb ? 370 : 210)], s(13), { material: "aluminum", color: "#2b2e34" }),
+        gear("Chainring", s(100), 48, s(7), s(5), s(40), [BB[0], BB[1], s(70)], [90, 0, 0], { material: "aluminum", color: "#c9ced6" }),
+        gear("Rear cog", s(45), 18, s(6), s(5), s(15), [RA[0], RA[1], s(70)], [90, 0, 0], { material: "steel" }),
+        rod("Chain (top)", [BB[0], BB[1] + s(100), s(70)], [RA[0], RA[1] + s(45), s(70)], s(4), { material: "steel", color: "#55595f" }),
+        rod("Chain (bottom)", [BB[0], BB[1] - s(100), s(70)], [RA[0], RA[1] - s(45), s(70)], s(4), { material: "steel", color: "#55595f" }),
+        beam("Crank arm (right)", [BB[0], BB[1], s(88)], [BB[0] + s(80), BB[1] - s(155), s(88)], s(22), s(12), { material: "aluminum", color: "#2b2e34" }),
+        beam("Crank arm (left)", [BB[0], BB[1], s(-88)], [BB[0] - s(80), BB[1] + s(155), s(-88)], s(22), s(12), { material: "aluminum", color: "#2b2e34" }),
+        box("Pedals", s(90), s(20), s(90), [BB[0] + s(80), BB[1] - s(155), s(145)], P0, { material: "plastic", color: "#17181c" }),
+        box("Pedal (left)", s(90), s(20), s(90), [BB[0] - s(80), BB[1] + s(155), s(-145)], P0, { material: "plastic", color: "#17181c" }),
+      ];
+      if (mtb) parts.push(cyl("Grips", s(16), s(110), [HT[0] + s(70), HT[1] + s(60), s(330)], [90, 0, 0], { material: "rubber", mirror: "z" }));
+      else parts.push(rod("Drop bars", [HT[0] + s(70), HT[1] + s(60), s(210)], [HT[0] + s(150), HT[1] - s(40), s(210)], s(13), { material: "aluminum", color: "#2b2e34", mirror: "z" }));
+      return { name: mtb ? "Mountain Bike" : "Road Bike", material: "aluminum", massKg: +(mtb ? 13 : 8).toFixed(1), parts };
+    },
+  },
+  {
+    id: "airplane", title: "Airplane", keys: ["airplane", "aeroplane", "plane", "airliner", "jet", "boeing", "airbus", "747", "737", "a320", "cessna", "propeller plane", "fighter jet", "fighter", "f-16", "f-22", "f-35", "aircraft", "jumbo jet"],
+    about: "A complete airplane with landing gear. Styles: airliner (jet engines under swept wings), prop (small high-wing propeller plane like a Cessna), fighter (delta wings, twin tails, canopy).",
+    params: { style: [["airliner", "prop", "fighter"], "airplane type"], length: [37600, 4000, 75000, "fuselage length mm (airliner 30000-75000, prop 7000-12000, fighter 14000-20000)"], color: ["#1f5fd0", "tail / stripe colour hex"] },
+    make(P) {
+      const st = P.style, L = P.length, white = { material: "paint", color: st === "fighter" ? "#8a9099" : "#f2f2f4" }, acc = { material: "paint", color: P.color }, glass = { material: "glass", color: "#1d2a36" };
+      const r = L * (st === "airliner" ? 0.053 : st === "prop" ? 0.072 : 0.05), Yc = r * (st === "prop" ? 1.9 : 1.75);
+      const prof = st === "fighter" ? [[0, -0.5], [0.55, -0.48], [0.8, -0.4], [1, -0.25], [1, 0.1], [0.8, 0.25], [0.45, 0.4], [0.15, 0.48], [0, 0.5]]
+        : [[0, -0.5], [0.15, -0.49], [0.45, -0.45], [0.75, -0.38], [0.95, -0.32], [1, -0.28], [1, 0.36], [0.95, 0.41], [0.8, 0.445], [0.55, 0.473], [0.25, 0.492], [0, 0.5]];
+      const fus = inFrame([lathe("Fuselage", prof.map(([a, b]) => [a * r, b * L]), P0, P0, white)], [0, Yc, 0], [0, 0, -90]);
+      const parts = [...fus];
+      const wheelSm = (n, x, z, R) => inFrame([cyl(n, R, R * 0.7, P0, P0, { material: "rubber" }), cyl(n + " hub", R * 0.5, R * 0.75, P0, P0, { material: "aluminum" })], [x, R, z], [90, 0, 0]);
+      if (st === "airliner") {
+        const wy = Yc - r * 0.55, span = 0.475 * L;
+        parts.push(plate("Wings", [[0.08 * L, 0], [-0.13 * L, 0], [-0.22 * L, span], [-0.17 * L, span]], L * 0.012, [], [0, wy, 0], P0, { ...white, mirror: "z" }));
+        parts.push(plate("Winglets", [[-0.165 * L, 0], [-0.22 * L, 0], [-0.235 * L, 0.012 * L], [-0.2 * L, 0.012 * L]], L * 0.004, [], [0, wy + L * 0.03, span - L * 0.006], [90, 0, 0], { ...acc, mirror: "z" }));
+        const ez = 0.15 * L, ex = 0.08 * L - 0.3 * L * (0.15 / 0.475) + 0.01 * L, er = L * 0.034;
+        parts.push(rod("Engine nacelles", [ex + 0.055 * L, wy - L * 0.045, ez], [ex - 0.055 * L, wy - L * 0.045, ez], er, { ...white, mirror: "z" }));
+        parts.push(rod("Fan faces", [ex + 0.0555 * L, wy - L * 0.045, ez], [ex + 0.054 * L, wy - L * 0.045, ez], er * 0.9, { material: "titanium", color: "#3a3d44", mirror: "z" }));
+        parts.push(cone("Exhaust cones", 0, er * 0.55, L * 0.02, [ex - 0.065 * L, wy - L * 0.045, ez], [0, 0, 90], { material: "steel", color: "#6b737c", mirror: "z" }));
+        parts.push(box("Engine pylons", L * 0.07, L * 0.03, L * 0.006, [ex - 0.01 * L, wy - L * 0.018, ez], P0, { ...white, mirror: "z" }));
+        parts.push(side("Tail fin", [[-0.33 * L, Yc + r * 0.7], [-0.47 * L, Yc + r * 0.7], [-0.495 * L, Yc + r + 0.165 * L], [-0.445 * L, Yc + r + 0.165 * L]], L * 0.008, L * 0.002, P0, P0, acc));
+        parts.push(plate("Tailplanes", [[-0.38 * L, 0], [-0.475 * L, 0], [-0.5 * L, 0.16 * L], [-0.465 * L, 0.16 * L]], L * 0.007, [], [0, Yc + r * 0.15, 0], P0, { ...white, mirror: "z" }));
+        parts.push(box("Cabin windows", 0.66 * L, r * 0.11, r * 0.06, [0.04 * L, Yc + r * 0.28, r * 0.955], P0, { ...glass, mirror: "z" }));
+        parts.push(box("Belly stripe", 0.7 * L, r * 0.14, r * 0.06, [0.02 * L, Yc - r * 0.1, r * 0.99], P0, { ...acc, mirror: "z" }));
+        parts.push(box("Cockpit windows", 0.025 * L, r * 0.22, r * 1.1, [0.44 * L, Yc + r * 0.42, 0], [0, 0, -35], glass));
+        parts.push(rod("Nose gear strut", [0.4 * L, Yc - r * 0.8, 0], [0.4 * L, r * 0.25, 0], r * 0.06, { material: "steel" }), ...wheelSm("Nose gear wheels", 0.4 * L, 0, r * 0.22));
+        parts.push(rod("Main gear struts", [-0.06 * L, wy, 0.1 * L], [-0.06 * L, r * 0.32, 0.1 * L], r * 0.09, { material: "steel", mirror: "z" }), ...wheelSm("Main gear R", -0.06 * L, 0.1 * L, r * 0.32), ...wheelSm("Main gear L", -0.06 * L, -0.1 * L, r * 0.32));
+      } else if (st === "prop") {
+        const wy = Yc + r * 0.95, span = 0.66 * L;
+        parts.push(plate("Wings", [[0.13 * L, 0], [-0.06 * L, 0], [-0.05 * L, span], [0.12 * L, span]], L * 0.018, [], [0, wy, 0], P0, { ...white, mirror: "z" }));
+        parts.push(rod("Wing struts", [0.02 * L, Yc - r * 0.6, r * 0.9], [0.04 * L, wy, 0.3 * L], r * 0.05, { ...white, mirror: "z" }));
+        parts.push(box("Cabin windows", 0.16 * L, r * 0.5, r * 1.9, [0.05 * L, Yc + r * 0.45, 0], P0, glass));
+        parts.push(side("Tail fin", [[-0.32 * L, Yc + r * 0.5], [-0.49 * L, Yc + r * 0.5], [-0.5 * L, Yc + r + 0.16 * L], [-0.42 * L, Yc + r + 0.16 * L]], L * 0.012, L * 0.003, P0, P0, acc));
+        parts.push(plate("Tailplanes", [[-0.38 * L, 0], [-0.5 * L, 0], [-0.5 * L, 0.2 * L], [-0.42 * L, 0.2 * L]], L * 0.01, [], [0, Yc + r * 0.3, 0], P0, { ...white, mirror: "z" }));
+        parts.push(box("Side stripe", 0.75 * L, r * 0.12, r * 0.06, [0, Yc - r * 0.15, r * 0.98], P0, { ...acc, mirror: "z" }));
+        parts.push(...inFrame([
+          lathe("Spinner", [[r * 0.32, 0], [r * 0.28, r * 0.25], [r * 0.12, r * 0.45], [0, r * 0.5]], P0, P0, { material: "paint", color: "#f2f2f4" }),
+          plate("Propeller blades", [[r * 0.2, -r * 0.09], [0.12 * L, -r * 0.07], [0.125 * L, 0], [0.12 * L, r * 0.06], [r * 0.2, r * 0.1]], r * 0.04, [], [0, r * 0.05, 0], [18, 0, 0], { material: "plastic", color: "#1d1f24", repeat: { count: 2, radius: 0 } }),
+        ], [0.5 * L, Yc, 0], [0, 0, -90]));
+        parts.push(rod("Nose gear", [0.42 * L, Yc - r * 0.8, 0], [0.42 * L, r * 0.28, 0], r * 0.06, { material: "steel" }), ...wheelSm("Nose wheel", 0.42 * L, 0, r * 0.28));
+        parts.push(rod("Main gear legs", [0.06 * L, Yc - r * 0.85, r * 0.4], [0.06 * L, r * 0.3, 0.17 * L], r * 0.06, { material: "steel", mirror: "z" }), ...wheelSm("Main wheel R", 0.06 * L, 0.17 * L, r * 0.3), ...wheelSm("Main wheel L", 0.06 * L, -0.17 * L, r * 0.3));
+      } else {
+        const wy = Yc - r * 0.1;
+        parts.push(plate("Delta wings", [[0.12 * L, 0], [-0.36 * L, 0], [-0.42 * L, 0.33 * L], [-0.31 * L, 0.33 * L]], L * 0.012, [], [0, wy, 0], P0, { ...white, mirror: "z" }));
+        parts.push(plate("Tailplanes", [[-0.36 * L, 0], [-0.5 * L, 0], [-0.52 * L, 0.2 * L], [-0.45 * L, 0.2 * L]], L * 0.008, [], [0, wy, r * 0.6], P0, { ...white, mirror: "z" }));
+        parts.push(side("Tail fin (right)", [[-0.3 * L, 0], [-0.48 * L, 0], [-0.5 * L, 0.2 * L], [-0.42 * L, 0.2 * L]], L * 0.007, L * 0.002, [0, Yc + r * 0.6, r * 0.75], [-14, 0, 0], acc));
+        parts.push(side("Tail fin (left)", [[-0.3 * L, 0], [-0.48 * L, 0], [-0.5 * L, 0.2 * L], [-0.42 * L, 0.2 * L]], L * 0.007, L * 0.002, [0, Yc + r * 0.6, -r * 0.75], [14, 0, 0], acc));
+        parts.push(box("Air intakes", 0.28 * L, r * 1.1, r * 0.6, [0.02 * L, Yc - r * 0.15, r * 1.05], P0, { ...white, mirror: "z" }));
+        parts.push(box("Intake mouths", L * 0.004, r * 0.9, r * 0.45, [0.161 * L, Yc - r * 0.15, r * 1.05], P0, { material: "plastic", color: "#0e0f12", mirror: "z" }));
+        parts.push(S("capsule", "Canopy", { radius: r * 0.55, length: 0.12 * L }, [0.27 * L, Yc + r * 0.75, 0], [0, 0, 90], { material: "glass", color: "#7a6a2a" }));
+        parts.push(cone("Engine nozzles", r * 0.42, r * 0.5, L * 0.05, [-0.52 * L, Yc, r * 0.45], [0, 0, 90], { material: "titanium", color: "#5b5550", mirror: "z" }));
+        parts.push(rod("Nose gear", [0.3 * L, Yc - r * 0.8, 0], [0.3 * L, r * 0.25, 0], r * 0.07, { material: "steel" }), ...wheelSm("Nose wheel", 0.3 * L, 0, r * 0.25));
+        parts.push(rod("Main gear legs", [-0.12 * L, wy, r * 1.4], [-0.12 * L, r * 0.33, r * 1.6], r * 0.08, { material: "steel", mirror: "z" }), ...wheelSm("Main wheel R", -0.12 * L, r * 1.6, r * 0.33), ...wheelSm("Main wheel L", -0.12 * L, -r * 1.6, r * 0.33));
+      }
+      return { name: { airliner: "Passenger Airliner", prop: "Propeller Plane", fighter: "Fighter Jet" }[st], material: "aluminum", massKg: Math.round({ airliner: 42000, prop: 770, fighter: 9000 }[st] * (L / { airliner: 37600, prop: 8300, fighter: 15000 }[st]) ** 3), parts };
+    },
+  },
+  {
+    id: "helicopter", title: "Helicopter", keys: ["helicopter", "chopper helicopter", "heli", "copter", "rescue helicopter", "apache", "black hawk"],
+    about: "A helicopter: rounded cabin with glass canopy, landing skids, tail boom, vertical fin, tail rotor, main rotor with 4 blades, engine housing.",
+    params: { length: [12000, 2000, 20000, "length including tail mm"], color: ["#d8262f", "paint colour hex"] },
+    make(P) {
+      const k = P.length / 12000, s = (v) => v * k, paint = { material: "paint", color: P.color }, Yc = s(1500);
+      return { name: "Helicopter", material: "aluminum", massKg: Math.round(2500 * k ** 3), parts: [
+        S("capsule", "Cabin", { radius: s(1100), length: s(2400) }, [s(900), Yc, 0], [0, 0, 90], paint),
+        sph("Glass canopy", s(1000), [s(2100), Yc + s(120), 0], { material: "glass", color: "#1d2a36" }),
+        side("Engine housing", [[s(-600), Yc + s(700)], [s(1300), Yc + s(700)], [s(1100), Yc + s(1350)], [s(-300), Yc + s(1300)]], s(1100), s(120), P0, P0, paint),
+        cone("Tail boom", s(160), s(480), s(5800), [s(-3300), Yc + s(450), 0], [0, 0, 87], paint),
+        side("Tail fin", [[s(-5900), Yc + s(400)], [s(-6500), Yc + s(400)], [s(-6700), Yc + s(1700)], [s(-6250), Yc + s(1700)]], s(80), s(20), P0, P0, paint),
+        plate("Horizontal stabilizer", [[s(-5000), s(-800)], [s(-5500), s(-800)], [s(-5500), s(800)], [s(-5000), s(800)]], s(60), [], [0, Yc + s(500), 0], P0, paint),
+        ...inFrame([cyl("Tail rotor hub", s(90), s(160), P0, P0, { material: "steel" }), box("Tail rotor blades", s(1300), s(30), s(160), P0, P0, { material: "carbon", repeat: { count: 2, radius: 0 } })], [s(-6400), Yc + s(1300), s(150)], [90, 0, 0]),
+        cyl("Rotor mast", s(110), s(600), [s(600), Yc + s(1600), 0], P0, { material: "steel" }),
+        cyl("Rotor hub", s(280), s(200), [s(600), Yc + s(1950), 0], P0, { material: "steel", color: "#3a3d44" }),
+        box("Main rotor blades", s(5600), s(70), s(420), [s(600), Yc + s(2000), 0], P0, { material: "carbon", color: "#1b1d22", repeat: { count: 4, radius: s(2850) } }),
+        rod("Skid struts (front)", [s(1700), Yc - s(900), s(500)], [s(1800), s(150), s(1150)], s(70), { material: "steel", mirror: "z" }),
+        rod("Skid struts (rear)", [s(-100), Yc - s(900), s(500)], [s(-200), s(150), s(1150)], s(70), { material: "steel", mirror: "z" }),
+        S("capsule", "Landing skids", { radius: s(70), length: s(3800) }, [s(800), s(150), s(1150)], [0, 0, 90], { material: "steel", mirror: "z" }),
+        box("Side door", s(1200), s(1000), s(40), [s(700), Yc - s(50), s(1085)], P0, { material: "glass", color: "#1d2a36", mirror: "z" }),
+      ] };
+    },
+  },
+  {
+    id: "boat", title: "Boat", keys: ["boat", "speedboat", "speed boat", "ship", "yacht", "sailboat", "sail boat", "motorboat", "jet ski", "dinghy", "sailing"],
+    about: "A boat: V-shaped hull, deck, and either speedboat details (windshield, seats, outboard motor) or a sailboat (mast, mainsail, jib, keel, rudder).",
+    params: { style: [["speedboat", "sailboat"], "boat type"], length: [7000, 2000, 30000, "hull length mm"], color: ["#1f5fd0", "hull colour hex"] },
+    make(P) {
+      const L = P.length, B = L * 0.34, sail = P.style === "sailboat", hullC = { material: "paint", color: P.color }, white = { material: "paint", color: "#f2f2f4" };
+      const top = (f) => [[0.5 * L, 0], [0.3 * L, 0.45 * B * f], [0, 0.5 * B * f], [-0.5 * L, 0.47 * B * f], [-0.5 * L, -0.47 * B * f], [0, -0.5 * B * f], [0.3 * L, -0.45 * B * f]].map(([x, z]) => [x * (0.8 + 0.2 * f), z]);
+      const hH = L * 0.13, y0 = sail ? L * 0.22 : 0, layer = hH / 3;
+      const parts = [
+        plate("Hull (keel line)", top(0.45), layer, [], [0, y0 + layer * 0.5, 0], P0, hullC),
+        plate("Hull (chine)", top(0.78), layer, [], [0, y0 + layer * 1.5, 0], P0, hullC),
+        plate("Hull (topsides)", top(1), layer, [], [0, y0 + layer * 2.5, 0], P0, hullC),
+        plate("Deck", top(0.97), L * 0.012, [], [0, y0 + hH + L * 0.006, 0], P0, white),
+      ];
+      if (!sail) {
+        parts.push(side("Windshield", [[0.12 * L, y0 + hH], [0.06 * L, y0 + hH + L * 0.09], [0.03 * L, y0 + hH + L * 0.09], [0.08 * L, y0 + hH]], B * 0.75, L * 0.004, P0, P0, { material: "glass", color: "#2b3a4a" }));
+        parts.push(box("Console", L * 0.08, L * 0.07, B * 0.3, [0.0 * L, y0 + hH + L * 0.035, B * 0.18], P0, white));
+        parts.push(tor("Steering wheel", L * 0.025, L * 0.004, [0.03 * L, y0 + hH + L * 0.08, B * 0.18], [0, 0, 60], { material: "plastic", color: "#17181c" }));
+        parts.push(box("Seats", L * 0.07, L * 0.05, B * 0.26, [-0.08 * L, y0 + hH + L * 0.025, B * 0.17], P0, { material: "plastic", color: "#e8e1cf", mirror: "z" }));
+        parts.push(box("Rear bench", L * 0.08, L * 0.05, B * 0.8, [-0.36 * L, y0 + hH + L * 0.025, 0], P0, { material: "plastic", color: "#e8e1cf" }));
+        parts.push(box("Outboard motor cowl", L * 0.07, L * 0.08, B * 0.18, [-0.53 * L, y0 + hH + L * 0.03, 0], P0, { material: "plastic", color: "#1b1d22" }));
+        parts.push(box("Outboard leg", L * 0.03, hH * 1.1, B * 0.06, [-0.53 * L, y0 + hH * 0.4, 0], P0, { material: "aluminum", color: "#2b2e34" }));
+        parts.push(...inFrame([plate("Boat propeller", [[0, -L * 0.006], [L * 0.03, -L * 0.012], [L * 0.032, L * 0.01], [0, L * 0.008]], L * 0.003, [], P0, [20, 0, 0], { material: "steel", repeat: { count: 3, radius: 0 } })], [-0.56 * L, y0 + layer * 0.3, 0], [0, 0, 90]));
+        parts.push(box("Racing stripe", 0.9 * L, L * 0.012, B * 0.02, [0, y0 + hH * 0.8, B * 0.49], P0, { ...white, mirror: "z" }));
+      } else {
+        const mh = L * 1.25, mx = 0.1 * L;
+        parts.push(side("Keel", [[0.12 * L, y0], [-0.05 * L, y0], [-0.02 * L, 0], [0.06 * L, 0]], B * 0.06, L * 0.005, P0, P0, { material: "steel", color: "#2b2e34" }));
+        parts.push(side("Rudder", [[-0.42 * L, y0 + layer], [-0.5 * L, y0 + layer], [-0.49 * L, y0 - L * 0.12], [-0.44 * L, y0 - L * 0.12]], B * 0.04, L * 0.003, P0, P0, { material: "plastic", color: "#1b1d22" }));
+        parts.push(box("Cabin", L * 0.3, L * 0.07, B * 0.55, [0.02 * L, y0 + hH + L * 0.035, 0], P0, white));
+        parts.push(box("Cabin windows", L * 0.2, L * 0.025, B * 0.56, [0.02 * L, y0 + hH + L * 0.045, 0], P0, { material: "glass", color: "#1d2a36" }));
+        parts.push(cyl("Mast", L * 0.012, mh, [mx, y0 + hH + mh / 2, 0], P0, { material: "aluminum" }));
+        parts.push(rod("Boom", [mx, y0 + hH + L * 0.12, 0], [-0.38 * L, y0 + hH + L * 0.12, 0], L * 0.009, { material: "aluminum" }));
+        parts.push(side("Mainsail", [[mx - L * 0.015, y0 + hH + L * 0.13], [-0.37 * L, y0 + hH + L * 0.13], [mx - L * 0.015, y0 + hH + mh * 0.97]], L * 0.003, 0, P0, P0, { material: "plastic", color: "#f7f5ee" }));
+        parts.push(side("Jib", [[mx + L * 0.015, y0 + hH + L * 0.05], [0.47 * L, y0 + hH + L * 0.02], [mx + L * 0.015, y0 + hH + mh * 0.85]], L * 0.003, 0, P0, P0, { material: "plastic", color: P.color }));
+        parts.push(rod("Forestay", [0.5 * L, y0 + hH, 0], [mx, y0 + hH + mh * 0.95, 0], L * 0.002, { material: "steel" }));
+        parts.push(rod("Shrouds", [mx, y0 + hH, B * 0.45], [mx, y0 + hH + mh * 0.9, 0], L * 0.002, { material: "steel", mirror: "z" }));
+      }
+      return { name: sail ? "Sailboat" : "Speedboat", material: "plastic", massKg: Math.round((sail ? 3500 : 1600) * (L / 7000) ** 3), parts };
+    },
+  },
+  {
+    id: "truck", title: "Truck or bus", keys: ["semi", "semi truck", "18 wheeler", "lorry", "big rig", "tractor trailer", "truck", "bus", "school bus", "coach", "fire truck", "firetruck", "delivery truck"],
+    about: "A heavy vehicle. Styles: semi (tractor cab with sleeper, exhaust stacks, fuel tanks, dual rear wheels, optional trailer) or bus (long body, window strips, door).",
+    params: { style: [["semi", "bus"], "vehicle type"], trailer: [true, "semi: attach a box trailer"], color: ["#c8102e", "paint colour hex"] },
+    make(P) {
+      const paint = { material: "paint", color: P.color }, chrome = { material: "steel", color: "#dfe3e8" }, W = 2500, Wt = 300;
+      const wheels = [], wo = { spokes: 0, lugs: 10, rimColor: "#c9ced6" };
+      if (P.style === "bus") {
+        const L = 12000, R = 500, xf = 0.32 * L, xr = -0.24 * L;
+        const wz = W / 2 - Wt / 2;
+        wheels.push(...wheelAt("Front wheel R ", R, Wt, xf, R, wz, wo), ...wheelAt("Front wheel L ", R, Wt, xf, R, -wz, wo), ...wheelAt("Rear wheel R ", R, Wt, xr, R, wz, wo), ...wheelAt("Rear wheel L ", R, Wt, xr, R, -wz, wo));
+        const outline = [[-L / 2, 350]];
+        for (const a of [{ x: xr, r: R * 1.12 }, { x: xf, r: R * 1.12 }]) { const al = Math.asin((350 - R) / a.r); for (let i = 0; i <= 14; i++) { const t = Math.PI - al + (al - (Math.PI - al)) * (i / 14); outline.push([a.x + a.r * Math.cos(t), R + a.r * Math.sin(t)]); } }
+        outline.push([L / 2, 350], [L / 2, 2900], [L / 2 - 250, 3150], [-L / 2, 3150]);
+        return { name: "Bus", material: "paint", massKg: 12000, parts: [
+          side("Bus body", outline, W, 80, P0, P0, paint),
+          box("Side windows", 0.78 * L, 750, 20, [-0.06 * L, 2300, W / 2], P0, { material: "glass", color: "#1d2a36", mirror: "z", position: [-0.06 * L, 2300, W / 2] }),
+          box("Windshield", 30, 1300, W * 0.86, [L / 2, 2200, 0], P0, { material: "glass", color: "#1d2a36" }),
+          box("Door", 900, 2100, 30, [0.39 * L, 1450, W / 2], P0, { material: "glass", color: "#28323c" }),
+          box("Bumpers", 120, 250, W * 1.02, [L / 2 + 20, 520, 0], P0, { material: "plastic", color: "#17181c", mirror: "x" }),
+          box("Headlights", 40, 140, 300, [L / 2 + 10, 900, W * 0.33], P0, { material: "plastic", color: "#fff4cf", mirror: "z" }),
+          box("Destination sign", 40, 260, W * 0.6, [L / 2 + 5, 2950, 0], P0, { material: "plastic", color: "#f2a900" }),
+          ...wheels,
+        ] };
+      }
+      const L = 6500, R = 520, xf = 2300, xr1 = -1700, xr2 = -2950;
+      wheels.push(...wheelAt("Front wheel R ", R, Wt, xf, R, W / 2 - Wt / 2, { spokes: 0, lugs: 10, rimColor: "#dfe3e8" }), ...wheelAt("Front wheel L ", R, Wt, xf, R, -W / 2 + Wt / 2, { spokes: 0, lugs: 10, rimColor: "#dfe3e8" }));
+      for (const [n, x] of [["Drive axle 1", xr1], ["Drive axle 2", xr2]]) { wheels.push(...wheelAt(n + " outer R ", R, Wt, x, R, W / 2 - Wt / 2, { spokes: 0, lugs: 10 }), ...wheelAt(n + " outer L ", R, Wt, x, R, -W / 2 + Wt / 2, { spokes: 0, lugs: 10 }), ...inFrame([lathe(n + " inner tires", tireProfile(R * 0.66, R, Wt / 2, Wt * 0.25), P0, P0, { material: "rubber" })], [x, R, W / 2 - Wt * 1.55], [90, 0, 0]), ...inFrame([lathe(n + " inner tires (L)", tireProfile(R * 0.66, R, Wt / 2, Wt * 0.25), P0, P0, { material: "rubber" })], [x, R, -W / 2 + Wt * 1.55], [90, 0, 0])); }
+      const parts = [
+        side("Cab and sleeper", [[3250, 900], [3250, 1950], [3150, 2050], [2050, 2100], [1950, 3300], [1700, 3450], [-500, 3600], [-600, 3500], [-600, 900]], W * 0.96, 90, P0, P0, paint),
+        box("Windshield", 50, 1050, W * 0.84, [2010, 2700, 0], [0, 0, 8], { material: "glass", color: "#1d2a36" }),
+        box("Side windows", 900, 700, 20, [1350, 2800, W * 0.48], P0, { material: "glass", color: "#1d2a36", mirror: "z" }),
+        box("Grille", 40, 800, W * 0.55, [3255, 1450, 0], P0, chrome),
+        box("Bumper", 200, 300, W * 1.02, [3330, 900, 0], P0, chrome),
+        box("Headlights", 50, 150, 320, [3260, 1250, W * 0.36], P0, { material: "plastic", color: "#fff4cf", mirror: "z" }),
+        box("Chassis rails", 6400, 280, 140, [0, 900, 450], P0, { material: "steel", color: "#2b2e34", mirror: "z" }),
+        rod("Fuel tanks", [1400, 900, 1050], [100, 900, 1050], 330, { ...chrome, mirror: "z" }),
+        cyl("Exhaust stacks", 85, 2600, [-480, 2700, 1180], P0, { ...chrome, mirror: "z" }),
+        cyl("Fifth wheel", 600, 80, [-2300, 1180, 0], P0, { material: "steel", color: "#3a3d44" }),
+        box("Sun visor", 300, 60, W * 0.9, [2050, 3330, 0], P0, paint),
+        box("Mirrors", 120, 450, 60, [2050, 2700, W / 2 + 200], P0, { ...chrome, mirror: "z" }),
+        ...wheels,
+      ];
+      if (P.trailer) {
+        const tx0 = -1200, tl = 13600, tc = tx0 - tl / 2;
+        parts.push(box("Box trailer", tl, 2700, W, [tc, 2650, 0], P0, { material: "paint", color: "#e8e8ee" }));
+        parts.push(box("Trailer stripe", tl * 0.9, 250, 20, [tc, 2200, W / 2 + 5], P0, { material: "paint", color: P.color, mirror: "z" }));
+        parts.push(box("Landing legs", 120, 900, 120, [tx0 - 3500, 750, W * 0.38], P0, { material: "steel", color: "#3a3d44", mirror: "z" }));
+        parts.push(box("Trailer chassis", tl * 0.4, 260, W * 0.8, [tx0 - tl * 0.8, 1180, 0], P0, { material: "steel", color: "#2b2e34" }));
+        for (const [n, x] of [["Trailer axle 1", tx0 - tl + 2400], ["Trailer axle 2", tx0 - tl + 1100]]) parts.push(...wheelAt(n + " R ", R, Wt * 1.6, x, R, W / 2 - Wt * 0.8, { spokes: 0, lugs: 10 }), ...wheelAt(n + " L ", R, Wt * 1.6, x, R, -W / 2 + Wt * 0.8, { spokes: 0, lugs: 10 }));
+      }
+      return { name: P.trailer ? "Semi Truck & Trailer" : "Semi Truck", material: "paint", massKg: P.trailer ? 15000 : 8000, parts };
+    },
+  },
+  {
+    id: "tank", title: "Tank (armoured vehicle)", keys: ["tank", "army tank", "battle tank", "armored vehicle", "armoured vehicle", "abrams", "tiger tank", "panzer"],
+    about: "A tracked armoured tank model: sloped hull, two track units with road wheels, drive sprocket and idler, fenders, turret with long barrel, hatch and antenna.",
+    params: { length: [7900, 2000, 10000, "hull length mm"], color: ["#5b6236", "paint colour hex"] },
+    make(P) {
+      const L = P.length, W = L * 0.46, paint = { material: "paint", color: P.color }, rub = { material: "rubber", color: "#1d1e20" }, tw = W * 0.18, tz = W / 2 - tw / 2, rr = L * 0.06;
+      const stadium = []; const x0 = -0.47 * L, x1 = 0.45 * L, rad = L * 0.07, cy = rad;
+      for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + (i / 12) * Math.PI; stadium.push([x1 - rad + rad * Math.cos(a), cy + rad * Math.sin(a) * 1.0]); }
+      stadium.push([x1 - rad * 1.6, L * 0.135]); stadium.push([x0 + rad * 1.4, L * 0.135]);
+      for (let i = 0; i <= 12; i++) { const a = Math.PI / 2 + (i / 12) * Math.PI; stadium.push([x0 + rad + rad * Math.cos(a), cy + rad * Math.sin(a)]); }
+      return { name: "Battle Tank (model)", material: "steel", massKg: Math.round(60000 * (L / 7900) ** 3), parts: [
+        side("Hull", [[-0.5 * L, L * 0.07], [-0.5 * L, L * 0.2], [0.3 * L, L * 0.21], [0.5 * L, L * 0.15], [0.47 * L, L * 0.09], [0.38 * L, L * 0.06]], W - tw * 2 + 20, L * 0.012, P0, P0, paint),
+        side("Tracks", stadium, tw, L * 0.006, [0, 0, tz], P0, { ...rub, mirror: "z" }),
+        cyl("Road wheels", rr, tw * 0.25, [-0.33 * L, rr + L * 0.005, W / 2 + tw * 0.1], [90, 0, 0], { material: "steel", color: "#3d4228", mirror: "z", array: { count: 7, step: [0.11 * L, 0, 0] } }),
+        gear("Drive sprockets", L * 0.06, 13, L * 0.012, tw * 0.3, L * 0.01, [-0.42 * L, L * 0.075, W / 2 + tw * 0.05], [90, 0, 0], { material: "steel", color: "#2b2e34", mirror: "z" }),
+        cyl("Idler wheels", L * 0.055, tw * 0.25, [0.4 * L, L * 0.075, W / 2 + tw * 0.1], [90, 0, 0], { material: "steel", color: "#3d4228", mirror: "z" }),
+        box("Fenders", 0.95 * L, L * 0.008, tw * 1.05, [-0.01 * L, L * 0.142, tz], P0, { ...paint, mirror: "z" }),
+        box("Side skirts", 0.75 * L, L * 0.05, L * 0.006, [0.02 * L, L * 0.115, W / 2 + tw * 0.25], P0, { ...paint, mirror: "z" }),
+        plate("Turret", [[0.22 * L, 0], [0.08 * L, 0.24 * W], [-0.22 * L, 0.27 * W], [-0.32 * L, 0.17 * W], [-0.32 * L, -0.17 * W], [-0.22 * L, -0.27 * W], [0.08 * L, -0.24 * W]], L * 0.1, [], [-0.05 * L, L * 0.26, 0], P0, paint),
+        box("Gun mantlet", L * 0.06, L * 0.07, W * 0.2, [0.19 * L, L * 0.26, 0], P0, paint),
+        rod("Main gun barrel", [0.2 * L, L * 0.265, 0], [0.86 * L, L * 0.27, 0], L * 0.012, paint),
+        rod("Thermal sleeve", [0.4 * L, L * 0.266, 0], [0.6 * L, L * 0.268, 0], L * 0.016, paint),
+        cyl("Commander hatch", L * 0.035, L * 0.02, [-0.12 * L, L * 0.32, W * 0.12], P0, paint),
+        rod("Antenna", [-0.3 * L, L * 0.31, -W * 0.15], [-0.36 * L, L * 0.55, -W * 0.18], L * 0.002, { material: "steel" }),
+        box("Engine deck grilles", 0.2 * L, L * 0.006, W * 0.4, [-0.38 * L, L * 0.205, 0], P0, { material: "steel", color: "#2b2e34" }),
+      ] };
+    },
+  },
+  /* ===================== more car parts ===================== */
+  {
+    id: "turbo", title: "Turbocharger", keys: ["turbo", "turbocharger", "turbo charger", "supercharger", "blower"],
+    about: "A turbocharger: compressor housing with inlet and outlet, centre bearing section, cast-iron turbine housing with flange, wastegate actuator and oil lines.",
+    params: { size: [60, 30, 150, "compressor inducer diameter mm"] },
+    make(P) {
+      const k = P.size / 60, s = (v) => v * k, alu = { material: "aluminum", color: "#c9ced6" }, iron = { material: "steel", color: "#5a5550" };
+      return { name: "Turbocharger", material: "steel", massKg: +(8 * k ** 3).toFixed(1), parts: [
+        cyl("Centre bearing housing", s(32), s(70), P0, [0, 0, 90], { material: "steel", color: "#8d959f" }),
+        tor("Compressor volute", s(52), s(26), [s(62), 0, 0], [0, 0, 90], alu),
+        cyl("Compressor housing", s(56), s(46), [s(62), 0, 0], [0, 0, 90], alu),
+        tube("Compressor inlet", s(36), s(30), s(55), [s(112), 0, 0], [0, 0, 90], alu),
+        plate("Compressor wheel", [[s(8), s(-4)], [s(28), s(-2)], [s(28), s(3)], [s(8), s(5)]], s(10), [], [s(108), 0, 0], [30, 0, 90], { material: "aluminum", color: "#e1e4e8", repeat: { count: 9, radius: 0 } }),
+        rod("Compressor outlet", [s(62), s(40), s(36)], [s(62), s(120), s(52)], s(22), alu),
+        tor("Turbine volute", s(54), s(30), [s(-68), 0, 0], [0, 0, 90], iron),
+        cyl("Turbine housing", s(58), s(50), [s(-68), 0, 0], [0, 0, 90], iron),
+        tube("Turbine outlet", s(40), s(33), s(50), [s(-118), 0, 0], [0, 0, 90], iron),
+        box("Exhaust inlet flange", s(70), s(18), s(80), [s(-68), s(-92), 0], P0, iron),
+        rod("Exhaust inlet", [s(-68), s(-55), 0], [s(-68), s(-85), 0], s(28), iron),
+        cyl("Wastegate actuator", s(28), s(30), [0, s(48), s(-70)], [90, 0, 0], { material: "steel", color: "#c7a24a" }),
+        rod("Wastegate rod", [0, s(48), s(-55)], [s(-60), s(20), s(-55)], s(3), { material: "steel" }),
+        rod("Oil feed line", [0, s(32), 0], [s(10), s(110), s(-20)], s(5), { material: "steel", color: "#c7a24a" }),
+        rod("Oil drain", [0, s(-32), 0], [s(5), s(-110), s(10)], s(9), { material: "steel" }),
+      ] };
+    },
+  },
+  {
+    id: "steeringwheel", title: "Steering wheel", keys: ["steering wheel", "steering", "wheel steering", "racing wheel", "steering column"],
+    about: "A car steering wheel with grip rim, three spokes, airbag hub, buttons, paddle shifters and the steering column.",
+    params: { diameter: [370, 200, 500, "rim diameter mm"], color: ["#17181c", "rim colour hex"], accent: ["#d8262f", "stitching / accent colour hex"] },
+    make(P) {
+      const R = P.diameter / 2, t = R * 0.085, rimR = R - t;
+      return { name: "Steering Wheel", material: "plastic", massKg: +(2.5 * (P.diameter / 370) ** 2).toFixed(1), assemblyRotation: [62, 0, 0], parts: [
+        tor("Grip rim", rimR, t, P0, P0, { material: "rubber", color: P.color }),
+        tor("Top stripe", rimR, t * 1.04, P0, [0, 100, 0], { material: "paint", color: P.accent }, 20),
+        cyl("Airbag hub", R * 0.3, R * 0.14, [0, R * 0.04, 0], P0, { material: "plastic", color: "#22242a" }),
+        cyl("Badge", R * 0.09, R * 0.02, [0, R * 0.12, 0], P0, { material: "steel", color: "#c9ced6" }),
+        box("Side spokes", rimR - R * 0.28, R * 0.06, R * 0.16, [0, 0, 0], P0, { material: "aluminum", color: "#3a3d44", repeat: { count: 2, radius: R * 0.28 + (rimR - R * 0.28) / 2 } }),
+        box("Lower spoke", rimR - R * 0.28, R * 0.06, R * 0.14, [0, 0, 0], [0, 90, 0], { material: "aluminum", color: "#3a3d44", position: [0, 0, R * 0.28 + (rimR - R * 0.28) / 2] }),
+        box("Control buttons", R * 0.12, R * 0.03, R * 0.07, [R * 0.42, R * 0.04, R * 0.04], P0, { material: "plastic", color: "#5b6169", mirror: "x", array: { count: 2, step: [0, 0, -R * 0.1] } }),
+        box("Paddle shifters", R * 0.2, R * 0.02, R * 0.08, [R * 0.55, -R * 0.1, -R * 0.14], P0, { material: "carbon", mirror: "x" }),
+        cyl("Steering column", R * 0.1, R * 1.1, [0, -R * 0.6, 0], P0, { material: "plastic", color: "#22242a" }),
+      ] };
+    },
+  },
+  {
+    id: "crankshaft", title: "Crankshaft", keys: ["crankshaft", "crank shaft", "crank", "camshaft", "cam shaft"],
+    about: "An engine crankshaft: main journals, offset rod journals, counterweight webs, front snout with timing gear and the rear flywheel flange.",
+    params: { cylinders: [4, 1, 8, "cylinders (inline)"], stroke: [86, 30, 200, "stroke mm"] },
+    make(P) {
+      const n = P.cylinders, st = P.stroke, k = st / 86, s = (v) => v * k, mj = s(30), rj = s(25), pitch = s(96), len = n * pitch, x0 = -len / 2, parts = [];
+      const webPts = (() => { const pts = [], e = st / 2; for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + (i / 12) * Math.PI; pts.push([e + rj * 1.4 * Math.cos(a), rj * 1.4 * Math.sin(a)]); } for (let i = 0; i <= 16; i++) { const a = Math.PI / 2 + 0.25 + (i / 16) * (Math.PI - 0.5); pts.push([st * 0.78 * Math.cos(a), st * 0.78 * Math.sin(a)]); } return pts; })();
+      const flat = [1, -1, -1, 1, 1, -1, -1, 1];
+      parts.push(cyl("Main journals", mj, s(24), [x0, 0, 0], [0, 0, 90], { material: "steel", color: "#c7ccd3", array: { count: n + 1, step: [pitch, 0, 0] } }));
+      for (let i = 0; i < n; i++) {
+        const sg = flat[i % 8], cx = x0 + pitch * (i + 0.5), rot = sg > 0 ? [0, 0, 90] : [180, 0, 90];
+        parts.push(cyl("Rod journal " + (i + 1), rj, s(30), [cx, sg * st / 2, 0], [0, 0, 90], { material: "steel", color: "#d9dde3" }));
+        parts.push(plate("Webs " + (i + 1), webPts, s(16), [], [cx - s(24), 0, 0], rot, { material: "steel", color: "#8d959f" }));
+        parts.push(plate("Webs " + (i + 1) + " (b)", webPts, s(16), [], [cx + s(24), 0, 0], rot, { material: "steel", color: "#8d959f" }));
+      }
+      parts.push(cyl("Front snout", mj * 0.7, s(60), [x0 - s(40), 0, 0], [0, 0, 90], { material: "steel", color: "#c7ccd3" }));
+      parts.push(gear("Timing gear", mj * 1.5, 22, s(6), s(16), mj * 0.5, [x0 - s(50), 0, 0], [0, 0, 90], { material: "steel" }));
+      parts.push(cyl("Flywheel flange", mj * 2.4, s(18), [x0 + len + s(30), 0, 0], [0, 0, 90], { material: "steel", color: "#8d959f" }));
+      parts.push(S("cylinder", "Flange bolts", { radiusTop: s(5), radiusBottom: s(5), height: s(22), sides: 6 }, [0, x0 + len + s(32), 0], P0, { material: "steel", color: "#5b6169", repeat: { count: 6, radius: mj * 1.7 } }));
+      parts[parts.length - 1] = { ...parts[parts.length - 1], frame: { position: [0, 0, 0], rotation: [0, 0, 90] }, position: [0, -(x0 + len + s(32)), 0] };
+      return { name: n + "-Cylinder Crankshaft", material: "steel", massKg: +(4.5 * n * k ** 3).toFixed(1), parts };
+    },
+  },
+  {
+    id: "sparkplug", title: "Spark plug", keys: ["spark plug", "sparkplug", "glow plug"],
+    about: "A spark plug: terminal nut, ribbed ceramic insulator, steel hex, sealing gasket, threads, centre and ground electrodes.",
+    params: { thread: [14, 8, 18, "thread diameter mm"] },
+    make(P) {
+      const d = P.thread, k = d / 14, s = (v) => v * k;
+      return { name: "Spark Plug", material: "steel", massKg: +(0.05 * k ** 3).toFixed(3), parts: [
+        cyl("Terminal nut", s(4.2), s(8), [0, s(78), 0], P0, { material: "steel", color: "#d9dde3" }),
+        lathe("Ceramic insulator", [[s(3.5), s(74)], [s(5.2), s(73)], [s(5.5), s(68)], [s(5.2), s(66)], [s(5.6), s(62)], [s(5.2), s(60)], [s(5.7), s(56)], [s(5.4), s(54)], [s(6.2), s(48)], [s(6.6), s(36)], [s(3.6), s(33)]], P0, P0, { material: "plastic", color: "#f3efe6" }),
+        hex("Hex", s(9.2), s(12), [0, s(28), 0], P0, { material: "steel", color: "#c7ccd3" }),
+        tube("Crush gasket", s(9.5), s(7), s(1.6), [0, s(21.2), 0], P0, { material: "copper" }),
+        cyl("Shell", s(6.6), s(19), [0, s(11), 0], P0, { material: "steel", color: "#b4bac3" }),
+        coil("Threads", s(6.8), s(0.55), 13, s(18), [0, s(11), 0], P0, { material: "steel", color: "#b4bac3" }),
+        lathe("Insulator tip", [[s(4.2), s(2)], [s(2.2), s(-2)], [s(1.2), s(-2.2)]], P0, P0, { material: "plastic", color: "#e8dfcf" }),
+        cyl("Centre electrode", s(1.1), s(3), [0, s(-3.3), 0], P0, { material: "copper", color: "#d6b07a" }),
+        box("Ground electrode", s(2.6), s(7), s(1.3), [s(5.6), s(-1.8), 0], P0, { material: "steel" }),
+        box("Ground electrode tip", s(6.2), s(1.3), s(2.6), [s(3.1), s(-5.4), 0], P0, { material: "steel" }),
+      ] };
+    },
+  },
+  {
+    id: "exhaust", title: "Exhaust system / muffler", keys: ["exhaust", "muffler", "silencer exhaust", "exhaust pipe", "tailpipe", "catalytic converter", "resonator", "headers"],
+    about: "A car cat-back exhaust: catalytic converter, mid-pipe, resonator, rear muffler box and polished dual tips, with hangers.",
+    params: { pipe: [63, 35, 120, "pipe diameter mm"], tips: [2, 1, 4, "exhaust tips"] },
+    make(P) {
+      const r = P.pipe / 2, k = P.pipe / 63, s = (v) => v * k, steel = { material: "steel", color: "#b4bac3" }, chrome = { material: "steel", color: "#e6e9ed" };
+      const tz = P.tips === 1 ? [0] : P.tips === 2 ? [-s(80), s(80)] : P.tips === 3 ? [-s(120), 0, s(120)] : [-s(150), -s(55), s(55), s(150)];
+      const parts = [
+        rod("Downpipe", [s(1200), s(200), 0], [s(950), 0, 0], r, steel),
+        S("capsule", "Catalytic converter", { radius: r * 2.1, length: s(260) }, [s(780), 0, 0], [0, 0, 90], { material: "steel", color: "#8d959f" }),
+        rod("Mid pipe", [s(620), 0, 0], [s(-150), 0, 0], r, steel),
+        S("capsule", "Resonator", { radius: r * 1.6, length: s(320) }, [s(150), 0, 0], [0, 0, 90], steel),
+        rod("Over-axle pipe", [s(-150), 0, 0], [s(-450), s(90), 0], r, steel),
+        box("Rear muffler", s(420), r * 3.6, s(380), [s(-680), s(90), 0], P0, { material: "steel", color: "#9aa1ab" }),
+        rod("Muffler inlet", [s(-450), s(90), 0], [s(-480), s(90), 0], r, steel),
+      ];
+      tz.forEach((z, i) => { parts.push(rod("Tail pipe " + (i + 1), [s(-880), s(90), z], [s(-1000), s(80), z], r * 0.9, steel)); parts.push(tube("Tip " + (i + 1), r * 1.25, r * 1.1, s(140), [s(-1060), s(80), z], [0, 0, 90], chrome)); });
+      parts.push(rod("Hangers", [s(150), r * 1.6, 0], [s(150), s(180), 0], s(5), { material: "rubber", array: { count: 3, step: [s(-400), 0, 0] } }));
+      return { name: "Cat-Back Exhaust System", material: "steel", massKg: +(18 * k).toFixed(1), parts };
+    },
+  },
+  {
+    id: "radiator", title: "Radiator", keys: ["radiator", "intercooler", "cooling fan", "heat exchanger", "cooler"],
+    about: "A car radiator with finned core, side tanks, filler cap, hose necks and an electric cooling fan in a shroud behind it.",
+    params: { width: [680, 200, 1200, "core width mm"], fan: [true, "add the cooling fan and shroud"] },
+    make(P) {
+      const W = P.width, H = W * 0.62, D = W * 0.05, k = W / 680, s = (v) => v * k;
+      const parts = [
+        box("Radiator core", D, H, W, [0, H / 2 + s(30), 0], P0, { material: "aluminum", color: "#8f96a3" }),
+        box("Cooling fins", D * 1.05, H * 0.98, s(1.2), [0, H / 2 + s(30), -W / 2 + s(6)], P0, { material: "aluminum", color: "#c9ced6", array: { count: Math.round(W / s(12)), step: [0, 0, s(12)] } }),
+        box("Side tanks", D * 1.6, H * 1.06, s(60), [0, H / 2 + s(30), W / 2 + s(30)], P0, { material: "plastic", color: "#1b1d22", mirror: "z" }),
+        cyl("Filler neck", s(22), s(40), [0, H + s(80), W / 2 + s(30)], P0, { material: "aluminum" }),
+        cyl("Radiator cap", s(27), s(14), [0, H + s(105), W / 2 + s(30)], P0, { material: "steel", color: "#d0262f" }),
+        rod("Upper hose neck", [0, H * 0.85, W / 2 + s(55)], [s(-60), H * 0.85, W / 2 + s(130)], s(19), { material: "aluminum" }),
+        rod("Lower hose neck", [0, H * 0.2, -W / 2 - s(55)], [s(-60), H * 0.2, -W / 2 - s(130)], s(19), { material: "aluminum" }),
+        box("Mounting feet", D, s(30), s(40), [0, s(15), W * 0.35], P0, { material: "rubber", mirror: "z" }),
+      ];
+      if (P.fan) {
+        const fr = Math.min(H, W) * 0.44;
+        parts.push(...inFrame([
+          tube("Fan shroud", fr * 1.08, fr * 1.02, D * 1.2, P0, P0, { material: "plastic", color: "#22242a" }),
+          plate("Fan blades", [[fr * 0.25, -fr * 0.12], [fr * 0.98, -fr * 0.2], [fr * 0.98, fr * 0.16], [fr * 0.25, fr * 0.12]], s(4), [], P0, [22, 0, 0], { material: "plastic", color: "#2b2e34", repeat: { count: 7, radius: 0 } }),
+          cyl("Fan motor", fr * 0.24, D * 2, [0, -D, 0], P0, { material: "steel", color: "#3a3d44" }),
+        ], [-D * 1.3, H / 2 + s(30), 0], [0, 0, 90]));
+      }
+      return { name: "Radiator & Cooling Fan", material: "aluminum", massKg: +(7 * k ** 2).toFixed(1), parts };
+    },
+  },
+  {
+    id: "battery", title: "Car battery", keys: ["car battery", "battery", "12v battery", "lead acid battery", "ev battery"],
+    about: "A 12 V car battery: case, lid with cell caps, positive and negative terminals with covers, carry handle and label.",
+    params: { length: [278, 150, 400, "case length mm"], color: ["#1b1d22", "case colour hex"] },
+    make(P) {
+      const L = P.length, k = L / 278, s = (v) => v * k, Wd = s(175), H = s(175);
+      return { name: "12V Car Battery", material: "plastic", massKg: +(18 * k ** 3).toFixed(1), parts: [
+        box("Battery case", L, H, Wd, [0, H / 2, 0], P0, { material: "plastic", color: P.color }),
+        box("Lid", L * 1.01, s(18), Wd * 1.01, [0, H + s(9), 0], P0, { material: "plastic", color: "#2b2e34" }),
+        box("Label", L * 0.7, H * 0.45, s(2), [0, H * 0.5, Wd / 2 + s(1)], P0, { material: "plastic", color: "#f2b600" }),
+        cyl("Cell caps", s(11), s(6), [-L * 0.3, H + s(21), 0], P0, { material: "plastic", color: "#5b6169", array: { count: 6, step: [L * 0.12, 0, 0] } }),
+        cone("Positive terminal", s(8.5), s(9.5), s(18), [L * 0.38, H + s(27), Wd * 0.3], P0, { material: "copper", color: "#9a9a9a" }),
+        cone("Negative terminal", s(7.5), s(8.5), s(18), [-L * 0.38, H + s(27), Wd * 0.3], P0, { material: "copper", color: "#9a9a9a" }),
+        cyl("Positive cover", s(14), s(6), [L * 0.38, H + s(21), Wd * 0.3], P0, { material: "plastic", color: "#d0262f" }),
+        cyl("Negative cover", s(14), s(6), [-L * 0.38, H + s(21), Wd * 0.3], P0, { material: "plastic", color: "#1f5fd0" }),
+        tor("Carry handle", s(80), s(6), [0, H + s(18), -Wd * 0.25], [90, 180, 0], { material: "plastic", color: "#17181c" }, 180),
+      ] };
+    },
+  },
+  {
+    id: "gearbox", title: "Gearbox / transmission", keys: ["gearbox", "transmission", "gear box", "manual transmission", "differential", "diff", "clutch"],
+    about: "A manual car transmission: bell housing, ribbed main case, tail housing with output flange, shifter with knob, and a cut-away window showing the gear train.",
+    params: { size: [600, 250, 1200, "overall length mm"] },
+    make(P) {
+      const k = P.size / 600, s = (v) => v * k, alu = { material: "aluminum", color: "#b4bac3" };
+      return { name: "Manual Transmission", material: "aluminum", massKg: Math.round(45 * k ** 3), parts: [
+        ...inFrame([lathe("Bell housing", [[s(70), 0], [s(120), s(30)], [s(165), s(110)], [s(170), s(150)]], P0, P0, alu)], [s(150), 0, 0], [0, 0, -90]),
+        box("Main case", s(260), s(200), s(180), [0, 0, 0], P0, alu),
+        box("Case ribs", s(8), s(205), s(185), [s(-100), 0, 0], P0, { ...alu, array: { count: 5, step: [s(50), 0, 0] } }),
+        cone("Tail housing", s(45), s(80), s(200), [s(-230), 0, 0], [0, 0, 90], alu),
+        cyl("Output flange", s(55), s(20), [s(-340), 0, 0], [0, 0, 90], { material: "steel" }),
+        S("cylinder", "Flange bolts", { radiusTop: s(5), radiusBottom: s(5), height: s(24), sides: 6 }, [0, 0, 0], P0, { material: "steel", color: "#5b6169", repeat: { count: 4, radius: s(38) }, frame: { position: [s(-352), 0, 0], rotation: [0, 0, 90] } }),
+        cyl("Input shaft", s(15), s(80), [s(300), 0, 0], [0, 0, 90], { material: "steel", color: "#d9dde3" }),
+        box("Shifter base", s(70), s(30), s(70), [s(-120), s(115), 0], P0, { material: "rubber" }),
+        rod("Shift lever", [s(-120), s(125), 0], [s(-140), s(330), 0], s(8), { material: "steel" }),
+        sph("Shift knob", s(28), [s(-140), s(345), 0], { material: "plastic", color: "#17181c" }),
+        box("Cut-away window", s(200), s(140), s(4), [0, 0, s(91)], P0, { material: "glass", color: "#9fd8ff" }),
+        gear("Gear train", s(55), 26, s(7), s(28), s(10), [s(-60), 0, s(60)], [90, 0, 0], { material: "steel", color: "#c7a24a", array: { count: 3, step: [s(62), 0, 0] } }),
+      ] };
+    },
+  },
+  /* ===================== fantasy and sci-fi prop weapons (display props, not real weapons) ===================== */
+  {
+    id: "sword", title: "Sword (prop)", keys: ["sword", "longsword", "katana", "blade", "excalibur", "broadsword", "sabre", "saber", "lightsaber", "light saber", "dagger", "knife"],
+    about: "A fantasy/display sword prop: tapered blade with a raised fuller, crossguard (or round tsuba for a katana), wrapped grip and pommel. Styles: longsword, katana, laser (glowing sci-fi blade).",
+    params: { style: [["longsword", "katana", "laser"], "sword style"], length: [1000, 200, 1600, "overall length mm"], color: ["#c9ced6", "blade colour hex (laser: glow colour)"] },
+    make(P) {
+      const L = P.length, k = L / 1000, s = (v) => v * k, st = P.style, grip = st === "katana" ? s(260) : s(190), Lb = L - grip - s(40), w = s(st === "katana" ? 32 : 48);
+      const blade = st === "katana" ? (() => { const pts = [], N = 16, xc = (u) => -s(40) * u * u, hw = (u) => (w / 2) * (1 - 0.2 * u); for (let i = 0; i <= N; i++) { const u = (i / N) * 0.93; pts.push([xc(u) + hw(u), u * Lb]); } pts.push([xc(1) - w * 0.15, Lb]); for (let i = N; i >= 0; i--) { const u = (i / N) * 0.97; pts.push([xc(u) - hw(u), u * Lb]); } return pts; })()
+        : [[-w / 2, 0], [w / 2, 0], [w * 0.36, Lb * 0.86], [0, Lb], [-w * 0.36, Lb * 0.86]];
+      const parts = [];
+      if (st === "laser") {
+        parts.push(cyl("Energy blade", s(18), Lb, [0, Lb / 2 + s(10), 0], P0, { material: "glass", color: P.color }));
+        parts.push(sph("Blade tip", s(18), [0, Lb + s(10), 0], { material: "glass", color: P.color }));
+        parts.push(cyl("Emitter", s(24), s(40), [0, s(-5), 0], P0, { material: "steel", color: "#dfe3e8" }));
+        parts.push(cyl("Hilt", s(19), grip, [0, -grip / 2 - s(25), 0], P0, { material: "steel", color: "#8d959f" }));
+        parts.push(box("Grip ridges", s(42), s(10), s(6), [0, -s(80), 0], P0, { material: "rubber", repeat: { count: 6, radius: 0 }, array: { count: 5, step: [0, -s(22), 0] } }));
+        parts.push(box("Activation switch", s(14), s(26), s(10), [s(19), -s(50), 0], P0, { material: "plastic", color: "#d0262f" }));
+        parts.push(cyl("Pommel cap", s(22), s(20), [0, -grip - s(32), 0], P0, { material: "steel", color: "#dfe3e8" }));
+        return { name: "Laser Sword (prop)", material: "steel", massKg: +(0.8 * k).toFixed(2), parts };
+      }
+      parts.push(side("Blade", blade, s(6), s(2.4), [0, 0, 0], P0, { material: "steel", color: P.color }));
+      if (st !== "katana") parts.push(box("Fuller", s(10), Lb * 0.7, s(6.6), [0, Lb * 0.36, 0], P0, { material: "steel", color: "#8d959f" }));
+      if (st === "katana") { parts.push(cyl("Tsuba (guard)", s(42), s(8), [0, -s(4), 0], P0, { material: "steel", color: "#2b2620" })); parts.push(box("Habaki (collar)", w * 1.1, s(30), s(12), [0, s(15), 0], P0, { material: "gold" })); }
+      else parts.push(S("capsule", "Crossguard", { radius: s(13), length: s(190) }, [0, -s(12), 0], [0, 0, 90], { material: "steel", color: "#a68a4a" }));
+      parts.push(cyl("Grip", s(st === "katana" ? 16 : 15), grip, [0, -grip / 2 - s(20), 0], P0, { material: "rubber", color: st === "katana" ? "#1b1d22" : "#5a3a22" }));
+      parts.push(tor("Grip wrap", s(st === "katana" ? 16.5 : 15.5), s(2.5), [0, -s(40), 0], P0, { material: "plastic", color: st === "katana" ? "#e8e1cf" : "#3d2616", array: { count: Math.round(grip / s(24)), step: [0, -s(22), 0] } }));
+      if (st === "katana") parts.push(cyl("Kashira (end cap)", s(17), s(14), [0, -grip - s(26), 0], P0, { material: "steel", color: "#2b2620" }));
+      else parts.push(sph("Pommel", s(26), [0, -grip - s(40), 0], { material: "steel", color: "#a68a4a" }));
+      return { name: st === "katana" ? "Katana (prop)" : "Longsword (prop)", material: "steel", massKg: +(1.3 * k).toFixed(2), parts };
+    },
+  },
+  {
+    id: "axe", title: "Battle axe (prop)", keys: ["axe", "battle axe", "battleaxe", "hatchet", "war axe", "viking axe", "hammer", "war hammer", "warhammer", "mace"],
+    about: "A fantasy battle axe or war hammer prop: long handle with grip wrap, metal head (single or double blade, or hammer), langets and an end cap.",
+    params: { style: [["single", "double", "hammer"], "head type"], length: [900, 300, 1800, "overall length mm"] },
+    make(P) {
+      const L = P.length, k = L / 900, s = (v) => v * k, top = L * 0.42, head = { material: "steel", color: "#b4bac3" };
+      const blade = [[s(20), s(-45)], [s(60), s(-70)], [s(170), s(-130)], [s(185), s(-40)], [s(190), s(40)], [s(170), s(120)], [s(70), s(60)], [s(20), s(45)]];
+      const parts = [
+        cyl("Handle", s(17), L * 0.92, [0, top - L * 0.46, 0], P0, { material: "plastic", color: "#6b4a2a" }),
+        tor("Grip wrap", s(18), s(3), [0, -L * 0.3, 0], P0, { material: "rubber", color: "#2b1d12", array: { count: 9, step: [0, -s(22), 0] } }),
+        cyl("End cap", s(22), s(30), [0, top - L * 0.92 - s(10), 0], P0, head),
+        box("Langets", s(46), s(160), s(40), [0, top - s(60), 0], P0, head),
+      ];
+      if (P.style === "hammer") { parts.push(box("Hammer head", s(240), s(110), s(110), [0, top + s(10), 0], P0, head)); parts.push(box("Striking faces", s(20), s(124), s(124), [s(120), top + s(10), 0], P0, { ...head, mirror: "x" })); parts.push(cone("Top spike", 0, s(28), s(90), [0, top + s(110), 0], P0, head)); }
+      else {
+        parts.push(side("Axe blade", blade, s(16), s(5), [0, top, 0], P0, head));
+        if (P.style === "double") parts.push(side("Axe blade (back)", blade.map(([x, y]) => [-x, y]), s(16), s(5), [0, top, 0], P0, head));
+        else parts.push(box("Back spike", s(90), s(36), s(30), [-s(60), top, 0], [0, 0, 8], head));
+        parts.push(cyl("Socket", s(26), s(120), [0, top, 0], P0, head));
+      }
+      return { name: P.style === "hammer" ? "War Hammer (prop)" : P.style === "double" ? "Double Battle Axe (prop)" : "Battle Axe (prop)", material: "steel", massKg: +(1.8 * k ** 2).toFixed(1), parts };
+    },
+  },
+  {
+    id: "shield", title: "Shield (prop)", keys: ["shield", "round shield", "viking shield", "knight shield", "kite shield", "heater shield", "buckler"],
+    about: "A fantasy shield prop: round (planked dome, iron rim, centre boss) or knight (heater shape with a painted cross emblem and rim).",
+    params: { style: [["round", "knight"], "shield style"], diameter: [760, 200, 1400, "width mm"], color: ["#a3222a", "paint colour hex"], accent: ["#e8c75a", "emblem / trim colour hex"] },
+    make(P) {
+      const R = P.diameter / 2, paint = { material: "paint", color: P.color }, trim = { material: "steel", color: P.accent };
+      if (P.style === "round") return { name: "Round Shield (prop)", material: "plastic", massKg: +(5 * (P.diameter / 760) ** 2).toFixed(1), assemblyRotation: [75, 0, 0], parts: [
+        lathe("Shield face", [[0, R * 0.09], [R * 0.4, R * 0.08], [R * 0.75, R * 0.05], [R, 0]], P0, P0, paint),
+        tor("Iron rim", R, R * 0.03, P0, P0, { material: "steel", color: "#5b6169" }),
+        lathe("Centre boss", [[R * 0.24, R * 0.08], [R * 0.22, R * 0.14], [R * 0.14, R * 0.2], [0, R * 0.22]], P0, P0, { material: "steel", color: "#8d959f" }),
+        box("Plank lines", R * 1.9, R * 0.01, R * 0.008, [0, R * 0.06, -R * 0.45], P0, { material: "plastic", color: "#2b1d12", array: { count: 4, step: [0, 0, R * 0.3] } }),
+        S("cylinder", "Rivets", { radiusTop: R * 0.025, radiusBottom: R * 0.025, height: R * 0.04, sides: 12 }, [0, R * 0.04, 0], P0, { ...trim, repeat: { count: 16, radius: R * 0.88 } }),
+      ] };
+      const W = P.diameter, H = W * 1.25, pts = [[-W / 2, H * 0.25], [W / 2, H * 0.25]];
+      for (let i = 0; i <= 12; i++) { const t = (i / 12) * Math.PI / 2; pts.push([W / 2 * Math.cos(t), -H * 0.75 * Math.sin(t) * 1]); }
+      for (let i = 11; i >= 0; i--) { const t = (i / 12) * Math.PI / 2; pts.push([-W / 2 * Math.cos(t), -H * 0.75 * Math.sin(t)]); }
+      return { name: "Knight Shield (prop)", material: "plastic", massKg: +(6 * (W / 760) ** 2).toFixed(1), parts: [
+        side("Shield face", pts, R * 0.08, R * 0.03, P0, P0, paint),
+        box("Cross (upright)", W * 0.14, H * 0.8, R * 0.1, [0, -H * 0.12, 0], P0, trim),
+        box("Cross (bar)", W * 0.8, W * 0.14, R * 0.1, [0, H * 0.02, 0], P0, trim),
+        box("Top trim", W * 1.0, R * 0.05, R * 0.1, [0, H * 0.25, 0], P0, trim),
+      ] };
+    },
+  },
+  {
+    id: "bow", title: "Bow and arrow (prop)", keys: ["bow", "bow and arrow", "longbow", "recurve bow", "crossbow", "arrow", "archery"],
+    about: "A longbow prop with curved limbs, leather grip, string and a nocked arrow with fletching.",
+    params: { length: [1700, 400, 2200, "bow length mm"], color: ["#7a4a24", "wood colour hex"] },
+    make(P) {
+      const L = P.length, A = 110, R = L / 2 / Math.sin((A / 2) * Math.PI / 180), sx = R * Math.cos((A / 2) * Math.PI / 180), cx = -R + L * 0.08;
+      const al = L * 0.82;
+      return { name: "Longbow & Arrow (prop)", material: "plastic", massKg: +(0.7 * L / 1700).toFixed(2), parts: [
+        tor("Bow limbs", R, L * 0.012, [cx, 0, 0], [90, A / 2, 0], { material: "plastic", color: P.color }, A),
+        box("Leather grip", L * 0.035, L * 0.1, L * 0.03, [cx + R, 0, 0], P0, { material: "rubber", color: "#3d2616" }),
+        rod("Bow string", [cx + sx, L / 2, 0], [cx + sx, -L / 2, 0], L * 0.0018, { material: "plastic", color: "#f2ead8" }),
+        rod("Arrow shaft", [cx + sx, 0, L * 0.025], [cx + sx + al, 0, L * 0.025], L * 0.0045, { material: "plastic", color: "#c9a26a" }),
+        cone("Arrowhead", 0, L * 0.012, L * 0.04, [cx + sx + al + L * 0.02, 0, L * 0.025], [0, 0, -90], { material: "steel" }),
+        side("Fletching", [[0, 0], [L * 0.08, 0], [L * 0.07, L * 0.018], [L * 0.01, L * 0.022]], L * 0.002, 0, [cx + sx + L * 0.02, L * 0.004, L * 0.025], P0, { material: "plastic", color: "#d0262f" }),
+        side("Fletching (lower)", [[0, 0], [L * 0.08, 0], [L * 0.07, -L * 0.018], [L * 0.01, -L * 0.022]], L * 0.002, 0, [cx + sx + L * 0.02, -L * 0.004, L * 0.025], P0, { material: "plastic", color: "#f2f2f4" }),
+      ] };
+    },
+  },
+  {
+    id: "blaster", title: "Sci-fi blaster (toy prop)", keys: ["blaster", "ray gun", "raygun", "laser gun", "laser pistol", "phaser", "plasma rifle", "plasma gun", "sci-fi gun", "space gun", "nerf"],
+    about: "A brightly coloured sci-fi blaster toy prop: rounded body, emitter rings, glowing energy cell, top sight, grip and trigger guard. Clearly fictional.",
+    params: { size: [320, 120, 900, "length mm"], color: ["#f28c1b", "body colour hex"], glow: ["#45f0ff", "energy glow colour hex"] },
+    make(P) {
+      const k = P.size / 320, s = (v) => v * k, body = { material: "plastic", color: P.color }, glow = { material: "glass", color: P.glow }, dark = { material: "plastic", color: "#22242a" };
+      return { name: "Sci-Fi Blaster (toy prop)", material: "plastic", massKg: +(0.45 * k ** 3).toFixed(2), parts: [
+        S("capsule", "Body", { radius: s(38), length: s(150) }, [0, s(120), 0], [0, 0, 90], body),
+        tube("Emitter rings", s(30), s(18), s(12), [s(110), s(120), 0], [0, 0, 90], { material: "steel", color: "#dfe3e8", array: { count: 3, step: [s(22), 0, 0] } }),
+        cyl("Emitter core", s(16), s(80), [s(140), s(120), 0], [0, 0, 90], glow),
+        sph("Muzzle orb", s(20), [s(182), s(120), 0], glow),
+        S("capsule", "Energy cell", { radius: s(14), length: s(70) }, [s(-20), s(170), 0], [0, 0, 90], glow),
+        box("Top sight", s(60), s(16), s(14), [s(20), s(200), 0], P0, dark),
+        side("Grip", [[s(-70), s(95)], [s(-25), s(95)], [s(-45), s(-10)], [s(-95), s(-10)]], s(40), s(10), P0, P0, dark),
+        tor("Trigger guard", s(26), s(5), [s(-5), s(90), 0], [90, 0, 0], dark, 180),
+        box("Trigger", s(8), s(24), s(10), [s(-8), s(78), 0], [0, 0, 10], { material: "plastic", color: P.glow }),
+        box("Fins", s(50), s(40), s(6), [s(-70), s(140), s(36)], [0, 0, 20], { ...body, mirror: "z" }),
+      ] };
+    },
+  },
+  {
+    id: "turret", title: "Space laser turret (prop)", keys: ["turret", "laser cannon", "space cannon", "cannon", "laser turret", "railgun", "plasma cannon", "defense turret", "artillery"],
+    about: "A sci-fi space station laser turret: armoured base, rotating ring, yoke, twin glowing barrels with energy coils, sensor dome. Clearly fictional.",
+    params: { size: [3000, 300, 20000, "height mm"], color: ["#c9ced6", "armour colour hex"], glow: ["#ff4f5e", "energy glow colour hex"] },
+    make(P) {
+      const k = P.size / 3000, s = (v) => v * k, arm = { material: "paint", color: P.color }, dark = { material: "steel", color: "#3a3d44" }, glow = { material: "glass", color: P.glow };
+      return { name: "Space Laser Turret (prop)", material: "steel", massKg: Math.round(9000 * k ** 3), parts: [
+        cone("Armoured base", s(700), s(1000), s(500), [0, s(250), 0], P0, arm),
+        tube("Rotation ring", s(750), s(500), s(120), [0, s(560), 0], P0, dark),
+        cyl("Turret body", s(650), s(400), [0, s(820), 0], P0, arm),
+        box("Yoke arms", s(500), s(800), s(160), [0, s(1300), s(520)], P0, { ...arm, mirror: "z" }),
+        rod("Elevation axle", [0, s(1500), s(-620)], [0, s(1500), s(620)], s(120), dark),
+        box("Cannon housing", s(1300), s(500), s(800), [s(250), s(1500), 0], [0, 0, 20], arm),
+        rod("Barrels", [s(700), s(1660), s(220)], [s(2100), s(2170), s(220)], s(90), { ...dark, mirror: "z" }),
+        tor("Energy coils", s(130), s(30), [s(1100), s(1810), s(220)], [0, 0, -70], { ...glow, mirror: "z", array: { count: 4, step: [s(220) * Math.cos(20 * Math.PI / 180), s(220) * Math.sin(20 * Math.PI / 180), 0] } }),
+        sph("Muzzle glow", s(110), [s(2120), s(2178), s(220)], { ...glow, mirror: "z" }),
+        sph("Sensor dome", s(200), [s(-300), s(1820), 0], { material: "glass", color: "#1d2a36" }),
       ] };
     },
   },
