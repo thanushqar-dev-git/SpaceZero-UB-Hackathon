@@ -431,7 +431,7 @@ setInterval(() => {
    Two passes: Gemini drafts the part, then reviews its own draft like an engineer and fixes it. The server validates every number. */
 const PART_SHAPES = new Set(["box", "cylinder", "sphere", "torus", "tube", "lathe", "gear", "extrude", "capsule"]);
 const PART_MATERIALS = new Set(["steel", "aluminum", "titanium", "carbon", "rubber", "copper", "gold", "plastic", "glass"]);
-const PART_MODELS = [...new Set([envv("GEMINI_PART_MODEL") || GEMINI_MODEL, "gemini-flash-latest", "gemini-pro-latest"])];
+const PART_MODELS = [...new Set([envv("GEMINI_PART_MODEL") || GEMINI_MODEL, "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"])]; // falls through busy or out-of-quota models
 const PART_RULES = `You are a mechanical design assistant inside a hackathon app called "the Garage". The user names a part (rocket, car, drone, robot, space or everyday hardware). Design it as an assembly of solid shapes, in millimetres, with Y as the up axis and the part centred near x=0, z=0.
 Reply with JSON only:
 {"name": string (2-4 words), "description": string (one plain sentence, max 22 words), "material": steel|aluminum|titanium|carbon|rubber|copper|gold|plastic|glass,
