@@ -356,7 +356,7 @@ function buildModel(spec) {
     const wb = new THREE.Box3().setFromObject(w), wc = wb.getCenter(new THREE.Vector3()), ws = wb.getSize(new THREE.Vector3()), mc = mainBox.getCenter(new THREE.Vector3());
     let place = att.place, target;
     if (place === "held" && spec.anchors && spec.anchors.hand && !handUsed) { handUsed = true; target = new THREE.Vector3().fromArray(spec.anchors.hand); }
-    else if (place === "on" || place === "held") { target = new THREE.Vector3(mc.x, topY + ws.y / 2, mc.z); topY += ws.y; }
+    else if (place === "on" || (place === "held" && !(spec.anchors && spec.anchors.hand))) { target = new THREE.Vector3(mc.x, topY + ws.y / 2, mc.z); topY += ws.y; }
     else { const zEdge = side > 0 ? sideZ[0] : sideZ[1]; target = new THREE.Vector3(mc.x, mainBox.min.y + ws.y / 2, zEdge + side * (gap + ws.z / 2)); if (side > 0) sideZ[0] += gap + ws.z; else sideZ[1] -= gap + ws.z; side = -side; }
     w.position.add(target.sub(wc)); w.userData.base = w.position.clone();
   });
