@@ -432,9 +432,13 @@ function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(no
   else{astro.v*=0.5;astro.x=astro.tx;if(astro.goal&&Math.abs(astro.v)<1){const k=astro.goal;astro.goal=null;arrive(k)}}
   astro.peek+=(astro.peekWant-astro.peek)*Math.min(1,dt*5);
   stepCam(dt);
-  drawRoom(t);drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");
-  hotGlow+=((hot&&!busy?1:0)-hotGlow)*Math.min(1,dt*10);
-  if(hotGlow>0.02&&hot){const b=ROOMS[hot].box;g.globalAlpha=hotGlow*(0.6+0.4*Math.sin(t*5));if(hot==="window"){ring(WX,WY,WR+7,C.emp);ring(WX,WY,WR+8,C.emp);outline(214,82,292,154,C.emp)}else{outline(b[0],b[1],b[2],b[3],C.emp);outline(b[0]-1,b[1]-1,b[2]+1,b[3]+1,C.emp)}g.globalAlpha=1}
+  drawRoom(t);
+  // hover highlight: a soft light behind the object, not a box around it
+  hotGlow+=((hot&&!busy?1:0)-hotGlow)*Math.min(1,dt*8);
+  if(hotGlow>0.02&&hot){const k=hotGlow*(0.85+0.15*Math.sin(t*3));
+    const glow=(x,y,r,rgb)=>{const gr=g.createRadialGradient(x,y,r*0.15,x,y,r);gr.addColorStop(0,`rgba(${rgb},${0.42*k})`);gr.addColorStop(0.55,`rgba(${rgb},${0.2*k})`);gr.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)};
+    if(hot==="window"){glow(WX,WY,WR+26,"255,212,59");glow(254,122,46,"255,212,59")}else{glow(61,78,74,"255,212,59")}}
+  drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");
   present(t,dt);placeBubble();requestAnimationFrame(frame)}
 function reset(){busy=false;scene.classList.remove("zooming");astro.face="front";astro.goal=null;astro.peekWant=0;SCOPE.focus=0;setHot(null);crtFx=null;fit();
   const from=location.hash.replace("#","");if(from)history.replaceState(null,"",location.pathname+location.search);
