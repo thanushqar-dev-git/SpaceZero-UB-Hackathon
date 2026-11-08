@@ -93,9 +93,46 @@ footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
   .how{font-size:20px}
 }
 @media (prefers-reduced-motion:reduce){.scene canvas{transition:none}.fade{transition:none}}
+
+/* ===================== FULL-SCREEN DECK =====================
+   The pixel room fills the window (never cropped). Any leftover space glows with the room's own colours,
+   and the title, live HUD and room dock float on top. */
+html,body{height:100%;overflow:hidden}
+body{padding:0}
+main{position:fixed;inset:0;max-width:none;margin:0;display:block;gap:0}
+.amb{position:fixed;inset:-8%;width:116%;height:116%;z-index:0;filter:blur(42px) saturate(1.5) brightness(.55);pointer-events:none}
+.scene{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,calc(100dvh * 16 / 9));min-width:0;margin:0;border:0;box-shadow:0 0 80px #000a;z-index:1}
+.fx{position:fixed;inset:0;z-index:5;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.13) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.55) 100%);mix-blend-mode:multiply}
+header{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:12px;z-index:6;display:block;pointer-events:none}
+header .eyebrow{font-size:clamp(12px,1.3vw,16px);margin:0 0 2px;text-shadow:2px 2px 0 #000}
+header h1{font-size:clamp(20px,2.6vw,36px);text-shadow:3px 3px 0 #000,0 0 22px rgba(255,212,59,.35)}
+header h1.glitch{animation:glitch .28s steps(2) 1}
+@keyframes glitch{0%{transform:translate(2px,-1px);text-shadow:-3px 0 #ff4f5e,3px 0 #6fe3ff}50%{transform:translate(-2px,1px);text-shadow:3px 0 #ff4f5e,-3px 0 #6fe3ff}100%{transform:none}}
+header .how{display:none}
+.hud{position:fixed;right:max(14px,env(safe-area-inset-right,0px));top:12px;z-index:6;display:flex;align-items:center;gap:10px;font-family:var(--crt);font-size:clamp(15px,1.5vw,20px);color:var(--text);text-shadow:2px 2px 0 #000}
+.hud .lv{display:flex;gap:14px;background:rgba(5,4,16,.62);border:2px solid #ffffff1c;padding:4px 12px;backdrop-filter:blur(6px)}
+.hud .lv span{white-space:nowrap}.hud .lv b{color:var(--emp);font-weight:400}
+.hud .dot{display:inline-block;width:8px;height:8px;background:var(--hurt);margin-right:6px;animation:rec 1.2s steps(2) infinite}
+@keyframes rec{50%{opacity:.2}}
+.hud button{font-family:"Silkscreen",var(--pix);font-size:12px;letter-spacing:.06em;background:rgba(5,4,16,.62);border:2px solid #ffffff2a;color:var(--text);padding:6px 10px;backdrop-filter:blur(6px)}
+.hud button:hover{border-color:var(--emp);color:var(--emp)}
+.rooms{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:6;display:flex;gap:10px;grid-template-columns:none}
+.room{display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;background:rgba(28,26,51,.82);backdrop-filter:blur(8px);border-width:3px;box-shadow:0 4px 0 var(--edge)}
+.room > span:last-child{display:none}
+.room .k{width:28px;height:28px;font-size:15px;grid-row:auto}
+.room b{font-size:clamp(13px,1.3vw,17px);white-space:nowrap}
+.room:hover,.room.on{background:rgba(38,36,72,.95);transform:translateY(-3px)}
+footer{display:none}
+.boot{position:fixed;inset:0;z-index:60;background:#030208;display:flex;align-items:center;justify-content:center;font-family:var(--crt);color:var(--heal);font-size:clamp(18px,2.2vw,28px);transition:opacity .5s;cursor:pointer}
+.boot pre{margin:0;font:inherit;white-space:pre;text-shadow:0 0 12px rgba(99,224,139,.5)}
+.boot.out{opacity:0;pointer-events:none}
+@media (max-width:760px){.hud .lv span.opt{display:none}.room b{font-size:12px}.room{padding:6px 10px 6px 6px}.rooms{gap:6px}}
+@media (max-width:520px){.rooms{flex-wrap:wrap;justify-content:center;width:96vw}.hud .lv{display:none}header h1{font-size:18px}.room .k{display:none}}
+@media (prefers-reduced-motion:reduce){header h1.glitch,.hud .dot{animation:none}.boot{display:none}}
 </style>
 </head>
 <body>
+<canvas class="amb" id="amb" width="48" height="27" aria-hidden="true"></canvas>
 <main>
   <header>
     <div>
@@ -105,6 +142,10 @@ footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
     <p class="how">Click the <b>console</b> to fight the AI boss, the <b>window</b> to explore the real sky, or the <b>radio</b> to fix the station with a friend. You can grab the astronaut too.</p>
   </header>
 
+  <div class="hud" id="hud">
+    <div class="lv"><span><i class="dot"></i>LIVE</span><span id="hudPlace">BUFFALO</span><span id="hudTime">--:--</span><span class="opt" id="hudMoon">MOON --</span><span class="opt" id="hudUp">--</span></div>
+    <button id="fsBtn" title="Full screen (F)">FULL SCREEN</button>
+  </div>
   <div class="scene px" id="scene">
     <canvas id="c" width="320" height="180" aria-label="The observation deck of the space station: a battle console on the left, a big window showing the real sky in the middle and a telescope on the right" role="img"></canvas>
     <button class="spot" data-room="console" aria-label="Battle console: play OVERCLOCK"></button>
@@ -131,6 +172,8 @@ footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
   <footer>Made at UB Hacking 2026 · press 1, 2 or 3</footer>
 </main>
 
+<div class="fx" aria-hidden="true"></div>
+<div class="boot" id="boot" hidden><pre id="bootTxt"></pre></div>
 <div class="lens" id="lens" aria-hidden="true"><canvas id="lensCv"></canvas><div class="lbl" id="lensLbl">LOOKING THROUGH THE TELESCOPE</div></div>
 <script src="sky/astronomy.browser.min.js"></script>
 <script src="sky/sky-data.js"></script>
@@ -563,6 +606,25 @@ function reset(){busy=false;scene.classList.remove("zooming");astro.face="front"
     astro.x=astro.tx=ROOMS.radio.x;astro.face="back";camTo(241,52,4.2,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
     later(250,()=>camTo(160,90,1,1500));later(1150,()=>{astro.face="front";scene.classList.remove("zooming")});later(1500,()=>{astro.tx=200;say("Station fixed. For now.",1800)})}
   else{camTo(160,92,1.07,0);requestAnimationFrame(()=>fade.classList.add("off"));later(80,()=>camTo(160,90,1,1600,EASE.out))}}
+/* ---------- full-screen extras: ambient glow, live HUD, full-screen button, boot text ---------- */
+const amb=document.getElementById("amb"),ag=amb.getContext("2d");let ambN=0;
+(function ambLoop(){if(++ambN%3===0){try{ag.drawImage(cv,0,0,48,27)}catch(e){}}requestAnimationFrame(ambLoop)})();
+function hudTick(){const d=new Date();document.getElementById("hudTime").textContent=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+  if(window.RealSky&&window.Astronomy){try{const pl=String(window.RealSky.place().place||"Buffalo").split(",")[0].toUpperCase();document.getElementById("hudPlace").textContent=pl;
+    const ph=window.Astronomy.MoonPhase(d),ill=Math.round((1-Math.cos(ph*Math.PI/180))/2*100);document.getElementById("hudMoon").innerHTML="MOON <b>"+ill+"%</b>";
+    const tg=window.RealSky.best&&window.RealSky.best();document.getElementById("hudUp").innerHTML=tg?"<b>"+tg.name.toUpperCase()+"</b> UP":"CLOUDLESS"}catch(e){}}}
+hudTick();setInterval(hudTick,20000);
+const fsBtn=document.getElementById("fsBtn");
+function toggleFS(){try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen()}catch(e){}}
+fsBtn.onclick=toggleFS;if(!document.documentElement.requestFullscreen)fsBtn.hidden=true;
+document.addEventListener("fullscreenchange",()=>{fsBtn.textContent=document.fullscreenElement?"EXIT FULL SCREEN":"FULL SCREEN";setTimeout(fit,50)});
+addEventListener("keydown",e=>{if((e.key==="f"||e.key==="F")&&e.target.tagName!=="INPUT")toggleFS()});
+const h1=document.querySelector("header h1");setInterval(()=>{if(reduced)return;h1.classList.add("glitch");setTimeout(()=>h1.classList.remove("glitch"),300)},4200);
+(function boot(){let seen=false;try{seen=sessionStorage.getItem("ssz.booted")==="1";sessionStorage.setItem("ssz.booted","1")}catch(e){}
+  if(seen||reduced||location.hash)return;const b=document.getElementById("boot"),txt=document.getElementById("bootTxt");b.hidden=false;
+  const lines=["SPACE STATION ZERO  v1.0","> life support ........ ONLINE","> real sky feed ....... "+(document.getElementById("hudPlace").textContent||"BUFFALO"),"> battle console ...... ARMED","> radio ............... LISTENING","> crew ................ 1 ASTRONAUT","","  welcome aboard."];
+  let n=0;const done=()=>{b.classList.add("out");setTimeout(()=>b.hidden=true,500)};b.onclick=done;
+  const step=()=>{txt.textContent=lines.slice(0,++n).join("\n");blip(300+n*60,0.03);if(n<lines.length)setTimeout(step,170);else setTimeout(done,650)};setTimeout(step,150)})();
 const START_HASH=location.hash;
 addEventListener("pageshow",e=>{if(e.persisted)reset()});
 reset();requestAnimationFrame(frame);
