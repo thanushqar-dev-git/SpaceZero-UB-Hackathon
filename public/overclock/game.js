@@ -1807,7 +1807,7 @@
     owned: { title: "SYSTEM OWNED", dur: 4.2, card: "{boss} read you like an open book and barely got scratched. Change it up next time." },
     close: { title: "SO CLOSE...", dur: 4.2, card: "{boss} was hanging on by a wire. One more good pattern break and it was yours." },
   };
-  function endButtons(primary) { return '<div class="row"><button class="start px" id="go">' + primary + '</button><button class="btn2 px" id="lo">EDIT COMBOS</button><button class="btn2 px" id="hg">HANGAR</button><button class="btn2 px" id="lb">LOBBY</button></div>'; }
+  function endButtons(primary) { return '<div class="row"><button class="start px" id="go">' + primary + '</button><button class="btn2 px" id="lb">LOBBY</button></div>'; }
   function startEnding(kind) {
     setTimeout(renderAttackHints, 0); $("coach").classList.remove("on");
     const E = ENDINGS[kind];
@@ -1816,8 +1816,8 @@
     banner(E.title);
     setTimeout(() => {
       const won = kind === "deleted" || kind === "clutch";
-      card("<h2>" + E.title + "</h2><p>" + E.card.replace("{boss}", BN()) + "</p>" + endStats() + threatReport() + endButtons(won ? "PLAY AGAIN" : "RETRY"));
-      $("go").onclick = begin; $("lo").onclick = () => openLoadout(false); $("hg").onclick = openHangar; $("lb").onclick = title;
+      card("<h2>" + E.title + "</h2><p>" + E.card.replace("{boss}", BN()) + "</p>" + endStats() + endButtons(won ? "PLAY AGAIN" : "RETRY"));
+      $("go").onclick = begin; $("lb").onclick = title;
     }, E.dur * 1000);
   }
   function win() {
