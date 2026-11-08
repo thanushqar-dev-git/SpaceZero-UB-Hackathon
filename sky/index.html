@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>body{margin:0}[hidden]{display:none!important}</style>
 <title>Overhead</title>
+<script>try{if(location.hash==="#telescope")document.documentElement.classList.add("scope-in")}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -130,8 +131,14 @@ button{cursor:pointer}
   #card{left:0;right:0;width:auto;top:auto;bottom:0;max-height:58%;border-radius:16px 16px 0 0;padding:20px max(18px,env(safe-area-inset-left,0px)) calc(env(safe-area-inset-bottom,0px) + 20px)}
   .c-title{font-size:34px}
 }
-.lensIntro{position:fixed;left:50%;top:50%;width:80vmin;height:80vmin;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 220vmax #020309,inset 0 0 7vmin 3vmin #020309;border:2px solid rgba(111,227,255,.35);z-index:30;pointer-events:none;transition:width 1.1s cubic-bezier(.6,0,.2,1),height 1.1s cubic-bezier(.6,0,.2,1),opacity .5s 1s}
-.lensIntro.open{width:290vmax;height:290vmax;opacity:0}
+/* the station's telescope hands over to this page: same 80vmin lens, then it opens up (and closes again on the way back) */
+.lensIntro{position:fixed;left:50%;top:50%;width:80vmin;height:80vmin;border-radius:50%;transform:translate(-50%,-50%) scale(1);box-shadow:0 0 0 220vmax #020309,inset 0 0 6vmin 2.6vmin rgba(2,3,9,.92);border:1.5px solid rgba(111,227,255,.4);z-index:30;pointer-events:none;will-change:transform,opacity;transition:transform 1.9s cubic-bezier(.65,0,.2,1),opacity .7s ease 1.25s}
+.lensIntro.open{transform:translate(-50%,-50%) scale(4.2);opacity:0}
+.lensIntro.closing{transition:transform 1.15s cubic-bezier(.55,0,.25,1),opacity .3s ease}
+html.scope-in .top,html.scope-in .timebar,html.scope-in .note,html.scope-in .bl,html.scope-in #card,html.scope-in .hint{opacity:0!important;pointer-events:none}
+.top,.timebar,.bl{transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+html.scope-in .top{transform:translateY(-10px)}html.scope-in .timebar,html.scope-in .bl{transform:translateY(10px)}
+html.scope-in body::before{content:"";position:fixed;left:50%;top:50%;width:80vmin;height:80vmin;border-radius:50%;transform:translate(-50%,-50%);border:1.5px solid rgba(111,227,255,.4);z-index:31;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#card{animation:none}.hint{transition:none}.lensIntro{transition:none}}
 </style>
 
@@ -628,7 +635,7 @@ function goTo(sel,fly=true){if(!sel)return;state.sel=sel;renderCard();if(!fly)re
   setView();const lowAlt=clamp(2*Math.atan(((W<720?0.70:0.76)*H-CY)/(2*SC)),3*DEG,60*DEG);
   const tAlt=alt<-4*DEG?clamp(alt*0.72,-55*DEG,lowAlt):alt<0.05?lowAlt:clamp(Math.max(alt-(W<720?0.12:0.06),lowAlt),3*DEG,75*DEG);let tAz=az;if(W>=720&&!card.hidden)tAz=az+0.12*state.fov*DEG/Math.max(Math.cos(tAlt),.4);
   const tFov=sel.type==="con"?Math.max(state.fov,70):state.fov;startTween(tAz,tAlt,tFov)}
-function startTween(az,alt,fov){let d=az-state.az0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;tween={a0:state.az0,a1:state.az0+d,b0:state.alt0,b1:alt,f0:state.fov,f1:fov,t:0,dur:reduced?1:900};state.userMoved=true}
+function startTween(az,alt,fov){let d=az-state.az0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;tween={a0:state.az0,a1:state.az0+d,b0:state.alt0,b1:alt,f0:state.fov,f1:fov,t:0,dur:reduced?1:(arguments[3]||900)};state.userMoved=true}
 function pick(x,y){
   if(personBox&&x>personBox.x0&&x<personBox.x1&&y>personBox.y0&&y<personBox.y1)return {type:"you"};
   let best=null,bd=1e9;
@@ -812,8 +819,26 @@ function frame(now){const dt=Math.min(0.1,(now-last)/1000);last=now;
 window.addEventListener("resize",resize);
 resize();computeSky(simDate());updateWhere();
 // arriving through the station's telescope: start inside the round lens and open it up
-if(location.hash==="#telescope"){history.replaceState(null,"",location.pathname+location.search);const li=document.createElement("div");li.className="lensIntro";app.appendChild(li);
-  setTimeout(()=>li.classList.add("open"),reduced?0:350);setTimeout(()=>li.remove(),reduced?50:1800)}
+const takeSS=k=>{try{const v=sessionStorage.getItem(k);sessionStorage.removeItem(k);return v?JSON.parse(v):null}catch(e){return null}};
+function naturalView(){const keep={az0:state.az0,alt0:state.alt0,fov:state.fov,u:state.userMoved};state.userMoved=false;state.fov=W<720?82:clamp(W/12,95,125);fitHorizon();
+  const v={alt:state.alt0,fov:state.fov};state.az0=keep.az0;state.alt0=keep.alt0;state.fov=keep.fov;state.userMoved=keep.u;return v}
+const UI_STAGGER=[[".top",0],[".bl",140],[".timebar",260]];
+if(location.hash==="#telescope"||document.documentElement.classList.contains("scope-in")){history.replaceState(null,"",location.pathname+location.search);
+  document.documentElement.classList.add("scope-in");
+  const li=document.createElement("div");li.className="lensIntro";app.appendChild(li);
+  const v=takeSS("ssz.scope");if(v&&isFinite(v.az)&&isFinite(v.alt)){state.az0=v.az*DEG;state.alt0=clamp(v.alt,3,80)*DEG;state.fov=clamp(v.fov||40,12,150);state.userMoved=true}
+  const nat=naturalView();
+  setTimeout(()=>{li.classList.add("open");tween=null;startTween(state.az0-0.18,nat.alt,nat.fov,reduced?1:2300)},reduced?0:260);
+  setTimeout(()=>{for(const [q,d] of UI_STAGGER){const el=document.querySelector(q);if(el)el.style.transitionDelay=d+"ms"}document.documentElement.classList.remove("scope-in");
+    setTimeout(()=>{for(const [q] of UI_STAGGER){const el=document.querySelector(q);if(el)el.style.transitionDelay=""}},1200)},reduced?50:1500);
+  setTimeout(()=>li.remove(),reduced?60:2400)}
+// going back to the station: pull in to the telescope's view and close the lens, then hand over
+if(window.OVERHEAD_IN_STATION)$("#backBtn").addEventListener("click",e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||reduced)return;e.preventDefault();const href=e.currentTarget.href;
+  closeCard&&closeCard();document.documentElement.classList.add("scope-in");
+  const tAlt=clamp(Math.max(state.alt0,30*DEG),3*DEG,80*DEG);tween=null;startTween(state.az0+0.1,tAlt,40,1250);
+  const li=document.createElement("div");li.className="lensIntro open closing";li.style.transition="none";app.appendChild(li);void li.offsetWidth;li.style.transition="";
+  requestAnimationFrame(()=>li.classList.remove("open"));
+  setTimeout(()=>{try{sessionStorage.setItem("ssz.view",JSON.stringify({az:state.az0*RAD,alt:state.alt0*RAD,fov:state.fov}))}catch(err){}location.href=href},1300)});
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{});
 window.__overhead={state,goTo,setPlace,bodies:()=>bodies,starAlt:hip=>{const i=hipIndex.get(hip);return Math.asin(HU[i])*RAD},pick};
 requestAnimationFrame(frame);

@@ -33,7 +33,7 @@ h1 em{font-style:normal;color:var(--text)}
 .how b{color:var(--emp);font-weight:400}
 
 .scene{position:relative;width:min(100%,calc((100svh - 300px) * 16 / 9));min-width:min(100%,560px);margin:0 auto;aspect-ratio:16/9;background:#000;overflow:hidden}
-.scene canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;transform-origin:50% 50%;transition:transform .9s cubic-bezier(.6,0,.9,.4)}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
 .spot{position:absolute;background:transparent;border:0;padding:0;border-radius:6px}
 .spot:focus-visible{outline:3px dashed var(--emp);outline-offset:-3px}
 .sign{position:absolute;transform:translate(-50%,-100%);pointer-events:none;text-align:center;white-space:nowrap;
@@ -44,13 +44,17 @@ h1 em{font-style:normal;color:var(--text)}
 .sign.c b{color:var(--boss)} .sign.w b{color:var(--laser)} .sign.r b{color:var(--heal)}
 .sign.on b{color:var(--edge)}
 .bubble{position:absolute;transform:translate(-50%,-100%);max-width:42%;background:var(--text);color:var(--edge);border:3px solid var(--edge);padding:5px 9px;font-family:var(--crt);font-size:clamp(14px,1.9vw,22px);line-height:1;pointer-events:none}
+.bubble.pop{animation:pop .28s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{opacity:0;transform:translate(-50%,-100%) scale(.6)}to{opacity:1;transform:translate(-50%,-100%) scale(1)}}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--edge)}
 .fade{position:absolute;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .6s}
-.scene.zooming .sign,.scene.zooming .bubble{opacity:0;transition:opacity .25s}
+.sign{transition:transform .15s,background-color .15s,opacity .35s}
+.scene.zooming .sign{opacity:0}
 .lens{position:fixed;inset:0;z-index:50;pointer-events:none;opacity:0;transition:opacity .45s ease}
 .lens.on{opacity:1}
+.lens.instant{transition:none}
 .lens canvas{position:absolute;inset:0;width:100%;height:100%}
-.lens .lbl{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);font-family:var(--crt);font-size:clamp(18px,2.4vw,26px);letter-spacing:.14em;color:var(--emp);text-shadow:0 0 12px rgba(255,212,59,.5);white-space:nowrap}
+.lens .lbl{transition:opacity .5s ease;position:absolute;left:50%;bottom:7%;transform:translateX(-50%);font-family:var(--crt);font-size:clamp(18px,2.4vw,26px);letter-spacing:.14em;color:var(--emp);text-shadow:0 0 12px rgba(255,212,59,.5);white-space:nowrap}
 .crt{position:absolute;inset:0;pointer-events:none;background:#000;opacity:0}
 .crt i{position:absolute;left:0;right:0;top:50%;height:100%;transform:translateY(-50%) scaleY(1);background:#e9fff4;opacity:0}
 .crt.on{opacity:1;transition:opacity .05s .5s}
@@ -123,7 +127,7 @@ const NOT_READY="No signal yet. The repair crew is still on the way.";
 const ORDER=["console","window"];
 
 /* ---------- canvas ---------- */
-const cv=document.getElementById("c"),g=cv.getContext("2d");g.imageSmoothingEnabled=false;
+const cv=document.getElementById("c");const buf=document.createElement("canvas");buf.width=320;buf.height=180;const g=buf.getContext("2d");g.imageSmoothingEnabled=false;
 const W=320,H=180;
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const C={edge:"#050410",wall:"#1c1a33",wall2:"#22203f",seam:"#141228",seamHi:"#2a2852",metal:"#3a3566",metal2:"#4b4680",dark:"#262448",text:"#f1ecdc",dim:"#8f8ab0",laser:"#6fe3ff",emp:"#ffd43b",hurt:"#ff4f5e",heal:"#63e08b",boss:"#9b6bff",missile:"#ff9a3c"};
@@ -296,28 +300,55 @@ function drawScope(t,hot){
   line(282,58,288,50,"#2c3c64");line(288,50,296,54,"#2c3c64");line(296,54,303,46,"#2c3c64");
 }
 
-/* ---------- dust in the light ---------- */
-const MOTES=Array.from({length:46},(_,i)=>({x:hash(i,9)*320,y:16+hash(i,8)*118,v:0.6+hash(i,7)*1.6,p:hash(i,6)*6.28}));
-function drawDust(t,dt){if(reduced)return;for(const m of MOTES){m.y-=m.v*dt*0.6;m.x+=Math.sin(t*0.4+m.p)*dt*1.2;if(m.y<16){m.y=134;m.x=hash(m.p*99+t,1)*320}
-  const near=Math.max(0,1-Math.min(Math.abs(m.x-60),Math.abs(m.x-160),Math.abs(m.x-260))/(18+(m.y-16)*0.45));if(near<=0.02)continue;
-  g.fillStyle=`rgba(255,236,190,${0.55*near*(0.6+0.4*Math.sin(t*2+m.p))})`;g.fillRect(m.x|0,m.y|0,1,1)}}
-
-/* ---------- astronaut ---------- */
-const astro={x:160,tx:160,v:0,face:"front",walkT:0,goal:null,bob:0,peek:0};
-function drawAstro(t){
-  const moving=Math.abs(astro.v)>3;const fr=moving?1+Math.floor(astro.walkT*7)%2:0;
-  const bob=moving?(Math.floor(astro.walkT*7)%2):(reduced?0:Math.round(Math.sin(t*2)*0.6+0.4));
-  const K=2,x=Math.round(astro.x)-6*K,y=158-18*K-bob-Math.round(astro.peek*3);
-  g.fillStyle="rgba(0,0,0,.45)";g.fillRect(x+3,158,18,2);g.fillRect(x+6,160,12,1);
-  if(astro.face==="back")sprite(SP_BACK,x,y,false,K);else sprite(SP_FRONT[fr],x,y,astro.v<-1,K);
-  // helmet antenna light
-  R(x+18,y-4,2,4,C.dim);R(x+18,y-6,2,2,Math.floor(t*2)%2?C.hurt:C.emp);
+/* ---------- display: the pixel scene is shown through a smooth camera at screen resolution ---------- */
+const dg=cv.getContext("2d");let S=2;
+function fit(){const dpr=Math.min(2,devicePixelRatio||1);S=Math.max(2,Math.round((cv.clientWidth||960)*dpr/W));if(cv.width!==W*S){cv.width=W*S;cv.height=H*S}}
+addEventListener("resize",fit);
+const EASE={inOut:x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,out:x=>1-Math.pow(1-x,3),in:x=>x*x*x,soft:x=>x*x*(3-2*x)};
+const cam={x:160,y:90,z:1};let camTw=null;
+function camTo(x,y,z,dur,fn=EASE.inOut){if(reduced||!dur){cam.x=x;cam.y=y;cam.z=z;camTw=null;return}camTw={x0:cam.x,y0:cam.y,z0:cam.z,x1:x,y1:y,z1:z,t:0,dur,fn}}
+function stepCam(dt){if(camTw){camTw.t+=dt*1000;const k=camTw.fn(Math.min(1,camTw.t/camTw.dur));cam.x=camTw.x0+(camTw.x1-camTw.x0)*k;cam.y=camTw.y0+(camTw.y1-camTw.y0)*k;cam.z=camTw.z0+(camTw.z1-camTw.z0)*k;if(camTw.t>=camTw.dur)camTw=null}
+  const hw=W/2/cam.z,hh=H/2/cam.z;cam.x=Math.max(hw,Math.min(W-hw,cam.x));cam.y=Math.max(hh,Math.min(H-hh,cam.y))}
+// sprite frames as tiny canvases, so they can glide between screen pixels
+function spriteCanvas(sp,flip){const c=document.createElement("canvas");c.width=sp[0].length;c.height=sp.length;const x=c.getContext("2d");
+  for(let j=0;j<sp.length;j++)for(let i=0;i<sp[j].length;i++){const ch=sp[j][flip?sp[j].length-1-i:i];if(ch===".")continue;x.fillStyle=PAL[ch];x.fillRect(i,j,1,1)}return c}
+const SPR={front:SP_FRONT.map(sp=>[spriteCanvas(sp,false),spriteCanvas(sp,true)]),back:spriteCanvas(SP_BACK,false)};
+const MOTES=Array.from({length:60},(_,i)=>({x:hash(i,9)*320,y:16+hash(i,8)*118,v:0.8+hash(i,7)*1.8,p:hash(i,6)*6.28}));
+const astro={x:160,tx:160,v:0,face:"front",walkT:0,goal:null,peek:0,peekWant:0};
+let crtFx=null; // {mode:"off"|"on", t}
+function present(t,dt){
+  const k=S*cam.z,ox=cv.width/2-cam.x*k,oy=cv.height/2-cam.y*k;
+  const snap=v=>Math.round(v*k)/k; // align moving things to real screen pixels
+  dg.setTransform(1,0,0,1,0,0);dg.imageSmoothingEnabled=false;dg.fillStyle="#000";dg.fillRect(0,0,cv.width,cv.height);
+  dg.setTransform(k,0,0,k,ox,oy);dg.drawImage(buf,0,0);
+  // dust drifting through the ceiling lights
+  if(!reduced)for(const m of MOTES){m.y-=m.v*dt*0.7;m.x+=Math.sin(t*0.5+m.p)*dt*1.4;if(m.y<16){m.y=134;m.x=hash(m.p*97+t,3)*320}
+    const near=Math.max(0,1-Math.min(Math.abs(m.x-60),Math.abs(m.x-160),Math.abs(m.x-260))/(16+(m.y-16)*0.45));if(near<=0.02)continue;
+    dg.fillStyle=`rgba(255,236,190,${0.6*near*(0.55+0.45*Math.sin(t*2.3+m.p))})`;dg.fillRect(m.x,m.y,1,1)}
+  // astronaut
+  const moving=Math.abs(astro.v)>3,fr=moving?1+Math.floor(astro.walkT*7)%2:0;
+  const bob=moving?Math.abs(Math.sin(astro.walkT*Math.PI*3.5))*1.2:(reduced?0:Math.sin(t*2.2)*0.7+0.7);
+  const ax=snap(astro.x-12),ay=snap(158-36-bob-astro.peek*3);
+  dg.fillStyle="rgba(0,0,0,.42)";dg.beginPath();dg.ellipse(snap(astro.x),159.5,9-bob*0.8,1.6,0,0,7);dg.fill();
+  dg.drawImage(astro.face==="back"?SPR.back:SPR.front[fr][astro.v<-1?1:0],ax,ay,24,36);
+  dg.fillStyle=C.dim;dg.fillRect(ax+18,ay-4,2,4);dg.fillStyle=Math.floor(t*2)%2?C.hurt:C.emp;dg.fillRect(ax+18,ay-6,2,2);
+  // screen-space finishing: vignette while zoomed, CRT effect
+  dg.setTransform(1,0,0,1,0,0);
+  const vz=Math.min(1,(cam.z-1)/2.6);
+  if(vz>0.01){const w=cv.width,h=cv.height,gr=dg.createRadialGradient(w/2,h/2,Math.min(w,h)*0.25,w/2,h/2,Math.max(w,h)*0.62);gr.addColorStop(0,"rgba(0,0,0,0)");gr.addColorStop(1,`rgba(0,0,0,${0.75*vz})`);dg.fillStyle=gr;dg.fillRect(0,0,w,h)}
+  if(crtFx){crtFx.t+=dt;const w=cv.width,h=cv.height,p=Math.min(1,crtFx.t/(crtFx.mode==="off"?0.5:0.6));
+    if(crtFx.mode==="off"){const sy=p<0.55?1-EASE.in(p/0.55)*0.985:0.015,sx=p<0.55?1:1-EASE.in((p-0.55)/0.45);
+      dg.fillStyle="#000";dg.fillRect(0,0,w,h*(1-sy)/2);dg.fillRect(0,h*(1+sy)/2,w,h*(1-sy)/2);dg.fillRect(0,0,w*(1-sx)/2,h);dg.fillRect(w*(1+sx)/2,0,w*(1-sx)/2,h);
+      dg.fillStyle=`rgba(233,255,244,${0.15+0.85*Math.min(1,p*1.6)})`;dg.fillRect(w*(1-sx)/2,h*(1-sy)/2,w*sx,Math.max(2,h*sy));if(p>=1){dg.fillStyle="#000";dg.fillRect(0,0,w,h)}}
+    else{const sy=p<0.4?0.012:EASE.out((p-0.4)/0.6),sx=p<0.4?EASE.out(p/0.4):1;
+      dg.fillStyle="#000";dg.fillRect(0,0,w,h*(1-sy)/2);dg.fillRect(0,h*(1+sy)/2,w,h*(1-sy)/2);dg.fillRect(0,0,w*(1-sx)/2,h);dg.fillRect(w*(1+sx)/2,0,w*(1-sx)/2,h);
+      dg.fillStyle=`rgba(233,255,244,${(1-p)*0.9})`;dg.fillRect(w*(1-sx)/2,h*(1-sy)/2,w*sx,Math.max(2,h*sy));if(p>=1)crtFx=null}}
 }
 
 /* ---------- hover and DOM placement ---------- */
 const scene=document.getElementById("scene"),bubble=document.getElementById("bubble"),fade=document.getElementById("fade");
 const spots=[...document.querySelectorAll(".spot")],signs=[...document.querySelectorAll(".sign")],cards=[...document.querySelectorAll(".room")];
-let hot=null,busy=false;
+let hot=null,busy=false,hotGlow=0;
 const pct=(v,of)=>v/of*100+"%";
 for(const s of spots){const r=ROOMS[s.dataset.room];const [x0,y0,x1,y1]=s.dataset.box?s.dataset.box.split(",").map(Number):r.box;Object.assign(s.style,{left:pct(x0,W),top:pct(y0,H),width:pct(x1-x0,W),height:pct(y1-y0,H)})}
 for(const s of signs){const r=ROOMS[s.dataset.room];const at=s.classList.contains("skytag")?[292,38]:r.sign;s.style.left=pct(at[0],W);s.style.top=pct(at[1],H)}
@@ -326,56 +357,63 @@ function setHot(k){hot=k;for(const el of signs)el.classList.toggle("on",el.datas
 for(const el of spots.concat(cards)){el.addEventListener("pointerenter",()=>{if(!busy){setHot(el.dataset.room);blip(520)}});el.addEventListener("pointerleave",()=>{if(!busy)setHot(null)});
   el.addEventListener("focus",()=>{if(!busy)setHot(el.dataset.room)});el.addEventListener("blur",()=>{if(!busy)setHot(null)});
   el.addEventListener("click",e=>{e.stopPropagation();go(el.dataset.room)})}
-scene.addEventListener("click",e=>{if(busy)return;const r=scene.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>120){astro.tx=Math.max(14,Math.min(306,x));astro.goal=null;astro.face="front";say(null)}});
-addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const i="123".indexOf(e.key);if(i>=0)go(ORDER[i])});
+scene.addEventListener("click",e=>{if(busy)return;const r=scene.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>120){astro.tx=Math.max(14,Math.min(306,x));astro.goal=null;astro.face="front";astro.peekWant=0;say(null)}});
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const i="12".indexOf(e.key);if(i>=0)go(ORDER[i])});
 
 /* ---------- speech ---------- */
 let sayT=0;
-function say(txt,ms=2600){if(!txt){bubble.hidden=true;return}bubble.textContent=txt;bubble.hidden=false;sayT=performance.now()+ms}
-function placeBubble(){if(bubble.hidden)return;bubble.style.left=pct(Math.max(48,Math.min(272,astro.x)),W);bubble.style.top=pct(112,H);if(performance.now()>sayT)bubble.hidden=true}
+function say(txt,ms=2600){if(!txt){bubble.classList.remove("pop");bubble.hidden=true;return}bubble.textContent=txt;bubble.hidden=false;bubble.classList.remove("pop");void bubble.offsetWidth;bubble.classList.add("pop");sayT=performance.now()+ms}
+function placeBubble(){if(bubble.hidden)return;bubble.style.left=pct(Math.max(56,Math.min(236,astro.x)),W);bubble.style.top=pct(112-astro.peek*3,H);if(performance.now()>sayT){bubble.hidden=true;bubble.classList.remove("pop")}}
 
 /* ---------- going into a room ---------- */
-function go(k){if(busy)return;const r=ROOMS[k];setHot(k);blip(660);astro.tx=r.x;astro.goal=k;astro.face="front";say(null)}
-function arrive(k){const r=ROOMS[k];astro.face="back";
-  if(!r.ready){say(NOT_READY,3200);astro.goal=null;return}
-  busy=true;say(r.line,1800);blip(880,0.12);setTimeout(()=>scene.classList.add("zooming"),reduced?0:600);
+const store=(k,v)=>{try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}},take=k=>{try{const v=sessionStorage.getItem(k);sessionStorage.removeItem(k);return v?JSON.parse(v):null}catch(e){return null}};
+const later=(ms,fn)=>setTimeout(fn,reduced?Math.min(ms,60):ms);
+function go(k){if(busy)return;const r=ROOMS[k];setHot(k);blip(660);astro.tx=r.x;astro.goal=k;astro.face="front";astro.peekWant=0;say(null)}
+function arrive(k){const r=ROOMS[k];astro.face="back";busy=true;say(r.line,1600);blip(880,0.12);
+  later(450,()=>scene.classList.add("zooming"));
   if(k==="window")return lookThroughScope(r);
-  // battle console: zoom into the monitor, then an old-CRT power cut
-  setTimeout(()=>{cv.style.transition="transform 1s cubic-bezier(.65,0,.35,1)";cv.style.transformOrigin=pct(r.cx,W)+" "+pct(r.cy,H);cv.style.transform="scale(4.2)";
-    setTimeout(()=>{document.getElementById("crt").classList.add("on");blip(1200,0.25)},reduced?0:650);
-    setTimeout(()=>{location.href=r.href},reduced?60:1350)},reduced?40:420)}
-/* telescope: lean into the eyepiece, the camera follows, and the view becomes the telescope's lens */
+  // battle console: glide into the monitor, then an old-TV power-off
+  later(300,()=>camTo(61,75,4.4,1250));
+  later(1350,()=>{crtFx={mode:"off",t:0};blip(1400,0.18)});
+  later(1900,()=>{store("ssz.crt",1);location.href=r.href})}
+/* telescope: lean into the eyepiece, the camera follows, and the screen becomes the telescope's view */
 const lens=document.getElementById("lens"),lensCv=document.getElementById("lensCv"),lg=lensCv.getContext("2d");
 let lensAnim=null;
-const LENS_FIELD=Array.from({length:520},(_,i)=>({x:hash(i,21),y:hash(i,22),s:0.6+hash(i,23)*1.1,a:0.15+hash(i,24)*0.45,p:hash(i,25)*6.28,c:hash(i,26)<0.15?"#ffe2bf":hash(i,26)<0.3?"#c9d6ff":"#eef1ff"}));
-function lensFrame(now){if(!lensAnim)return;const L=lensAnim,dpr=Math.min(2,devicePixelRatio||1),w=innerWidth*dpr,h=innerHeight*dpr;
+const LENS_FIELD=Array.from({length:620},(_,i)=>({x:hash(i,21),y:hash(i,22),s:0.6+hash(i,23)*1.1,a:0.12+hash(i,24)*0.45,p:hash(i,25)*6.28,c:hash(i,26)<0.15?"#ffe2bf":hash(i,26)<0.3?"#c9d6ff":"#eef1ff"}));
+function lensRadius(L,t,m){ // in units of the shorter screen side
+  if(L.mode==="in")return 0.4*EASE.out(Math.min(1,t/0.95));
+  return 0.4*(1-0.3*EASE.inOut(Math.min(1,Math.max(0,(t-0.2)/0.9))))}
+function lensFrame(now){if(!lensAnim)return;const L=lensAnim,dpr=Math.min(2,devicePixelRatio||1),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
   if(lensCv.width!==w||lensCv.height!==h){lensCv.width=w;lensCv.height=h}
-  const t=(now-L.t0)/1000,dt=L.last?Math.min(0.05,(now-L.last)/1000):0;L.last=now;
-  const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
-  const rad=Math.min(w,h)*(L.mode==="in"?0.06+0.34*ease(t/0.9)+1.4*ease((t-1.9)/0.7):0.4+1.4*ease((t-0.15)/0.8));
-  lg.fillStyle="#020309";lg.fillRect(0,0,w,h);
-  lg.save();lg.beginPath();lg.arc(w/2,h/2,rad,0,7);lg.clip();
-  // the telescope shows far more faint stars than your eyes can
-  const drift=(L.view.az-L.az0)*Math.min(w,h)/L.view.fov;for(const f of LENS_FIELD){let x=((f.x*w-drift)%w+w)%w,y=f.y*h;lg.globalAlpha=f.a*(reduced?1:0.75+0.25*Math.sin(t*2+f.p));lg.fillStyle=f.c;lg.fillRect(x,y,f.s*dpr,f.s*dpr)}lg.globalAlpha=1;
-  if(window.RealSky){L.view.still=reduced;window.RealSky.draw(lg,w,h,L.view,t,dt,dpr)}
-  lg.restore();
-  // vignette and reticle
-  const vg=lg.createRadialGradient(w/2,h/2,rad*0.55,w/2,h/2,rad);vg.addColorStop(0,"rgba(2,3,9,0)");vg.addColorStop(1,"rgba(2,3,9,.9)");lg.fillStyle=vg;lg.beginPath();lg.arc(w/2,h/2,rad,0,7);lg.fill();
-  lg.strokeStyle="rgba(111,227,255,.35)";lg.lineWidth=1.2*dpr;lg.beginPath();lg.arc(w/2,h/2,rad,0,7);lg.stroke();
-  lg.strokeStyle="rgba(255,212,59,.35)";lg.beginPath();lg.moveTo(w/2-rad*0.12,h/2);lg.lineTo(w/2-rad*0.03,h/2);lg.moveTo(w/2+rad*0.03,h/2);lg.lineTo(w/2+rad*0.12,h/2);lg.moveTo(w/2,h/2-rad*0.12);lg.lineTo(w/2,h/2-rad*0.03);lg.moveTo(w/2,h/2+rad*0.03);lg.lineTo(w/2,h/2+rad*0.12);lg.stroke();
-  if(L.mode==="out"&&t>1.05){lens.classList.remove("on");if(t>1.6){lensAnim=null;return}}
+  const t=(now-L.t0)/1000,dt=L.last?Math.min(0.05,(now-L.last)/1000):0;L.last=now;const m=Math.min(w,h),rad=Math.max(0,m*lensRadius(L,t,m));
+  lg.setTransform(1,0,0,1,0,0);lg.clearRect(0,0,w,h);
+  // outside the lens: black. "out" mode fades it away to reveal the deck
+  const outA=L.mode==="out"?1-EASE.soft(Math.min(1,Math.max(0,(t-0.3)/0.75))):1;
+  lg.fillStyle=`rgba(2,3,9,${outA})`;lg.fillRect(0,0,w,h);
+  const dA=L.mode==="out"?1-EASE.soft(Math.min(1,Math.max(0,(t-0.25)/0.7))):1;lg.globalAlpha=dA;
+  if(rad>1&&dA>0.01){lg.save();lg.beginPath();lg.arc(w/2,h/2,rad,0,7);lg.clip();lg.fillStyle="#020309";lg.fillRect(0,0,w,h);
+    const drift=(L.view.az-L.az0)*m/L.view.fov;for(const f of LENS_FIELD){const x=((f.x*w-drift)%w+w)%w,y=f.y*h;lg.globalAlpha=dA*f.a*(reduced?1:0.75+0.25*Math.sin(t*2+f.p));lg.fillStyle=f.c;lg.fillRect(x,y,f.s*dpr,f.s*dpr)}lg.globalAlpha=dA;
+    if(window.RealSky){L.view.still=reduced;window.RealSky.draw(lg,w,h,L.view,t,dt,dpr)}
+    const vg=lg.createRadialGradient(w/2,h/2,rad*0.6,w/2,h/2,rad);vg.addColorStop(0,"rgba(2,3,9,0)");vg.addColorStop(1,"rgba(2,3,9,.92)");lg.fillStyle=vg;lg.fillRect(0,0,w,h);lg.restore();
+    lg.globalAlpha=dA;lg.strokeStyle="rgba(111,227,255,.4)";lg.lineWidth=1.4*dpr;lg.beginPath();lg.arc(w/2,h/2,rad,0,7);lg.stroke();
+    const ra=Math.min(1,rad/(m*0.3))*(L.mode==="in"?1-Math.min(1,Math.max(0,(t-1.4)/0.4)):0);lg.strokeStyle=`rgba(255,212,59,${0.35*ra})`;lg.beginPath();
+    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){lg.moveTo(w/2+dx*rad*0.03,h/2+dy*rad*0.03);lg.lineTo(w/2+dx*rad*0.12,h/2+dy*rad*0.12)}lg.stroke()}
+  lg.globalAlpha=1;
+  if(L.mode==="out"&&t>1.1){lens.classList.remove("on");lensAnim=null;return}
   requestAnimationFrame(lensFrame)}
-function openLens(mode){if(!window.RealSky)return false;const pl=String(window.RealSky.place().place||"").split(",")[0];
+function openLens(mode,view){if(!window.RealSky)return false;const pl=String(window.RealSky.place().place||"").split(",")[0];
   const tg=window.RealSky.best&&window.RealSky.best();
-  document.getElementById("lensLbl").textContent=mode==="in"?"TELESCOPE · "+(tg?tg.name.toUpperCase()+" · ":"")+"ABOVE "+pl.toUpperCase():"BACK ON THE OBSERVATION DECK";
-  const az0=tg?tg.az-5:205;lensAnim={mode,t0:performance.now(),last:0,az0,view:{az:az0,alt:tg?tg.alt:48,fov:40,pan:1.1,labels:true,starScale:2.3}};lens.classList.add("on");requestAnimationFrame(lensFrame);return true}
+  const v=view||{az:tg?tg.az-5:205,alt:tg?tg.alt:48,fov:40};
+  document.getElementById("lensLbl").textContent=mode==="in"?"TELESCOPE · "+(tg?tg.name.toUpperCase()+" · ":"")+"ABOVE "+pl.toUpperCase():"";
+  lensAnim={mode,t0:performance.now(),last:0,az0:v.az,view:{az:v.az,alt:v.alt,fov:v.fov,pan:mode==="in"?1.1:0,labels:true,starScale:1.7}};
+  document.getElementById("lensLbl").style.opacity="";lens.classList.toggle("instant",mode==="out");lens.classList.add("on");requestAnimationFrame(lensFrame);return true}
 function lookThroughScope(r){
-  astro.peekWant=1;
-  setTimeout(()=>{SCOPE.focus=0.02;blip(740,0.05)},250);
+  astro.peekWant=1;later(220,()=>{SCOPE.focus=0.03;blip(740,0.05)});later(520,()=>{SCOPE.focus=0});
   const [ex,ey]=scopeEnds().eye;
-  setTimeout(()=>{cv.style.transition="transform 1.1s cubic-bezier(.65,0,.35,1)";cv.style.transformOrigin=pct(ex,W)+" "+pct(ey,H);cv.style.transform="scale(3.4)"},reduced?0:350);
-  setTimeout(()=>{if(!openLens("in")){fade.classList.remove("off")}},reduced?40:1050);
-  setTimeout(()=>{location.href=r.href},reduced?120:3700)}
+  later(300,()=>camTo(ex-3,ey-6,3.6,1500));
+  later(1150,()=>{if(!openLens("in"))fade.classList.remove("off")});
+  later(2450,()=>{document.getElementById("lensLbl").style.opacity="0"});
+  later(3050,()=>{if(lensAnim)store("ssz.scope",{az:lensAnim.view.az,alt:lensAnim.view.alt,fov:lensAnim.view.fov});location.href=r.href})}
 
 /* ---------- sound (only after a click) ---------- */
 let ac=null;addEventListener("pointerdown",()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}},{once:true});
@@ -384,25 +422,31 @@ function blip(f,len=0.06){if(!ac)return;try{const o=ac.createOscillator(),v=ac.c
 /* ---------- loop ---------- */
 let last=performance.now();const t0=last;
 function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(now-t0)/1000;
-  // ease in and out of each walk instead of snapping
+  // walking: ease in, cruise, ease out
   const dx=astro.tx-astro.x;
-  if(Math.abs(dx)>0.4){const want=Math.sign(dx)*Math.min(reduced?400:78,Math.abs(dx)*3.2+10);astro.v+=(want-astro.v)*Math.min(1,dt*(reduced?60:7));astro.x+=astro.v*dt;
-    if(Math.sign(astro.tx-astro.x)!==Math.sign(dx))astro.x=astro.tx;astro.walkT+=dt*Math.min(1.2,Math.abs(astro.v)/60)}
-  else{astro.v=0;astro.x=astro.tx;if(astro.goal){const k=astro.goal;astro.goal=null;arrive(k)}}
-  astro.peek+=((astro.peekWant||0)-astro.peek)*Math.min(1,dt*6);
-  drawRoom(t);drawDust(t,dt);drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");
-  if(hot&&!busy){const b=ROOMS[hot].box;const a=0.55+0.45*Math.sin(t*6);g.globalAlpha=a;if(hot==="window"){ring(WX,WY,WR+7,C.emp);ring(WX,WY,WR+8,C.emp);outline(214,82,292,154,C.emp)}else{outline(b[0],b[1],b[2],b[3],C.emp);outline(b[0]-1,b[1]-1,b[2]+1,b[3]+1,C.emp)}g.globalAlpha=1}
-  drawAstro(t);placeBubble();requestAnimationFrame(frame)}
-function reset(){busy=false;scene.classList.remove("zooming");cv.style.transition="none";cv.style.transform="none";void cv.offsetWidth;cv.style.transition="";astro.face="front";astro.goal=null;astro.peekWant=0;SCOPE.focus=0;setHot(null);
-  document.getElementById("crt").classList.remove("on");
+  if(Math.abs(dx)>0.15){const want=Math.sign(dx)*Math.min(reduced?400:74,Math.abs(dx)*3+6);astro.v+=(want-astro.v)*Math.min(1,dt*(reduced?60:6));astro.x+=astro.v*dt;
+    if(Math.sign(astro.tx-astro.x)!==Math.sign(dx)){astro.x=astro.tx;astro.v=0}astro.walkT+=dt*Math.min(1.2,Math.abs(astro.v)/58)}
+  else{astro.v*=0.5;astro.x=astro.tx;if(astro.goal&&Math.abs(astro.v)<1){const k=astro.goal;astro.goal=null;arrive(k)}}
+  astro.peek+=(astro.peekWant-astro.peek)*Math.min(1,dt*5);
+  stepCam(dt);
+  drawRoom(t);drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");
+  hotGlow+=((hot&&!busy?1:0)-hotGlow)*Math.min(1,dt*10);
+  if(hotGlow>0.02&&hot){const b=ROOMS[hot].box;g.globalAlpha=hotGlow*(0.6+0.4*Math.sin(t*5));if(hot==="window"){ring(WX,WY,WR+7,C.emp);ring(WX,WY,WR+8,C.emp);outline(214,82,292,154,C.emp)}else{outline(b[0],b[1],b[2],b[3],C.emp);outline(b[0]-1,b[1]-1,b[2]+1,b[3]+1,C.emp)}g.globalAlpha=1}
+  present(t,dt);placeBubble();requestAnimationFrame(frame)}
+function reset(){busy=false;scene.classList.remove("zooming");astro.face="front";astro.goal=null;astro.peekWant=0;SCOPE.focus=0;setHot(null);crtFx=null;fit();
   const from=location.hash.replace("#","");if(from)history.replaceState(null,"",location.pathname+location.search);
-  if(from==="telescope"){astro.x=astro.tx=ROOMS.window.x;astro.face="back";astro.peek=1;astro.peekWant=0;
-    fade.classList.add("off");openLens("out");setTimeout(()=>{astro.face="front";astro.tx=212;say("Back on deck.",1800)},900)}
-  else if(from==="console"){astro.x=astro.tx=ROOMS.console.x;setTimeout(()=>{astro.tx=110},500);requestAnimationFrame(()=>fade.classList.add("off"))}
-  else requestAnimationFrame(()=>fade.classList.add("off"))}
-addEventListener("pageshow",reset);
+  if(from==="telescope"){ // coming back out of the telescope
+    const v=take("ssz.view");const [ex,ey]=scopeEnds().eye;astro.x=astro.tx=ROOMS.window.x;astro.face="back";astro.peek=astro.peekWant=1;camTo(ex-3,ey-6,3.6,0);
+    scene.classList.add("zooming");fade.classList.add("off");if(!openLens("out",v)){camTo(160,90,1,0)}
+    later(650,()=>camTo(160,90,1,1500));later(1350,()=>{astro.peekWant=0;astro.face="front";scene.classList.remove("zooming")});later(1700,()=>{astro.tx=214;say("Back on deck.",1800)})}
+  else if(from==="console"){ // back from the fight: the monitor powers on and the camera pulls back
+    astro.x=astro.tx=ROOMS.console.x;astro.face="back";camTo(61,75,4.4,0);scene.classList.add("zooming");fade.classList.add("off");crtFx={mode:"on",t:0};
+    later(500,()=>camTo(160,90,1,1400));later(1300,()=>{astro.face="front";scene.classList.remove("zooming")});later(1600,()=>{astro.tx=112})}
+  else{camTo(160,92,1.07,0);requestAnimationFrame(()=>fade.classList.add("off"));later(80,()=>camTo(160,90,1,1600,EASE.out))}}
+const START_HASH=location.hash;
+addEventListener("pageshow",e=>{if(e.persisted)reset()});
 reset();requestAnimationFrame(frame);
-setTimeout(()=>{if(!busy&&bubble.hidden)say("Hi! Click the console or the telescope.",3200)},900);
+if(!/telescope|console/.test(START_HASH))setTimeout(()=>{if(!busy&&bubble.hidden)say("Hi! Click the console or the telescope.",3200)},1400);
 })();
 </script>
 </body>

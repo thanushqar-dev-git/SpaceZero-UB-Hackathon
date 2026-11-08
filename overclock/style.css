@@ -523,3 +523,10 @@ a.btn2 { text-decoration: none; display: inline-flex; align-items: center; justi
 
 /* note under the lobby: the background is the live sky */
 .lbSky { font-family: var(--crt); font-size: 17px; letter-spacing: .08em; color: #8f8ab0; margin: 10px 0 0; text-align: center; }
+
+/* old-TV power on when arriving from the station console, power off when going back */
+html.crt-on body{animation:tvOn .75s cubic-bezier(.2,.7,.2,1) both;transform-origin:50% 50%}
+html.crt-off body{animation:tvOff .45s cubic-bezier(.6,0,.9,.4) both;transform-origin:50% 50%}
+@keyframes tvOn{0%{transform:scale(0,.006);filter:brightness(5)}38%{transform:scale(1,.006);filter:brightness(4)}100%{transform:none;filter:none}}
+@keyframes tvOff{0%{transform:none;filter:none}55%{transform:scale(1,.006);filter:brightness(4)}100%{transform:scale(0,.006);filter:brightness(5)}}
+@media (prefers-reduced-motion:reduce){html.crt-on body,html.crt-off body{animation:none}}
