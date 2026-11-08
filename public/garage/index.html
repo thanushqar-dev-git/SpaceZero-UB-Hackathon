@@ -287,8 +287,10 @@ function buildModel(spec) {
   spinner.add(model);
   return { size, center };
 }
-function frame(spec, size, center, instant) { // move the camera so the whole part fits
-  const r = Math.max(size.x, size.y, size.z) * .5 + 40, dist = r / Math.sin((camera.fov * DEG) / 2) * 1.15;
+let lastFrame = null;
+function frame(spec, size, center, instant, zoomOut) { // move the camera so the whole part fits
+  lastFrame = { spec, size, center };
+  const r = Math.max(size.x, size.y, size.z) * .5 + 40, fovMin = Math.min(camera.fov, 2 * Math.atan(Math.tan(camera.fov * DEG / 2) * camera.aspect) / DEG), dist = r / Math.sin((fovMin * DEG) / 2) * 1.2 * (zoomOut ? 1.7 : 1);
   const dir = new THREE.Vector3(.75, .5, .95).normalize();
   camTween = { t: instant || reduced ? 1 : 0, from: camera.position.clone(), to: center.clone().add(dir.multiplyScalar(dist)), tf: controls.target.clone(), tt: center.clone() };
   const s = Math.max(1, r / 180); table.scale.set(s, 1, s); tableRing.scale.set(s, s, 1);
@@ -354,7 +356,8 @@ function quick(name) { // examples load instantly from the library (no waiting d
 }
 
 /* ---------- tools ---------- */
-$("tExplode").onclick = () => { if (!model) return; explodeWant = explodeWant ? 0 : 1; $("tExplode").setAttribute("aria-pressed", String(!!explodeWant)); blip(explodeWant ? 520 : 380); };
+$("tExplode").onclick = () => { if (!model) return; explodeWant = explodeWant ? 0 : 1; $("tExplode").setAttribute("aria-pressed", String(!!explodeWant)); blip(explodeWant ? 520 : 380);
+  if (lastFrame) frame(lastFrame.spec, lastFrame.size, lastFrame.center, false, !!explodeWant); };
 $("tBlue").onclick = () => {
   blueprint = !blueprint; $("tBlue").setAttribute("aria-pressed", String(blueprint)); blip(700);
   scene.background = new THREE.Color(blueprint ? "#0b2a5c" : "#07060f"); scene.fog.color.set(blueprint ? "#0b2a5c" : "#07060f");
@@ -432,7 +435,7 @@ $("back").addEventListener("click", (e) => { if (e.metaKey || e.ctrlKey) return;
 const first = new URLSearchParams(location.search).get("part");
 if (first) build(first); else quick("rocket nozzle");
 requestAnimationFrame(loop);
-window.__garage = { build, quick, spec: () => SPEC };
+window.__garage = { build, quick, spec: () => SPEC, cam: () => ({ d: Math.round(camera.position.distanceTo(controls.target)), tween: !!camTween }) };
 </script>
 </body>
 </html>
