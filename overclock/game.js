@@ -322,6 +322,12 @@
   function drawStarSky(ctx, sky, t, dt, dpr) {
     const A = sky.alpha, mv = STILL ? 0 : dt;
     ctx.clearRect(0, 0, sky.w, sky.h);
+    if (window.RealSky) {
+      // the real sky above the player's chosen place, right now, slowly drifting past the observation deck
+      if (!sky.view) sky.view = { az: 120 + Math.random() * 120, alt: 38, fov: Math.max(70, Math.min(130, sky.w / dpr / 10)), pan: 1.1, alpha: A, labels: A < 1 };
+      sky.view.still = STILL;
+      window.RealSky.draw(ctx, sky.w, sky.h, sky.view, t, dt, dpr);
+    } else {
     // background dust
     for (const d of sky.dust) {
       d.x -= mv * sky.speed * .35; if (d.x < 0) d.x += sky.w;
@@ -354,6 +360,7 @@
       });
       ctx.font = Math.round(13 * dpr) + 'px "VT323", monospace'; ctx.fillStyle = "rgba(160,175,255," + (.42 * A).toFixed(3) + ")";
       ctx.fillText(k.c.name, k.x, k.y + k.h + 16 * dpr);
+    }
     }
     // a shooting star now and then
     if (!STILL && !sky.shoot && Math.random() < .0025) sky.shoot = { x: sky.w * (.3 + Math.random() * .7), y: sky.h * Math.random() * .4, l: 1 };
