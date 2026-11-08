@@ -6,10 +6,10 @@
   "use strict";
   if (window.SSZ_ZERO) return;
   const path = location.pathname;
-  const ROOM = /\/garage\//.test(path) ? "garage" : /\/overclock\//.test(path) ? "overclock" : /\/lounge\//.test(path) ? "lounge" : /\/sky\//.test(path) ? "sky" : /\/repair\//.test(path) ? "radio" : "station";
+  const ROOM = /\/garage\//.test(path) ? "garage" : /\/overclock\//.test(path) ? "overclock" : /\/lounge\//.test(path) ? "lounge" : /\/sky\//.test(path) ? "sky" : "station";
   const BASE = ROOM === "station" ? "" : "../";
-  const ROOM_NAME = { station: "the main deck", overclock: "OVERCLOCK (the boss fight)", garage: "the Garage", lounge: "the Lounge (pool and snooker)", sky: "the Observation Deck (star map)", radio: "Space Station Panic (the radio game)" };
-  const HREF = { station: "index.html", overclock: "overclock/index.html", garage: "garage/index.html", lounge: "lounge/index.html", sky: "sky/index.html", radio: "repair/index.html" };
+  const ROOM_NAME = { station: "the main deck", overclock: "OVERCLOCK (the boss fight)", garage: "the Garage", lounge: "the Lounge (pool and snooker)", sky: "the Observation Deck (star map)" };
+  const HREF = { station: "index.html", overclock: "overclock/index.html", garage: "garage/index.html", lounge: "lounge/index.html", sky: "sky/index.html" };
 
   /* ===================== station memory ===================== */
   const KEY = "ssz.memory.v1";
@@ -47,15 +47,15 @@
       L.push("Visit number " + M.visits + ". They are in " + ROOM_NAME[ROOM] + " right now.");
       if (o.overclock && o.overclock.fight) { const f = o.overclock, lf = f.lastFight || {}; L.push("OVERCLOCK: " + f.fight + (f.fight === 1 ? " fight, " : " fights, ") + (f.wins || 0) + " won, " + (f.losses || 0) + " lost." + (lf.planet ? " Last: " + (lf.won ? "beat " : "lost to ") + lf.boss + " on " + lf.planet + " (" + lf.diff + ")" + (lf.fav ? ", leaned on " + lf.fav + " " + lf.favPct + "% of the time" : "") + "." : "")); }
       if (o.garage && (o.garage.build || o.garage.drive)) { const g = o.garage, lr = g.lastRace; L.push("Garage: built " + (g.builds || []).join(", ") + "." + (g.drive ? " " + g.drive + (g.drive === 1 ? " test drive" : " test drives") + (g.worlds ? " (worlds: " + g.worlds.join(", ") + ")" : "") + "." : "") + (g.race ? " " + g.race + (g.race === 1 ? " AI race, " : " AI races, ") + (g.raceWins || 0) + " won" + (lr ? ", last finished " + lr.placeText + " in " + lr.time + " on " + lr.world : "") + "." : "")); }
+      if (o.lounge && !o.lounge.game && o.lounge.profile) L.push("Lounge: no full game finished yet, but the pool CPU has read them: " + o.lounge.profile + ".");
       if (o.lounge && o.lounge.game) { const l = o.lounge, lg = l.lastGame || {}; L.push("Lounge: " + l.game + (l.game === 1 ? " game" : " games") + " of pool/snooker, " + (l.wins || 0) + " won, " + (l.losses || 0) + " lost." + (lg.mode ? " Last: " + lg.text + "." : "") + (l.profile ? " Their pool read: " + l.profile + "." : "")); }
       if (o.sky && (o.sky.place || o.sky.question)) { const s = o.sky; L.push("Star map: looked at the sky over " + (s.places || []).join(", ") + "." + (s.questions ? " Asked: " + s.questions.map((q) => '"' + q + '"').join(", ") + "." : "")); }
-      if (o.radio && (o.radio.fix || o.radio.enters)) { const r = o.radio; L.push("Space Station Panic: " + (r.fix ? "fixed " + r.fix + " systems" + (r.wrong ? ", pressed the wrong switches " + r.wrong + " times" : "") + (r.slow ? ", ran out of time " + r.slow + " times" : "") + "." : "opened it but never fixed anything.")); }
       if (M.recent.length) L.push("Recent: " + M.recent.slice(0, 6).map((e) => e.text + " (" + ago(e.t) + ")").join("; ") + ".");
       return L.join("\n").slice(0, 1800);
     },
   };
   // what ZERO knows, room by room, in plain words (for the BRAIN view and the station card)
-  const ROOMS5 = [["overclock", "OVERCLOCK", "#9b6bff"], ["garage", "GARAGE", "#ff9a3c"], ["lounge", "LOUNGE", "#ff7ad9"], ["sky", "STAR MAP", "#6fe3ff"], ["radio", "RADIO", "#63e08b"]];
+  const ROOMS5 = [["overclock", "OVERCLOCK", "#9b6bff"], ["garage", "GARAGE", "#ff9a3c"], ["lounge", "LOUNGE", "#ff7ad9"], ["sky", "STAR MAP", "#6fe3ff"]];
   MEM.facts = function () {
     const o = M.rooms, F = {};
     const oc = o.overclock || {}, lf = oc.lastFight || {};
@@ -63,11 +63,9 @@
     const g = o.garage || {}, lr = g.lastRace;
     F.garage = g.build || g.drive ? [g.builds && g.builds.length ? "Built: " + g.builds.slice(0, 4).join(", ") : "", g.drive ? g.drive + (g.drive === 1 ? " test drive" : " test drives") + (g.worlds ? " · worlds: " + g.worlds.slice(0, 4).join(", ") : "") : "", g.race ? g.race + (g.race === 1 ? " race" : " races") + " · " + (g.raceWins || 0) + " won" + (lr ? " · last " + lr.placeText + " on " + lr.world : "") : ""].filter(Boolean) : [];
     const l = o.lounge || {};
-    F.lounge = l.game ? [l.game + (l.game === 1 ? " game" : " games") + " · " + (l.wins || 0) + " won · " + (l.losses || 0) + " lost", l.profile ? "Pool read: " + l.profile : ""].filter(Boolean) : [];
+    F.lounge = l.game || l.profile ? [l.game ? l.game + (l.game === 1 ? " game" : " games") + " · " + (l.wins || 0) + " won · " + (l.losses || 0) + " lost" : "", l.profile ? "Pool read: " + l.profile : ""].filter(Boolean) : [];
     const sk = o.sky || {};
     F.sky = sk.place || sk.question ? [sk.places && sk.places.length ? "Skies: " + sk.places.slice(0, 3).map((p) => String(p).split(",")[0]).join(", ") : "", sk.questions && sk.questions.length ? "Asked: \u201c" + sk.questions[0] + "\u201d" : ""].filter(Boolean) : [];
-    const rd = o.radio || {};
-    F.radio = rd.fix ? [rd.fix + (rd.fix === 1 ? " system fixed" : " systems fixed") + (rd.wrong ? " · " + rd.wrong + " wrong switches" : "") + (rd.slow ? " · " + rd.slow + " timeouts" : "")] : [];
     return F;
   };
   MEM.count = () => M.n || 0;
@@ -171,15 +169,15 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
   const wrap = document.createElement("div");
   wrap.innerHTML = '<button class="zLaunch" id="zLaunch" aria-controls="zPanel" aria-expanded="false" title="Ask ZERO, the station brain. It remembers what you do in every room."><span class="zFace" aria-hidden="true"><i></i><i></i></span><span class="zTxt">ASK ZERO</span><span class="zN" id="zN" title="Memories" hidden>0</span><span class="zPing" aria-hidden="true"></span></button>' +
-    '<section class="zPanel" id="zPanel" aria-label="Chat with ZERO, the station brain" hidden><div class="zHead"><span class="zFace" aria-hidden="true"><i></i><i></i></span><div><b>ZERO</b><small id="zSub">station brain · remembers everything</small></div><button class="zBrainBtn" id="zBrainBtn" aria-pressed="false" title="See everything ZERO knows about you">BRAIN</button><span class="zTag">' + (ROOM === "radio" ? "RADIO" : ROOM.toUpperCase()) + '</span><button class="zBtnS" id="zForget" title="Wipe ZERO\'s memory of you" aria-label="Wipe memory">&#9851;</button><button class="zBtnS" id="zClose" aria-label="Close chat">&times;</button></div>' +
+    '<section class="zPanel" id="zPanel" aria-label="Chat with ZERO, the station brain" hidden><div class="zHead"><span class="zFace" aria-hidden="true"><i></i><i></i></span><div><b>ZERO</b><small id="zSub">station brain · remembers everything</small></div><button class="zBrainBtn" id="zBrainBtn" aria-pressed="false" title="See everything ZERO knows about you">BRAIN</button><span class="zTag">' + ROOM.toUpperCase() + '</span><button class="zBtnS" id="zForget" title="Wipe ZERO\'s memory of you" aria-label="Wipe memory">&#9851;</button><button class="zBtnS" id="zClose" aria-label="Close chat">&times;</button></div>' +
     '<div class="zLog" id="zLog" role="log" aria-live="polite"></div><div class="zBrain" id="zBrain" hidden></div><div class="zChips" id="zChips"></div><form class="zForm" id="zForm" autocomplete="off"><input id="zIn" maxlength="400" placeholder="Ask anything, or tell me where to take you." aria-label="Message ZERO"><button id="zSend">SEND</button></form></section>';
   document.body.appendChild(wrap);
   if (ROOM === "station") document.getElementById("zLaunch").classList.add("zOnStation");
   const $ = (id) => document.getElementById(id), L = $("zLaunch"), P = $("zPanel"), log = $("zLog"), inp = $("zIn"), send = $("zSend");
   const CKEY = "ssz.zero.chat"; let msgs = []; try { msgs = JSON.parse(sessionStorage.getItem(CKEY)) || []; } catch (e) {}
   const saveChat = () => { try { sessionStorage.setItem(CKEY, JSON.stringify(msgs.slice(-30))); } catch (e) {} };
-  const GREET = { station: "Oh great. A visitor. Ask me something, or tell me where you want to go. I remember everything you do on this station, by the way.", overclock: "Back in the arena? I've been watching your fights. Ask me how to beat the boss.", garage: "The Garage. Tell me what to build, or ask how anything here works.", lounge: "The Lounge. I've seen your pool game. Want tips, or want to be roasted?", sky: "Star map. Ask me what's up there, or tell me a city to look from.", radio: "Space Station Panic. I read you the code, you read it back, you press the switches. Try not to panic." };
-  const CHIPS = { station: ["what have I done so far?", "take me somewhere fun", "build me a rocket", "how am I doing?"], overclock: ["how do I beat the boss?", "what's my weakness?", "take me to the garage"], garage: ["build a red sports car", "what can I race?", "what have I built?"], lounge: ["give me a pool tip", "how good am I?", "take me to OVERCLOCK"], sky: ["what's up tonight?", "show me Tokyo's sky", "take me back to the deck"], radio: ["how does this game work?", "take me to the lounge"] }[ROOM];
+  const GREET = { station: "Oh great. A visitor. Ask me something, or tell me where you want to go. I remember everything you do on this station, by the way.", overclock: "Back in the arena? I've been watching your fights. Ask me how to beat the boss.", garage: "The Garage. Tell me what to build, or ask how anything here works.", lounge: "The Lounge. I've seen your pool game. Want tips, or want to be roasted?", sky: "Star map. Ask me what's up there, or tell me a city to look from.", };
+  const CHIPS = { station: ["what have I done so far?", "take me somewhere fun", "build me a rocket", "how am I doing?"], overclock: ["how do I beat the boss?", "what's my weakness?", "take me to the garage"], garage: ["build a red sports car", "what can I race?", "what have I built?"], lounge: ["give me a pool tip", "how good am I?", "take me to OVERCLOCK"], sky: ["what's up tonight?", "show me Tokyo's sky", "take me back to the deck"] }[ROOM];
   const QUIPS = {
     fightL: ["Noted. Filed under 'predictable'.", "I'll remember that one forever.", "Your habits are showing.", "The boss and I compared notes."],
     fightW: ["Fine. I'm impressed. Barely.", "Logged. Don't let it go to your head.", "A win? Writing that down before it changes."],
@@ -187,7 +185,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
     drive: ["Taking it for a spin? I'm watching.", "Logged the test drive."],
     raceW: ["First place. I'll allow it.", "Winner. Remembered."], raceL: ["Not first. Noted.", "I saw that. Everyone saw that."],
     gameW: ["Pool shark detected.", "Win logged. The CPU is taking notes too."], gameL: ["The CPU sends its regards.", "Loss logged. Lovingly."], game: ["Game logged."],
-    place: ["Your sky, saved.", "I'll remember where you looked."], question: ["Curious one. Logged."], fix: ["Station saved. I'll remember who did it."],
+    place: ["Your sky, saved.", "I'll remember where you looked."], question: ["Curious one. Logged."], style: ["The CPU told me everything.", "Your pool style, filed.", "Now I know how you play."],
   };
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   function learned(room, type, data, text) {
@@ -212,13 +210,13 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
   // BRAIN: a live map of every room wired into ZERO, and what it knows from each
   function brainView() {
     const F = MEM.facts(), n = MEM.count();
-    const pos = { overclock: [48, 34], garage: [252, 34], lounge: [48, 120], sky: [252, 120], radio: [150, 146] };
+    const pos = { overclock: [48, 34], garage: [252, 34], lounge: [48, 122], sky: [252, 122] };
     let svg = '<svg class="zMap" viewBox="0 0 300 162" role="img" aria-label="Map of the rooms that report to ZERO">';
     ROOMS5.forEach(([k, nm, col]) => { const [x, y] = pos[k], on = F[k].length > 0; svg += '<path class="lnk' + (on ? " on" : "") + '" d="M' + x + " " + y + " L150 78" + '" stroke="' + (on ? col : "#2a2745") + '"/>'; });
     ROOMS5.forEach(([k, nm, col]) => { const [x, y] = pos[k], on = F[k].length > 0, r = (M.rooms[k] || {}).n || 0;
       svg += '<rect x="' + (x - 40) + '" y="' + (y - 11) + '" width="80" height="22" fill="' + (on ? col : "#151327") + '" stroke="#050410" stroke-width="3"/><text x="' + x + '" y="' + (y + 3) + '" text-anchor="middle" fill="' + (on ? "#050410" : "#6f6a92") + '">' + nm + (r ? " " + r : "") + "</text>"; });
     svg += '<rect x="122" y="60" width="56" height="36" fill="#151327" stroke="#ffd43b" stroke-width="3"/><rect x="133" y="70" width="6" height="8" fill="#ffd43b"/><rect x="161" y="70" width="6" height="8" fill="#ffd43b"/><rect x="138" y="84" width="24" height="3" fill="#ffd43b"/><text x="150" y="110" text-anchor="middle" fill="#ffd43b">ZERO · ' + n + "</text></svg>";
-    const know = ROOMS5.map(([k, nm, col]) => '<div style="--c:' + col + '"><h4>' + nm + "</h4>" + (F[k].length ? F[k].map((l) => "<p></p>").join("") : '<p class="no">Nothing yet. ' + ({ overclock: "Go fight the boss.", garage: "Build something.", lounge: "Play a game of pool.", sky: "Look at a city's sky.", radio: "Fix the station." }[k]) + "</p>") + "</div>").join("");
+    const know = ROOMS5.map(([k, nm, col]) => '<div style="--c:' + col + '"><h4>' + nm + "</h4>" + (F[k].length ? F[k].map((l) => "<p></p>").join("") : '<p class="no">Nothing yet. ' + ({ overclock: "Go fight the boss.", garage: "Build something.", lounge: "Play a game of pool.", sky: "Look at a city's sky." }[k]) + "</p>") + "</div>").join("");
     const B = $("zBrain"); B.innerHTML = svg + '<div class="zKnow">' + know + '</div><p class="zPriv">Every room reports to me. It all stays on this device. &#9851; wipes it.</p>';
     // fill the facts as text (they include things the visitor typed)
     const divs = B.querySelectorAll(".zKnow > div");
@@ -255,7 +253,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
     if (!offline) return null; t = t.toLowerCase();
     const b = t.match(/\b(?:build|make|design)(?: me)?(?: an?| the)? (.{2,60})/); if (b) return { go: "garage", build: b[1].replace(/[^\w\s-]/g, "").trim() };
     if (!/\b(take|go|bring|open|show|play|send|teleport)\b/.test(t)) return null;
-    const pick = [["overclock", /overclock|boss|fight|battle/], ["garage", /garage|car|drive|race/], ["lounge", /lounge|pool|snooker|8.?ball/], ["sky", /sky|star|telescope|observ/], ["radio", /radio|panic|repair/], ["station", /station|deck|home|back/]].find((p) => p[1].test(t));
+    const pick = [["overclock", /overclock|boss|fight|battle/], ["garage", /garage|car|drive|race/], ["lounge", /lounge|pool|snooker|8.?ball/], ["sky", /sky|star|telescope|observ/], ["station", /station|deck|home|back/]].find((p) => p[1].test(t));
     return pick && pick[0] !== ROOM ? { go: pick[0] } : null;
   }
   let busy = false;
@@ -277,7 +275,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
     const step = () => { i = Math.min(reply.length, i + 3); b.textContent = reply.slice(0, i); log.scrollTop = log.scrollHeight;
       if (i < reply.length) setTimeout(step, 14);
       else { busy = false; send.disabled = false; L.classList.remove("zThinking"); (matchMedia("(pointer: coarse)").matches || inp.focus({ preventScroll: true }));
-        if (action && HREF[action.go]) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = action.build ? "BUILD “" + action.build.toUpperCase().slice(0, 30) + "” ▶" : action.place ? "SHOW ME THE SKY OVER " + action.place.toUpperCase().slice(0, 24) + " ▶" : "TAKE ME TO " + ({ station: "THE DECK", overclock: "OVERCLOCK", garage: "THE GARAGE", lounge: "THE LOUNGE", sky: "THE STAR MAP", radio: "THE RADIO" }[action.go]) + " ▶"; go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => { if (document.body.contains(go)) doAction(action); }, 1600); } } };
+        if (action && HREF[action.go]) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = action.build ? "BUILD “" + action.build.toUpperCase().slice(0, 30) + "” ▶" : action.place ? "SHOW ME THE SKY OVER " + action.place.toUpperCase().slice(0, 24) + " ▶" : "TAKE ME TO " + ({ station: "THE DECK", overclock: "OVERCLOCK", garage: "THE GARAGE", lounge: "THE LOUNGE", sky: "THE STAR MAP" }[action.go]) + " ▶"; go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => { if (document.body.contains(go)) doAction(action); }, 1600); } } };
     step();
   }
   function open(o) { P.hidden = !o; L.hidden = o; L.setAttribute("aria-expanded", String(o)); if (o) { render(); setTimeout(() => (matchMedia("(pointer: coarse)").matches || inp.focus({ preventScroll: true })), 60); const ping = L.querySelector(".zPing"); if (ping) ping.remove(); } else L.focus({ preventScroll: true }); }

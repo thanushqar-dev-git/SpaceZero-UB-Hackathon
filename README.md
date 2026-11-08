@@ -1,12 +1,14 @@
 # Space Station Zero
 
-A pixel space station with three things to click. (The boss-fight room is called OVERCLOCK.)
+A pixel space station run by one AI brain, **ZERO**. Every room learns how you play and reports to ZERO, which remembers you across the whole station.
 
 | Click | Opens | Folder |
 |---|---|---|
 | Battle console | **OVERCLOCK**, a drone boss fight where the AI learns how you play | `public/overclock/` |
 | Observation window | **Star map**: type any place on Earth and stand in a field under the real stars, planets and constellations; tap anything to learn about it | `public/sky/` |
-| Comms radio | **Repair mission**: ground control sends messages and the astronaut fixes the station | `public/repair/` |
+| Garage door | **The Garage**: type any part or vehicle, Gemini designs it as a 3D model you can download as an STL, then drive or race it | `public/garage/` |
+| Floor hatch | **The Lounge**: 8-ball pool and snooker against a CPU that studies your style and matches your level | `public/lounge/` |
+| ZERO core (and the ASK ZERO button in every room) | **ZERO, the station brain**: a chat AI that reads the shared memory every room writes to, roasts you, answers you and can take you to a room or start a build | `public/zero.js` |
 
 The station itself is `public/index.html`.
 

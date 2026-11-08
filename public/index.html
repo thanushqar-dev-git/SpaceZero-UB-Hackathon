@@ -42,7 +42,7 @@ h1 em{font-style:normal;color:var(--text)}
 .sign small{display:block;font-family:var(--crt);font-weight:400;font-size:clamp(12px,1.5vw,18px);letter-spacing:0;color:var(--dim)}
 .sign.on{background:var(--emp);color:var(--edge);transform:translate(-50%,-100%) translateY(-3px)}
 .sign.on small{color:#3a2f00}
-.sign.c b{color:var(--boss)} .sign.w b{color:var(--laser)} .sign.r b{color:var(--heal)} .sign.g b{color:#ff9a3c} .sign.l b{color:#ff7ad9}
+.sign.c b{color:var(--boss)} .sign.w b{color:var(--laser)} .sign.z b{color:#ff7ad9}.sign.z{box-shadow:0 0 14px rgba(255,122,217,.45)} .sign.g b{color:#ff9a3c} .sign.l b{color:#ff7ad9}
 .sign.on b{color:var(--edge)}
 .bubble{position:absolute;transform:translate(-50%,-100%);max-width:42%;background:var(--text);color:var(--edge);border:3px solid var(--edge);padding:5px 9px;font-family:var(--crt);font-size:clamp(14px,1.9vw,22px);line-height:1;pointer-events:none}
 .bubble.pop{animation:pop .28s cubic-bezier(.2,1.6,.4,1)}
@@ -138,7 +138,7 @@ footer{display:none}
 @media (prefers-reduced-motion:reduce){header h1.glitch,.hud .dot{animation:none}.boot{display:none}}
 /* phones */
 html,body{overscroll-behavior:none}
-/* simple phone version: the main rooms only (Space Station Panic needs its own server, so phones skip it) */
+/* simple phone version: the main rooms only */
 @media (max-width:600px),(max-height:500px){.skinBtn,.skinPanel,#fsBtn,.hud .lv{display:none!important}}
 button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 @media (max-width:600px){
@@ -176,7 +176,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
       <p class="eyebrow">UB HACKING 2026 <span>·</span> INTO THE HACKOSMOS</p>
       <h1>SPACE STATION <em>ZERO</em></h1>
     </div>
-    <p class="how">Click the <b>console</b> to fight the AI boss, the <b>window</b> to explore the real sky, the <b>radio</b> to fix the station with a friend, the <b>garage door</b> to design 3D parts, or the <b>hatch in front of the console</b> to shoot pool in the lounge.</p>
+    <p class="how">Click the <b>console</b> to fight the AI boss, the <b>window</b> to explore the real sky, the <b>ZERO core</b> to see what the station brain knows about you, the <b>garage door</b> to design 3D parts, or the <b>hatch in front of the console</b> to shoot pool in the lounge.</p>
   </header>
 
   <div class="hud" id="hud">
@@ -196,7 +196,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     <button class="spot" data-room="console" aria-label="Battle console: play OVERCLOCK"></button>
     <button class="spot" data-room="window" aria-label="Observation window: open the star map"></button>
     <button class="spot" data-room="window" data-box="214,82,292,154" aria-label="Telescope: look at the real sky"></button>
-    <button class="spot" data-room="radio" aria-label="Radio: play Space Station Panic with a friend"></button>
+    <button class="spot" data-room="zero" aria-label="ZERO core: see what the station brain knows about you"></button>
     <button class="spot" data-room="garage" aria-label="Garage door: design 3D parts"></button>
     <button class="spot" data-room="lounge" aria-label="Floor hatch to the lounge: play pool and snooker"></button>
     <button class="skinBtn px" id="skinBtn" aria-expanded="false" aria-controls="skinPanel">SKINS</button>
@@ -205,7 +205,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     <div class="sign c" data-room="console"><b><span class="long">BATTLE </span>CONSOLE</b><small>fight the AI boss</small></div>
     <div class="sign w" data-room="window"><b><span class="long">OBSERVATION </span>WINDOW</b><small>the real sky above you</small></div>
     <div class="sign g" data-room="garage"><b>GARAGE</b><small>3D parts</small></div>
-    <div class="sign r" data-room="radio"><b>RADIO</b><small>radio rescue</small></div>
+    <div class="sign z" data-room="zero"><b>ZERO CORE</b><small>the station brain</small></div>
     <div class="sign l" data-room="lounge"><b>LOUNGE</b><small>pool &amp; snooker</small></div>
     <div class="sign w skytag" data-room="window"><b>REAL SKY</b><small id="skyPlace">live above you</small></div>
     <div class="bubble" id="bubble" hidden></div>
@@ -216,9 +216,8 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   <div class="rooms">
     <button class="room px c" data-room="console"><span class="k">1</span><b>OVERCLOCK</b><span>Boss fight against an AI that learns your habits.</span></button>
     <button class="room px w" data-room="window"><span class="k">2</span><b>OBSERVATION DECK</b><span>The real sky above you right now. Ask it anything, from anywhere on Earth.</span></button>
-    <button class="room px r" data-room="radio"><span class="k">3</span><b>SPACE STATION PANIC</b><span>An AI Mission Control radios you the repair code. Listen, read it back, fix it fast.</span></button>
-    <button class="room px g" data-room="garage"><span class="k">4</span><b>THE GARAGE</b><span>Type any part, get a 3D model you can print.</span></button>
-    <button class="room px l" data-room="lounge"><span class="k">5</span><b>THE LOUNGE</b><span>8-ball pool and snooker against the CPU or a friend.</span></button>
+        <button class="room px g" data-room="garage"><span class="k">3</span><b>THE GARAGE</b><span>Type any part, get a 3D model you can print.</span></button>
+    <button class="room px l" data-room="lounge"><span class="k">4</span><b>THE LOUNGE</b><span>8-ball pool and snooker against the CPU or a friend.</span></button>
   </div>
   <footer>Made at UB Hacking 2026 · press 1 to 5</footer>
 </main>
@@ -238,10 +237,10 @@ const ROOMS={
   window:{href:"sky/index.html#telescope",ready:true,x:278,cx:268,cy:116,box:[110,22,210,124],sign:[160,24],line:"Let's take a closer look."},
 };
 const NOT_READY="No signal yet. The repair crew is still on the way.";
-ROOMS.radio={href:"repair/index.html",ready:true,x:236,cx:239,cy:52,box:[218,30,262,72],sign:[233,30],line:"Incoming call... the station needs fixing!"};
+ROOMS.zero={href:null,ready:true,x:236,cx:239,cy:52,box:[218,30,262,72],sign:[233,30],line:"Hey ZERO, what do you know about me?"};
 ROOMS.garage={href:"garage/index.html",ready:true,x:298,cx:300,cy:96,box:[280,50,318,138],sign:[300,51],line:"To the garage!"};
 ROOMS.lounge={href:"lounge/index.html",ready:true,x:40,cx:40,cy:160,box:[18,150,62,174],sign:[84,172],line:"Down to the lounge. The pool table's free!"};
-const ORDER=["console","window","radio","garage","lounge"];
+const ORDER=["console","window","garage","lounge"];
 
 /* ---------- canvas ---------- */
 const cv=document.getElementById("c");const buf=document.createElement("canvas");buf.width=320;buf.height=180;const g=buf.getContext("2d");g.imageSmoothingEnabled=false;
@@ -480,15 +479,23 @@ function drawDoor(t,hot){
   R(276,92,6,10,C.edge);R(277,93,4,8,C.dark);R(278,94,2,2,Math.floor(t*2)%2?"#ff9a3c":"#7a3e10");R(278,97,2,1,C.dim);R(278,99,2,1,C.dim);
 }
 
-/* ---------- wall radio (Space Station Panic) ---------- */
-function drawRadio(t,hot){
-  const x=222,y=40;
-  line(x+30,y,x+38,y-12,C.edge);line(x+31,y,x+39,y-12,C.dim);R(x+38,y-14,3,3,Math.floor(t*2)%2?C.hurt:"#5a2030"); // antenna with a blinking tip
-  R(x-1,y-1,40,27,C.edge);R(x,y,38,25,"#5b4a7a");R(x,y,38,2,"#7a68a0");R(x+1,y+22,36,2,"#3d3158");
-  R(x+3,y+4,16,16,"#2a2244");for(let j=0;j<5;j++)for(let i=0;i<5;i++)R(x+4+i*3,y+5+j*3,2,2,(hot||Math.sin(t*9+i+j)>0.6)?"#8f8ab0":"#463c66"); // speaker grille
-  R(x+22,y+4,13,7,"#0d2a22");R(x+23,y+5,11,5,"#123b2f");R(x+24+((t*6)%9|0),y+5,1,5,C.heal); // tuning display
-  disc(x+25,y+16,2,C.dim);disc(x+32,y+16,2,C.dim);R(x+25,y+14,1,2,C.edge);R(x+33,y+15,1,1,C.edge);
-  if(hot||Math.floor(t*0.7)%3===0){const a=(t*2)%1;g.globalAlpha=(1-a)*(hot?0.9:0.45);ring(x+11,y+12,12+a*8,C.heal);g.globalAlpha=1} // radio waves
+/* ---------- ZERO core: the station brain on the wall. One light per room that reports to it ---------- */
+let coreLit=[0,0,0,0],coreN=0,coreT=0;
+function drawCore(t,hot){
+  const x=222,y=38,P=["#9b6bff","#ff9a3c","#ff7ad9","#6fe3ff"];
+  if(t-coreT>1.5){coreT=t;try{if(window.SSZ_MEM){const F=SSZ_MEM.facts();coreLit=[F.overclock,F.garage,F.lounge,F.sky].map(f=>f.length?1:0);coreN=SSZ_MEM.count()}}catch(e){}}
+  R(x+18,y-12,2,11,C.edge);R(x+19,y-12,1,11,"#ff7ad9"); // cable up to the ceiling
+  R(x-1,y-1,40,29,C.edge);R(x,y,38,27,"#2a1f3f");R(x,y,38,2,"#4a3a6a");R(x+1,y+24,36,2,"#1a1430");
+  // screen with ZERO's face
+  R(x+3,y+3,20,14,"#0b0a18");const blink=Math.floor(t*0.6)%7===0&&(t*10)%10<2;
+  R(x+7,y+6,3,blink?1:4,C.emp);R(x+16,y+6,3,blink?1:4,C.emp);R(x+8,y+12,10,1,C.emp);
+  if(hot)R(x+3,y+3,20,1,"#ff7ad9");
+  // memory meter
+  const lvl=Math.min(10,coreN);for(let i=0;i<10;i++)R(x+26+(i%2)*5,y+15-Math.floor(i/2)*3,4,2,i<lvl?(i<lvl-1||Math.floor(t*3)%2?"#ff7ad9":"#ffd0ef"):"#3a2d52");
+  // one light per room
+  for(let i=0;i<4;i++){R(x+4+i*5,y+20,3,3,coreLit[i]?P[i]:"#3a2d52")}
+  // brain waves
+  if(hot||coreN&&Math.floor(t*0.8)%2===0){const a=(t*1.6)%1;g.globalAlpha=(1-a)*(hot?0.9:0.4);ring(x+19,y+13,14+a*10,"#ff7ad9");g.globalAlpha=1}
 }
 
 /* ---------- display: the pixel scene is shown through a smooth camera at screen resolution ---------- */
@@ -581,14 +588,14 @@ for(const s of signs){const r=ROOMS[s.dataset.room];const at=s.classList.contain
 if(window.RealSky){const pl=String(window.RealSky.place().place||"").split(",")[0];const el=document.getElementById("skyPlace");const tg=window.RealSky.best&&window.RealSky.best();
   if(el)el.textContent=tg?"tracking "+tg.name+" now":"live above "+pl;const hb=el&&el.previousElementSibling;if(hb&&tg)hb.textContent="TELESCOPE"}
 function setHot(k){hot=k;for(const el of signs)el.classList.toggle("on",el.dataset.room===k);for(const el of cards)el.classList.toggle("on",el.dataset.room===k)}
-for(const el of spots.concat(cards)){el.addEventListener("pointerenter",()=>{if(!busy){setHot(el.dataset.room);blip(520);if(el.dataset.room==="radio")SFX.static()}});el.addEventListener("pointerleave",()=>{if(!busy)setHot(null)});
+for(const el of spots.concat(cards)){el.addEventListener("pointerenter",()=>{if(!busy){setHot(el.dataset.room);blip(520);if(el.dataset.room==="zero")blip(980,0.05)}});el.addEventListener("pointerleave",()=>{if(!busy)setHot(null)});
   el.addEventListener("focus",()=>{if(!busy)setHot(el.dataset.room)});el.addEventListener("blur",()=>{if(!busy)setHot(null)});
   el.addEventListener("click",e=>{e.stopPropagation();go(el.dataset.room)})}
 scene.addEventListener("click",e=>{if(busy)return;const r=scene.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>120){astro.tx=Math.max(14,Math.min(306,x));astro.goal=null;astro.face="front";astro.peekWant=0;say(null)}});
-addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const i="12345".indexOf(e.key);if(i>=0)go(ORDER[i])});
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const i="1234".indexOf(e.key);if(i>=0)go(ORDER[i])});
 /* walk the astronaut with the keyboard */
 const KEYS={l:false,r:false};let keyHintShown=false;
-function nearestRoom(){const x=astro.x;return x<51?"lounge":x<118?"console":x<214?"window":x<256?"radio":x<280?"window":"garage"} // every spot on the floor is next to something
+function nearestRoom(){const x=astro.x;return x<51?"lounge":x<118?"console":x<214?"window":x<256?"zero":x<280?"window":"garage"} // every spot on the floor is next to something
 addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||busy||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase();
   if(k==="a"||k==="arrowleft"){KEYS.l=true;e.preventDefault()}
   else if(k==="d"||k==="arrowright"){KEYS.r=true;e.preventDefault()}
@@ -655,12 +662,13 @@ function placeBubble(){if(bubble.hidden)return;bubble.style.left=pct(Math.max(56
 const store=(k,v)=>{try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}},take=k=>{try{const v=sessionStorage.getItem(k);sessionStorage.removeItem(k);return v?JSON.parse(v):null}catch(e){return null}};
 const later=(ms,fn)=>setTimeout(fn,reduced?Math.min(ms,60):ms);
 function go(k){if(busy)return;const r=ROOMS[k];setHot(k);blip(660);astro.tx=r.x;astro.goal=k;astro.face="front";astro.peekWant=0;say(null)}
-function arrive(k){const r=ROOMS[k];astro.face="back";busy=true;say(r.line,1600);blip(880,0.12);later(300,()=>SFX.whoosh(true));if(k==="radio")SFX.static();
+function arrive(k){const r=ROOMS[k];astro.face="back";busy=true;say(r.line,1600);blip(880,0.12);
+  if(k==="zero"){astro.face="back";later(500,()=>{busy=false;if(window.SSZ_ZERO)SSZ_ZERO.brain()});return}
+  later(300,()=>SFX.whoosh(true));
   later(450,()=>scene.classList.add("zooming"));
   if(k==="window")return lookThroughScope(r);
   if(k==="garage"){astro.face="back";doorWant=1;blip(420,0.1);SFX.hiss();later(350,()=>camTo(296,96,2.7,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
   if(k==="lounge"){astro.face="front";hatchWant=1;SFX.hiss();later(450,()=>{astro.sinkWant=1;SFX.whoosh(true)});later(300,()=>camTo(40,150,3,1250));later(1150,()=>fade.classList.remove("off"));later(1750,()=>{location.href=r.href});return}
-  if(k==="radio"){later(250,()=>camTo(241,52,4.2,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
   // battle console: glide into the monitor, then an old-TV power-off
   later(300,()=>camTo(61,75,4.4,1250));
   later(1350,()=>{crtFx={mode:"off",t:0};blip(1400,0.18);SFX.crtOff()});
@@ -756,8 +764,8 @@ function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(no
   hotGlow+=((hot&&!busy?1:0)-hotGlow)*Math.min(1,dt*8);
   if(hotGlow>0.02&&hot){const k=hotGlow*(0.85+0.15*Math.sin(t*3));
     const glow=(x,y,r,rgb)=>{const gr=g.createRadialGradient(x,y,r*0.15,x,y,r);gr.addColorStop(0,`rgba(${rgb},${0.42*k})`);gr.addColorStop(0.55,`rgba(${rgb},${0.2*k})`);gr.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)};
-    if(hot==="window"){glow(WX,WY,WR+26,"255,212,59");glow(254,122,46,"255,212,59")}else if(hot==="radio")glow(241,52,36,"99,224,139");else if(hot==="garage")glow(300,96,46,"255,154,60");else if(hot==="lounge")glow(40,163,34,"255,122,217");else{glow(61,78,74,"255,212,59")}}
-  drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");drawRadio(t,hot==="radio");door+=(doorWant-door)*Math.min(1,dt*3.5);drawDoor(t,hot==="garage");hatch+=(hatchWant-hatch)*Math.min(1,dt*4);drawHatch(t,hot==="lounge");
+    if(hot==="window"){glow(WX,WY,WR+26,"255,212,59");glow(254,122,46,"255,212,59")}else if(hot==="zero")glow(241,52,40,"255,122,217");else if(hot==="garage")glow(300,96,46,"255,154,60");else if(hot==="lounge")glow(40,163,34,"255,122,217");else{glow(61,78,74,"255,212,59")}}
+  drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");drawCore(t,hot==="zero");door+=(doorWant-door)*Math.min(1,dt*3.5);drawDoor(t,hot==="garage");hatch+=(hatchWant-hatch)*Math.min(1,dt*4);drawHatch(t,hot==="lounge");
   present(t,dt);bloomG.drawImage(cv,0,0,320,180);placeBubble();requestAnimationFrame(frame)}
 const bloomG=document.getElementById("bloom").getContext("2d");
 function reset(){busy=false;scene.classList.remove("zooming");astro.face="front";astro.goal=null;astro.peekWant=0;SCOPE.focus=0;setHot(null);crtFx=null;fit();
@@ -775,9 +783,6 @@ function reset(){busy=false;scene.classList.remove("zooming");astro.face="front"
   else if(from==="lounge"){ // climbing back up out of the lounge
     astro.x=astro.tx=ROOMS.lounge.x;astro.sink=astro.sinkWant=1;hatch=hatchWant=1;astro.face="front";camTo(40,150,3,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
     later(200,()=>{astro.sinkWant=0});later(350,()=>camTo(160,90,1,1500));later(1300,()=>{hatchWant=0;SFX.hiss()});later(1750,()=>scene.classList.remove("zooming"));later(1500,()=>{astro.tx=112;say("Good game. Back on deck.",1800)})}
-  else if(from==="radio"){ // back from the radio game: the camera pulls back from the radio
-    astro.x=astro.tx=ROOMS.radio.x;astro.face="back";camTo(241,52,4.2,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
-    later(250,()=>camTo(160,90,1,1500));later(1150,()=>{astro.face="front"});later(1750,()=>scene.classList.remove("zooming"));later(1500,()=>{astro.tx=200;say("Station fixed. For now.",1800)})}
   else{camTo(160,92,1.07,0);requestAnimationFrame(()=>fade.classList.add("off"));later(80,()=>camTo(160,90,1,1600,EASE.out))}}
 /* ---------- full-screen extras: ambient glow, live HUD, full-screen button, boot text ---------- */
 const amb=document.getElementById("amb"),ag=amb.getContext("2d");let ambN=0;
@@ -800,14 +805,14 @@ addEventListener("keydown",e=>{if((e.key==="f"||e.key==="F")&&e.target.tagName!=
 const h1=document.querySelector("header h1");setInterval(()=>{if(reduced)return;h1.classList.add("glitch");setTimeout(()=>h1.classList.remove("glitch"),300)},4200);
 (function boot(){let seen=false;try{seen=sessionStorage.getItem("ssz.booted")==="1";sessionStorage.setItem("ssz.booted","1")}catch(e){}
   if(seen||reduced||location.hash)return;const b=document.getElementById("boot"),txt=document.getElementById("bootTxt");b.hidden=false;
-  const lines=["SPACE STATION ZERO  v1.0","> life support ........ ONLINE","> real sky feed ....... "+(document.getElementById("hudPlace").textContent||"BUFFALO"),"> battle console ...... ARMED","> radio ............... LISTENING","> crew ................ 1 ASTRONAUT","","  welcome aboard."];
+  const lines=["SPACE STATION ZERO  v1.0","> life support ........ ONLINE","> real sky feed ....... "+(document.getElementById("hudPlace").textContent||"BUFFALO"),"> battle console ...... ARMED","> station brain ....... ZERO ONLINE","> crew ................ 1 ASTRONAUT","","  welcome aboard."];
   let n=0;const done=()=>{b.classList.add("out");setTimeout(()=>b.hidden=true,500)};b.onclick=done;
   const step=()=>{txt.textContent=lines.slice(0,++n).join("\n");blip(300+n*60,0.03);if(n<lines.length)setTimeout(step,170);else setTimeout(done,650)};setTimeout(step,150)})();
 const START_HASH=location.hash;
 addEventListener("pageshow",e=>{if(e.persisted)reset()});
 reset();requestAnimationFrame(frame);
 window.SSZ_GO=k=>{k={overclock:"console",sky:"window"}[k]||k;if(ROOMS[k])go(k)};
-if(!/telescope|console|radio|garage/.test(START_HASH))setTimeout(()=>{if(!busy&&bubble.hidden)say(matchMedia("(pointer: coarse)").matches?"Hi! Tap a room to send me there. Or drag me around!":"Hi! Walk me with A and D (or click things). Or grab me!",3800)},1400);
+if(!/telescope|console|garage/.test(START_HASH))setTimeout(()=>{if(!busy&&bubble.hidden)say(matchMedia("(pointer: coarse)").matches?"Hi! Tap a room to send me there. Or drag me around!":"Hi! Walk me with A and D (or click things). Or grab me!",3800)},1400);
 })();
 </script>
 

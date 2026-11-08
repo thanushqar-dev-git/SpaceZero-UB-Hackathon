@@ -57,6 +57,21 @@ canvas#t{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 .go{background:var(--gold);color:#140f02;padding:12px 28px;font-family:var(--sk);font-size:18px}
 .rules{text-align:left;font-family:var(--crt);font-size:18px;color:var(--dim);margin-top:12px;line-height:1.1}
 .rules b{color:var(--text);font-weight:400}
+/* CPU BRAIN panel */
+.brainP{position:fixed;left:max(12px,env(safe-area-inset-left,0px));top:50%;transform:translateY(-50%);width:214px;z-index:4;background:#120d22ee;border:3px solid #000;box-shadow:0 0 0 2px #ff7ad966,0 0 24px rgba(255,122,217,.18),0 4px 0 #000;padding:9px 10px 10px;font-family:var(--crt);color:var(--text)}
+.brainP h3{margin:0 0 6px;font-family:var(--sk);font-size:13px;letter-spacing:.08em;color:#ff7ad9;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.brainP h3 i{width:7px;height:7px;background:var(--green);box-shadow:0 0 8px var(--green);animation:flick 1.6s infinite}
+.brainP h3 small{flex-basis:100%;font-family:var(--crt);font-size:15px;letter-spacing:0;color:var(--dim)}
+.bpRow{margin:5px 0}.bpRow .l{display:flex;justify-content:space-between;font-size:16px;line-height:1}.bpRow .l b{font-weight:400;color:var(--gold)}
+.bpT{height:8px;background:#0b0814;border:2px solid #000;position:relative;margin-top:2px}.bpT i{position:absolute;left:0;top:0;bottom:0;background:var(--c,#6fe3ff);transition:width .5s}
+.bpT.dual i{background:none;border-right:4px solid var(--c)}.bpEnds{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);line-height:1}
+.bpThink{margin:7px 0 6px;padding:5px 7px;background:#0b0814;border-left:3px solid #ff7ad9;font-size:16px;line-height:1.05;color:#f3d6ec}
+.bpVs{display:flex;gap:6px;font-size:15px;line-height:1}.bpVs div{flex:1;background:#0b0814;border:2px solid #000;padding:4px;text-align:center}.bpVs b{display:block;font-family:var(--sk);font-size:15px;font-weight:400;color:var(--gold)}
+.bpNote{font-size:14px;color:var(--dim);margin:6px 0 0;line-height:1.05}
+.bpZero{margin-top:7px;width:100%;background:#ff7ad9;color:#0b0814;font-family:var(--sk);font-size:10px;letter-spacing:.05em;padding:6px 4px;border:2px solid #000}
+.bpRow.flash .bpT{box-shadow:0 0 0 2px var(--gold)}
+#bBrain{display:none}
+@media (max-width:979px),(max-height:620px){.brainP{display:none;left:50%;top:auto;bottom:max(64px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(330px,92vw);z-index:8}.brainP.open{display:block}#bBrain{display:inline-block}#bBrain[aria-pressed="true"]{background:#ff7ad9;color:#0b0814}}
 /* phones */
 .ov{overflow-y:auto;align-items:flex-start}.ov > .card{margin:auto}
 button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -85,13 +100,18 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 <header>
   <a class="back px" id="back" href="../index.html#lounge">&#9664; STATION</a>
   <div class="neon">ZERO LOUNGE<small>POOL &middot; SNOOKER</small></div>
-  <div class="hdrBtns"><button class="px" id="bGrav" title="Antigravity switch (G)">GRAVITY: ON</button><button class="px" id="bMusic">JAZZ: ON</button><button class="px" id="bSound">SOUND: ON</button><button class="px" id="bMenu">MENU</button></div>
+  <div class="hdrBtns"><button class="px" id="bGrav" title="Antigravity switch (G)">GRAVITY: ON</button><button class="px" id="bMusic">JAZZ: ON</button><button class="px" id="bSound">SOUND: ON</button><button class="px" id="bBrain" aria-pressed="false" title="See what the CPU has learned about you">BRAIN</button><button class="px" id="bMenu">MENU</button></div>
 </header>
 <div class="board" id="board">
   <div class="pl" id="p0"><b id="n0">YOU</b><span class="sc" id="s0"></span><span class="grp" id="g0"></span></div>
   <div class="mid" id="mid">8-BALL</div>
   <div class="pl" id="p1"><b id="n1">CPU</b><span class="sc" id="s1"></span><span class="grp" id="g1"></span></div>
 </div>
+<aside class="brainP px" id="brainP" aria-label="What the CPU has learned about you">
+  <h3><i></i>CPU BRAIN<small>learning how you play</small></h3>
+  <div id="bpBody"></div>
+  <button class="bpZero" id="bpZero" type="button">ASK ZERO WHAT IT KNOWS &#9654;</button>
+</aside>
 <div class="power" id="power"><span>POWER</span><i id="pw"></i></div>
 <div id="msg">Welcome to the lounge.</div>
 <div class="hint" id="hint"><b>Move</b> to aim · <b>press and pull back</b> to set power · <b>release</b> to shoot · <b>&larr; &rarr;</b> fine aim · <b>SPACE</b> shoot</div>
@@ -245,9 +265,28 @@ function learn(wasCpu,potted,fouled,s){
   else{ADAPT.cpuShots++;if(potted)ADAPT.cpuPots++}
   if(G.opp==="adaptive"){const tgt=cpuTarget(),rate=(ADAPT.cpuPots+tgt*3)/(ADAPT.cpuShots+3);ADAPT.noise*=rate>tgt?1.2:0.84;ADAPT.noise=Math.max(0.004,Math.min(0.05,ADAPT.noise))}
 }
+/* CPU BRAIN: shows the CPU's live model of you, and tells ZERO when your style becomes clear */
+let lastStyle=null;
+const styleOf=()=>PROF.pow>0.72?"hard hitter":PROF.pow<0.4?"soft touch":"steady pace";
+function cpuSkill(){return Math.max(8,Math.min(99,Math.round(100*(1-(ADAPT.noise-0.004)/(0.05-0.004)))))}
+function brainUI(flash){
+  const B=$("bpBody");if(!B)return;
+  if(G&&G.opp==="2p"){B.innerHTML='<div class="bpThink">Two humans at the table. I\'m just watching, but ZERO still keeps score.</div>';return}
+  const rate=Math.round(playerRate()*100),tgt=Math.round(cpuTarget()*100),ld=lead(),shots=PROF.shots;
+  const think=!G||G.breakShot&&!shots?"New opponent. Show me how you play.":shots<4?"Still studying you. "+shots+" of your shots so far.":ld>0.25?"You're ahead. I'm sharpening up to catch you.":ld<-0.25?"I'm ahead, so I'm easing off. Make it a game.":PROF.long>0.5?"You love long pots. I'm keeping the cue ball away from open lanes.":PROF.pow>0.72?"You hit hard. I'm leaving you awkward angles.":"Dead even. Exactly where I want us.";
+  const bar=(label,val,pct,col,ends)=>'<div class="bpRow"><div class="l"><span>'+label+'</span><b>'+val+'</b></div><div class="bpT'+(ends?" dual":"")+'" style="--c:'+col+'"><i style="width:'+Math.max(2,Math.min(100,pct))+'%"></i></div>'+(ends?'<div class="bpEnds"><span>'+ends[0]+'</span><span>'+ends[1]+'</span></div>':'')+'</div>';
+  B.innerHTML=bar("Your pot rate",rate+"%",rate,"#63e08b")+bar("Power",styleOf(),PROF.pow*100,"#ffd43b",["soft","hard"])+bar("Reach",PROF.long>0.5?"long pots":PROF.long<0.2?"plays close":"mixed",PROF.long*100,"#6fe3ff",["close","long"])+
+    (G&&G.opp==="adaptive"?'<div class="bpVs"><div>CPU aims for<b>'+tgt+'%</b></div><div>CPU accuracy<b>'+cpuSkill()+'%</b></div></div>':"")+
+    '<div class="bpThink">'+think+'</div><p class="bpNote">'+shots+' of your shots studied'+(PROF.games?' · '+PROF.games+' games':'')+'</p>';
+  if(flash){const r=B.querySelector(".bpRow");if(r){r.classList.add("flash");setTimeout(()=>r.classList.remove("flash"),700)}}
+  // your style became clear: tell the station brain
+  const st=styleOf()+(PROF.long>0.5?", loves long pots":PROF.long<0.2?", plays it close":"");
+  if(lastStyle===null){lastStyle=shots>=4?st:"";return}
+  if(shots>=4&&st!==lastStyle){lastStyle=st;try{window.SSZ_MEM&&SSZ_MEM.log("lounge","style",{profile:"you pot ~"+rate+"% · "+st},"showed the pool CPU you're a "+st+" (pot rate "+rate+"%)")}catch(e){}}
+}
 function aiRead(){const r=Math.round(playerRate()*100),style=PROF.pow>0.72?"hard hitter":PROF.pow<0.4?"soft touch":"steady pace",reach=PROF.long>0.5?", loves long pots":PROF.long<0.2?", plays it close":"";
   return "AI read: you pot ~"+r+"% · "+style+reach}
-function newGame(){setTimeout(fit,60);
+function newGame(){setTimeout(fit,60);setTimeout(()=>brainUI(),80);
   setupTable(mode);if(mode==="8ball")rackPool();else rackSnooker();
   G={mode,opp,cur:0,state:"place",breakShot:true,players:[{name:opp==="2p"?"PLAYER 1":"YOU",cpu:false,group:null,score:0},{name:opp==="2p"?"PLAYER 2":"CPU · "+(opp==="pro"?"PRO":opp==="easy"?"EASY":"ADAPTIVE"),cpu:opp!=="2p",group:null,score:0}],
     place:mode==="8ball"?"kitchen":"D",onColour:false,aim:0,power:0.55,charging:null,over:false,cpuPlan:null,call:null};
@@ -307,7 +346,7 @@ function endShot(){
     if(!foul&&on!=="red"&&on!=="colour"&&pts&&!snookerOn()){const a=G.players[0].score,b=G.players[1].score;return finish(a===b?-1:a>b?0:1,a===b?"It's a draw, "+a+" all.":G.players[a>b?0:1].name+" wins "+Math.max(a,b)+" to "+Math.min(a,b)+".")}
     if(redsLeft===0&&!G.onColour&&!snookerOn()){const a=G.players[0].score,b=G.players[1].score;return finish(a===b?-1:a>b?0:1,G.players[a>b?0:1].name+" wins "+Math.max(a,b)+" to "+Math.min(a,b)+".")}
   }
-  learn(P.cpu,keep&&!foul,foul,s);G.call=null;
+  learn(P.cpu,keep&&!foul,foul,s);brainUI(!P.cpu);G.call=null;
   G.breakShot=false;
   if(foul){SND.foul();say(why+" "+(O.name==="YOU"?"You have":O.name+" has")+" the cue ball in hand.");G.cur=1-G.cur;G.onColour=false;placeCue(G.mode==="8ball"?"anywhere":"D")}
   else if(keep){if(!$("msg").dataset.fresh)say(P.name+(P.cpu?" pots and plays again.":" — nice pot! Go again."));SND.good();G.state="aim"}
@@ -371,7 +410,7 @@ let scale=1,ox=0,oy=0,dpr=1,rot=false;const F=58;
 function fit(){dpr=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;const top=innerWidth<760?(innerHeight<500?84:120):140,bot=innerWidth<760?60:(innerHeight<500?40:90);
   rot=innerHeight>innerWidth*1.15;
   if(rot){const bd=document.getElementById("board"),bb=bd&&bd.getBoundingClientRect().bottom;const top=Math.max(110,(bb||100)+8),bot=Math.max(54,innerHeight-((document.getElementById("msg")||{getBoundingClientRect:()=>({top:innerHeight-54})}).getBoundingClientRect().top)+6);scale=Math.min((innerWidth-34)/(H+2*F),(innerHeight-top-bot)/(W+2*F));ox=(innerWidth-(H+2*F)*scale)/2+F*scale+H*scale;oy=top+((innerHeight-top-bot)-(W+2*F)*scale)/2+F*scale;return}
-  scale=Math.min((innerWidth-60)/(W+2*F),(innerHeight-top-bot)/(H+2*F));ox=(innerWidth-(W+2*F)*scale)/2+F*scale;oy=top+((innerHeight-top-bot)-(H+2*F)*scale)/2+F*scale}
+  const padL=innerWidth>=980&&innerHeight>620?236:0;scale=Math.min((innerWidth-60-padL)/(W+2*F),(innerHeight-top-bot)/(H+2*F));ox=padL+(innerWidth-padL-(W+2*F)*scale)/2+F*scale;oy=top+((innerHeight-top-bot)-(H+2*F)*scale)/2+F*scale}
 function tableXf(){if(rot)g.setTransform(0,scale*dpr,-scale*dpr,0,ox*dpr,oy*dpr);else g.setTransform(scale*dpr,0,0,scale*dpr,ox*dpr,oy*dpr)}
 addEventListener("resize",fit);
 function rr(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
@@ -516,6 +555,9 @@ document.querySelectorAll("#callSeg button").forEach((b)=>b.onclick=()=>{callOn=
 $("again").onclick=()=>{audio();newGame()};
 $("toMenu").onclick=()=>{$("over").hidden=true;$("menu").hidden=false};
 $("bMenu").onclick=()=>{$("menu").hidden=false};
+$("bBrain").onclick=()=>{const o=$("brainP").classList.toggle("open");$("bBrain").setAttribute("aria-pressed",String(o));brainUI()};
+$("bpZero").onclick=()=>{if(window.SSZ_ZERO)SSZ_ZERO.brain()};
+brainUI();
 const paintBtns=()=>{$("bMusic").textContent="JAZZ: "+(musicOn?"ON":"OFF");$("bSound").textContent="SOUND: "+(soundOn?"ON":"OFF")};
 $("bGrav").onclick=()=>setGravity(!GRAV);
 addEventListener("keydown",(e)=>{if(e.key==="g"||e.key==="G")setGravity(!GRAV)});
