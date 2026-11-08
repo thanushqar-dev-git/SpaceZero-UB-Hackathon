@@ -223,7 +223,9 @@
   try { const v = JSON.parse(localStorage.getItem(HKEY)); if (v && DRONES.some((d) => d.id === v.drone) && BOSSES.some((b) => b.id === v.boss)) HANGAR = { drone: v.drone, boss: v.boss }; } catch (e) {}
   const curBoss = () => BOSSES.find((b) => b.id === HANGAR.boss) || BOSSES[0];
   const curDrone = () => DRONES.find((d) => d.id === HANGAR.drone) || DRONES[0];
-  const BN = () => curBoss().name;
+  // DEMO MODE state (defined early because BN() reads it). Everything else for the demo lives near the end of this file.
+  const DEMO = { on: false };
+  const BN = () => (DEMO.on ? "SENTINEL" : curBoss().name);
   const dmgFor = (m) => (m === "L" ? 9 : m === "M" ? 12 : 10) + (curDrone().perk === m ? 3 : 0);
   function preview(img, w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.imageSmoothingEnabled = false; const k = Math.floor(Math.min(w / img.width, h / img.height)); x.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k); return c.toDataURL(); }
   const MISSILE = sprite(["..kkkkkk..", ".kGGGGGGkk", "kroGGGGGGGk", ".kGGGGGGkk", "..kkkkkk.."]);
@@ -612,7 +614,7 @@
     S.shield = type || S.shieldNext; S.wallMax = WALL_HP[S.phase - 1]; S.wallHp = Math.ceil(S.wallMax * (frac || 1)); S.wallDown = 0;
     S.wallOrder = Array.from({ length: 22 }, (_, i) => i).sort(() => Math.random() - .5); // which blocks fall off first
     S.bossShieldFlash = .7; S.shieldSwap = 0;
-    if (why !== "start") { banner(why || "WALL REBUILT"); tone(220, .3, "square", .05, 660); }
+    if (why !== "start") { banner(why || "WALL REBUILT"); tone(220, .3, "square", .05, 660); if (DEMO.on) demoEvent("mfa"); }
     renderBrain(); renderAttackHints();
   }
   function damageWall(d, y, resisted) {
@@ -621,7 +623,7 @@
     if (S.resistRun === 3) { const others = ["L", "M", "E"].filter((k) => k !== S.shield).map((k) => NAMES[k]).join(" or "); coach("<b class=\"no\">" + NAMES[S.shield] + "</b> bounces off this wall. Try <b class=\"yes\">" + others + "</b>.", 3000); }
     (S.shieldHits = S.shieldHits || []).push({ y, t: .3 });
     burst(shieldX(y), y, COL[S.shield], resisted ? 4 : 10);
-    pop(shieldX(y) - 4, y - 6, resisted ? "RESIST" : "-" + d, resisted ? "#8f8ab0" : "#ffffff");
+    pop(shieldX(y) - 4, y - 6, resisted ? (DEMO.on ? "BLOCKED" : "RESIST") : "-" + d, resisted ? (DEMO.on ? "#ffd43b" : "#8f8ab0") : "#ffffff");
     tone(resisted ? 1400 : 700, .06, "square", .04);
     if (S.wallHp <= 0) breakWall(); else renderBrain();
   }
@@ -648,6 +650,7 @@
   }
   let coachT = null;
   function coach(text, ms, step) {
+    if (DEMO.on) return; // demo mode has its own captions
     const c = $("coach");
     c.innerHTML = '<span class="ci">i</span><span class="ct">' + text + "</span>" + (step ? '<span class="dots">' + [1, 2, 3].map((k) => '<i class="' + (k <= step ? "on" : "") + '"></i>').join("") + "</span>" : "");
     c.classList.remove("on"); void c.offsetWidth; c.classList.add("on");
@@ -691,8 +694,8 @@
     audio();
     if (S.cd > 0) return;
     S.cd = .42;
-    const y = S.laneY;
-    S.shots.push({ m, x: DX + 16, y, vx: m === "L" ? 360 : m === "M" ? 200 : 150, r: 2 });
+    const y = S.laneY, shot = { m, x: DX + 16, y, vx: m === "L" ? 360 : m === "M" ? 200 : 150, r: 2 };
+    if (!(DEMO.on && demoDivert(shot))) S.shots.push(shot);
     sfx(m);
     flashBtn(m);
   }
@@ -715,6 +718,7 @@
   }
   function finishCombo(c) {
     const B = S.brain;
+    if (DEMO.on) demoCombo(c);
     B.custom[c.seq] = (B.custom[c.seq] || 0) + 1;
     const label = comboLabel(c.seq);
     if (c.blocked === 0 && c.lost === 0) {
@@ -775,14 +779,15 @@
   function hitBoss(shot) {
     const m = shot.m, B = S.brain, c = shot.c;
     B.guesses++;
-    const matched = S.shield === m;
+    const matched = S.shield === m, wallUp = !!S.shield;
     if (matched) B.right++;
     learn(m);
+    if (DEMO.on) demoHit(m, matched, wallUp, c);
     if (S.shield) { // the wall takes it
       const resisted = matched || (c && c.adapt);
       if (c) { c.n++; c.blocked++; }
       S.streak = 0;
-      damageWall(resisted ? 1 : 3, shot.y, resisted);
+      damageWall(resisted ? (DEMO.on ? 0 : 1) : 3, shot.y, resisted);
     } else { // wall is down: the boss takes everything
       if (c) c.n++;
       const dmg = dmgFor(m);
@@ -800,8 +805,9 @@
   // phase changes, win check, HUD refresh. Returns true when the fight is over.
   function afterDamage() {
     if (S.mode !== "play") return true;
-    const np = S.boss > MAXB * 2 / 3 ? 1 : S.boss > MAXB / 3 ? 2 : 3;
+    const np = DEMO.on ? demoPhase() : S.boss > MAXB * 2 / 3 ? 1 : S.boss > MAXB / 3 ? 2 : 3;
     if (np > S.phase) phaseUp(np);
+    if (DEMO.on && S.boss < MAXB * .3) S.boss = MAXB * .3; // the demo server never goes down
     if (S.boss <= 0) { win(); return true; }
     winningCheck();
     renderBars();
@@ -809,6 +815,7 @@
   }
 
   function phaseFx(p, line) {
+    if (DEMO.on) line = p === 2 ? "SENTINEL now reads the attacker's last move" : "SENTINEL now reads two-step attack chains";
     const f = $("phaseFx"); f.innerHTML = "<b>PHASE " + p + "</b><span>" + line + "</span>";
     f.classList.remove("on"); void f.offsetWidth; f.classList.add("on"); freeze(.12);
   }
@@ -964,7 +971,7 @@
     if (S.planning) return;
     S.planning = true;
     const m = summary(); let plan = null, source = "built-in planner";
-    if (SYS.gemini) {
+    if (SYS.gemini && !DEMO.on) {
       try {
         const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 3200);
         const r = await fetch("/api/strategy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(m), signal: ctrl.signal });
@@ -1069,7 +1076,7 @@
   function fireBeam() {
     S.charging = false; S.charge = 0; S.beam = BEAM_T; S.beamCd = BEAM_CD; S.beamDmg = 0; S.beamsUsed++;
     S.beamAdaptT = S.phase >= 2 ? 1.2 : 99; // from phase 2: if its wall is down, it rushes up a MIRROR wall against the beam
-    learn("L"); S.shake = 6; banner("MEGA BEAM!"); beamHum(true); renderLaserBtn();
+    learn("L"); S.shake = 6; banner("MEGA BEAM!"); beamHum(true); renderLaserBtn(); if (DEMO.on) demoEvent("ddos");
   }
   function updateBeam(dt) {
     if (S.charging) {
@@ -1117,6 +1124,7 @@
     aL.classList.toggle("charging", !!S.charging); aL.classList.toggle("beaming", S.beam > 0);
     aL.style.setProperty("--charge", S.charging ? Math.min(1, S.charge / CHARGE_T) : 0);
     t.textContent = S.beam > 0 ? "BEAM " + Math.ceil(S.beam) + "s" : S.charging ? "charging..." : S.beamCd > 0 ? "beam in " + Math.ceil(S.beamCd) + "s" : "hold 2s: MEGA BEAM";
+    if (DEMO.on) t.textContent = t.textContent.replace("MEGA BEAM", "DDoS").replace("BEAM", "FLOOD").replace("beam", "DDoS");
   }
   function drawBeam() {
     if (S.charging) { // charge ring around the drone
@@ -1148,6 +1156,7 @@
   };
   let lastCheer = "";
   function cheer(kind, data, force) {
+    if (DEMO.on) return;
     const now = Date.now();
     if (!force && now - S.cheerAt < 6000) return;
     S.cheerAt = now;
@@ -1181,6 +1190,7 @@
     const where = ["TOP", "MIDDLE", "BOTTOM"][camp];
     if (S.phase > 1) setMind("Sending minions to the " + where + " lane. You sit there " + Math.round((B.lane[camp] / tot) * 100) + "% of the time.");
     S.summonT = S.phase === 1 ? 8 : S.phase === 2 ? 5.5 : 4.2;
+    if (DEMO.on) { S.summonT += 7; demoEvent("rate"); }
   }
   function updateMinions(dt) {
     S.minions.forEach((mn) => {
@@ -1196,6 +1206,7 @@
         mn.hp -= s.m === "M" ? 3 : s.m === "E" ? 2 : 1; mn.hitT = .1;
         burst(mn.x + 6, mn.y, s.m === "E" ? COL.E : "#ff7a6b", 8); tone(700, .05, "square", .03);
         if (s.m === "E") continue; // EMP passes through and keeps zapping
+        if (DEMO.on) demoRateStop(s);
         if (s.c) { s.c.lost++; s.c.n++; if (s.c.n === 3) finishCombo(s.c); }
         return false;
       }
@@ -1206,6 +1217,7 @@
       if (mn.hp > 0 && mn.x <= DX + 14 && mn.x >= DX - 10 && Math.abs(mn.y - S.laneY) < 10) {
         mn.hp = 0;
         if (S.dShield > 0) { shieldAbsorb(DX + 14, mn.y); return; } // destroyed on the shield, counts as a kill
+        if (DEMO.on) { demoThrottle(mn); return; } // demo: the defense only slows the attacker down, it never hurts it
         mn.crashed = true;
         S.you = Math.max(0, S.you - (mn.type === "T" ? 16 : 10)); S.flash = .25; S.shake = 6;
         burst(DX + 8, S.laneY, PAL.r, 14); tone(90, .25, "sawtooth", .07); renderBars();
@@ -1233,6 +1245,7 @@
   }
   function update(dt) {
     S.t += dt; S.frame++;
+    if (DEMO.on) { demoTick(dt); if (S.mode !== "play") return; }
     S.cd = Math.max(0, S.cd - dt);
     S.laneY += (LANES[S.lane] - S.laneY) * Math.min(1, dt * 14);
     S.brain.lane[S.lane] += dt;
@@ -1282,7 +1295,7 @@
     if (S.mode !== "play") return;
     // boss attack timers
     S.bossT -= dt;
-    if (S.bossT <= 0 && !S.warn.length) {
+    if (S.bossT <= 0 && !S.warn.length && !DEMO.on) { // demo: SENTINEL never fires back
       if (S.dShield > 0 && S.phase >= 2) { // it learned your shield: wait for it to drop, then strike
         S.bossT = 0.2;
         if (!S.waitNoted) { S.waitNoted = true; setMind("Your shield lasts " + DSHIELD_TIME + " seconds. I can wait."); bossSays("counter", "Hiding behind a shield? It runs out in " + DSHIELD_TIME + " seconds. I can wait."); }
@@ -1405,6 +1418,7 @@
     });
     // particles
     S.parts.forEach((p) => { g.fillStyle = p.c; g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); });
+    if (DEMO.on) demoDraw();
     // boss death
     drawEnding();
     drawIntro();
@@ -1412,7 +1426,7 @@
 
   /* ===================== UI ===================== */
   let bT, tT;
-  function banner(t) { const b = $("banner"); b.textContent = t; b.classList.remove("on", "out"); void b.offsetWidth; b.classList.add("on"); clearTimeout(bT); bT = setTimeout(() => { b.classList.add("out"); }, 1300); }
+  function banner(t) { if (DEMO.on) { t = demoText(t); if (!t) return; } const b = $("banner"); b.textContent = t; b.classList.remove("on", "out"); void b.offsetWidth; b.classList.add("on"); clearTimeout(bT); bT = setTimeout(() => { b.classList.add("out"); }, 1300); }
   let typeT = null;
   function typeInto(el, text) { // letters appear one by one, like a radio transmission
     clearInterval(typeT); el.textContent = ""; let n = 0;
@@ -1500,6 +1514,7 @@
   const MAJOR = new Set(["start", "phase2", "phase3", "adapted", "win", "lose"]);
   let talkBusy = 0, lastLine = "";
   async function bossSays(event, fallback) {
+    if (DEMO.on) return demoSay(event);
     const now = Date.now();
     if (!MAJOR.has(event) && (now - talkBusy < 7000 || Math.random() > .6)) return; // small moments: only now and then
     talkBusy = now;
@@ -1548,7 +1563,7 @@
     }
     await new Promise((res) => {
       try {
-        const v = { PILOT: [1.25, 1.1], "HEX-9": [.3, .95], VIRUX: [.75, 1.2], "KRAKEN.EXE": [.2, .85], SKULLBYTE: [.05, .75] }[who] || [.3, .95];
+        const v = { CONTROL: [.85, .95], PILOT: [1.25, 1.1], "HEX-9": [.3, .95], VIRUX: [.75, 1.2], "KRAKEN.EXE": [.2, .85], SKULLBYTE: [.05, .75] }[who] || [.3, .95];
         const u = new SpeechSynthesisUtterance(line); u.pitch = v[0]; u.rate = v[1]; u.onend = res; u.onerror = res;
         speechSynthesis.speak(u); setTimeout(res, 1500 + line.length * 90);
       } catch (e) { res(); }
@@ -1598,6 +1613,7 @@
   /* ===================== LOADOUT SCREEN ===================== */
   const PICK = { L: "LASER", M: "MISSILE", E: "EMP" }, NEXT = { L: "M", M: "E", E: "L" };
   function openLoadout(fromGame) {
+    if (DEMO.on) return; // the demo's attack chains are fixed and never saved
     if (fromGame) { if (!S || S.mode !== "play") return; S.mode = "pause"; stopVoice(); beamHum(false); stopCharge(); }
     const draft = LOADOUT.map((c) => ({ ...c }));
     const paint = () => {
@@ -1900,10 +1916,308 @@
   }
 
 
+  /* ===================== DEMO MODE: adaptive defense, for judges =====================
+     A scripted HACKER bot attacks a server. SENTINEL (the same learning model as the boss) reads the hacker's habits
+     and adapts its defenses live. Wording rule: SENTINEL only blocks, traps and deceives. It never attacks back.
+     Nothing here runs unless DEMO.on is true, so the normal game is unchanged. */
+  const HONEYPOT_ON = !/[?&]honeypot=0/.test(location.search); // flag: add ?honeypot=0 to the address to turn the honeypot off
+  const DEMO_LEN = 75, DEMO_MAX = 95, HP_X = 128, HP_CONF = .75, HP_SHOTS = 4;
+  const DEMO_NAMES = { L: "BRUTE FORCE", M: "SQL INJECTION", E: "PHISHING" };
+  const DEMO_LOADOUT = [{ name: "CRED STUFFING", seq: "LLM" }, { name: "RECON CHAIN", seq: "ELM" }, { name: "SPRAY", seq: "LEM" }];
+  const ATTACK_INFO = {
+    L: "<b>BRUTE FORCE</b>: guessing passwords over and over until one works.",
+    M: "<b>SQL INJECTION</b>: hiding database commands inside a login box to pull data out.",
+    E: "<b>PHISHING</b>: a fake email or page that tricks a person into giving up their password.",
+    D: "<b>DDoS</b>: flooding the server with junk traffic so real users can't get in.",
+    C: "<b>ATTACK CHAIN</b>: three techniques fired back to back, hoping one slips through.",
+  };
+  const DEFENSE_INFO = {
+    pre: "<b>PRE-EMPTIVE BLOCK</b>: SENTINEL predicted this attack from the hacker's pattern and blocked it before it landed.",
+    rule: "<b>FIREWALL RULE ADDED</b>: SENTINEL has seen this exact chain before, so it writes a rule that stops it.",
+    rate: "<b>RATE LIMITING</b>: too many requests too fast, so the extra traffic is slowed down and dropped.",
+    mfa: "<b>MFA LOCKDOWN</b>: logins now need a second check, like a code on a phone. A guessed password is not enough.",
+    honey: "<b>HONEYPOT</b>: a fake server that looks real. The hacker wastes attacks on it while SENTINEL keeps studying them.",
+    breach: "<b>BREACH</b>: SENTINEL is still learning, so some attacks get through. Watch the block rate climb.",
+  };
+  const DLABEL = { pre: "PRE-EMPTIVE BLOCK", rule: "FIREWALL RULE ADDED", rate: "RATE LIMITING", mfa: "MFA LOCKDOWN", honey: "HONEYPOT", breach: "BREACH" };
+  const DCOL = { pre: "#ffd43b", rule: "#ff7ad9", rate: "#6fe3ff", mfa: "#63e08b", honey: "#ff9a3c", breach: "#ff4f5e" };
+  const SENTINEL_LINES = {
+    start: ["Monitoring traffic. Learning what this attacker does.", "New connection. Building a profile."],
+    phase2: ["Pattern forming. I now predict from the last request."],
+    phase3: ["Attack chains identified. I now predict from the last two moves."],
+    pre: ["Pattern detected: {a}, then {b}.", "Predicted. Blocked before it landed.", "Same sequence again. Blocked."],
+    rule: ["Signature logged. That won't work again.", "Known chain. Firewall rule added."],
+    honey: ["Confidence above seventy-five percent. Decoy server deployed.", "Redirecting the attacker to a honeypot. Observing."],
+    rate: ["Traffic spike. Rate limiting engaged."],
+    mfa: ["Second factor required. Lockdown active."],
+    ddos: ["Flood detected. Filtering it out."],
+    take: ["A new operator. Resetting confidence. Learning you."],
+  };
+  const dfmt = (sec) => Math.floor(sec / 60) + ":" + String(Math.floor(sec % 60)).padStart(2, "0");
+  // the scripted hacker: varied at first, then it falls into a habit (BRUTE FORCE -> SQL INJECTION)
+  function demoScript() {
+    const ev = [], at = (t, a) => ev.push({ t, a });
+    "LEMMLELMEEML".split("").forEach((m, i) => at(1 + i * .75, m));
+    at(3.4, "up"); at(6.6, "dn"); at(8.9, "dn");
+    at(11, "c0");
+    const habit = (from, to, combos, moves) => { let i = 0; for (let t = from; t < to; t += .7, i++) { if (combos.some((c) => Math.abs(c - t) < .5) || moves.some((c) => Math.abs(c - t) < .2)) continue; at(t, i % 11 === 10 ? "E" : i % 2 ? "M" : "L"); } combos.forEach((c) => at(c, "c0")); };
+    habit(13, 31, [20, 27], []);
+    at(32, "ddos");
+    habit(39.5, 57, [45, 52], []); at(42.2, "up"); at(49.3, "dn");
+    at(58, "ddos");
+    habit(65, 74.6, [70], []);
+    return ev.sort((a, b) => a.t - b.t);
+  }
+  const demoPhase = () => (DEMO.t < 14 ? 1 : DEMO.t < 36 ? 2 : 3);
+  function demoFresh() {
+    Object.assign(DEMO, { on: true, auto: true, t: 0, i: 0, script: demoScript(), log: [], cnt: { pre: 0, rule: 0, rate: 0, mfa: 0, honey: 0, breach: 0 }, events: [], honey: null, honeyCd: 0, hshots: [],
+      detectT: null, capQ: [], capT: 0, capShown: {}, sayT: 0, conf: 1 / 3, nextGuess: null, socT: 0, ended: false, tag: null, lastPreLog: -9, lastPreCap: -99, takenAt: null });
+  }
+  const DEMO_SAVE = {};
+  function demoEnter() {
+    if (DEMO_SAVE.saved) return;
+    DEMO_SAVE.saved = true; DEMO_SAVE.names = { ...NAMES }; Object.assign(NAMES, DEMO_NAMES);
+    DEMO_SAVE.loadout = LOADOUT; LOADOUT = DEMO_LOADOUT.map((c) => ({ ...c }));
+    const w = $("wrap"); DEMO_SAVE.noBrain = w.classList.contains("noBrain"); w.classList.remove("noBrain"); w.classList.add("demo");
+    DEMO_SAVE.txt = {}; [["aL", "b"], ["aM", "b"], ["aE", "b"], ["aM", "small"], ["aE", "small"]].forEach(([id, q]) => (DEMO_SAVE.txt[id + q] = $(id).querySelector(q).textContent));
+    $("aL").querySelector("b").textContent = "BRUTE FORCE"; $("aM").querySelector("b").textContent = "SQL INJECT"; $("aE").querySelector("b").textContent = "PHISHING";
+    $("aM").querySelector("small").textContent = "key 2 / K"; $("aE").querySelector("small").textContent = "key 3 / L";
+    $("droneLbl").textContent = "HACKER"; $("bossLbl").textContent = "SERVER · SENTINEL";
+    setTimeout(fitScreen, 0);
+  }
+  function demoExit() {
+    if (!DEMO_SAVE.saved) return;
+    DEMO.on = false; DEMO_SAVE.saved = false; stopVoice(); beamHum(false);
+    Object.assign(NAMES, DEMO_SAVE.names); LOADOUT = DEMO_SAVE.loadout;
+    const w = $("wrap"); w.classList.remove("demo"); w.classList.toggle("noBrain", DEMO_SAVE.noBrain);
+    for (const k in DEMO_SAVE.txt) { const id = k.slice(0, 2), q = k.slice(2); $(id).querySelector(q).textContent = DEMO_SAVE.txt[k]; }
+    $("demoCap").classList.remove("on"); applyHangar(); setTimeout(fitScreen, 0);
+  }
+  function demoStart() {
+    audio(); stopVoice(); $("ov").hidden = true; $("lobby").hidden = true;
+    demoEnter(); demoFresh(); reset(); DEMO.on = true;
+    S.mode = "play"; S.bossT = 999; S.summonT = 16;
+    $("phase").textContent = "PHASE 1"; renderCombos(); renderAttackHints(); renderLaserBtn(); demoSoc(); demoMode();
+    $("socLog").innerHTML = "";
+    banner("SIMULATION STARTED");
+    demoCap("A scripted <b>hacker</b> is attacking this server. <b>SENTINEL</b> starts out knowing nothing about it. Watch it learn.", 5200, true);
+    setTimeout(() => { if (DEMO.on && !DEMO.ended) demoSay("start"); }, 900);
+  }
+  function demoMode() {
+    $("demoTag").textContent = (DEMO.auto ? "DEMO · AUTOPLAY" : "DEMO · YOU ARE THE HACKER") + " · " + dfmt(DEMO.t);
+    $("socMode").textContent = DEMO.auto ? "Autoplay: a scripted attacker. Press TAKE CONTROL to be the hacker." : "A judge is the hacker now. SENTINEL is learning them.";
+    $("demoTake").hidden = !DEMO.auto; $("socTake").hidden = !DEMO.auto;
+  }
+  function demoTake() {
+    if (!DEMO.on || !DEMO.auto || DEMO.ended) return;
+    DEMO.auto = false; DEMO.takenAt = DEMO.t; stopCharge(); demoMode();
+    demoLog("take", "A judge took control");
+    demoCap("You're the hacker now. <b>1 2 3</b> attack, hold <b>1</b> for DDoS, <b>4 5 6</b> fire attack chains, <b>W S</b> move. Try to stay unpredictable.", 6000, true);
+    demoSay("take", true);
+  }
+  // translate the game's banners into security language
+  function demoText(t) {
+    const s = String(t);
+    if (/^WALL SHIFTED|^WALL NOW BLOCKS/.test(s)) return "PRE-EMPTIVE BLOCK READY";
+    if (s === "WALL DOWN") return "FIREWALL BREACHED";
+    if (s === "WALL REBUILT") return "MFA LOCKDOWN";
+    if (/MIRROR WALL/.test(s)) return "RATE LIMITING: FLOOD THROTTLED";
+    if (/^ADAPTED/.test(s)) return "FIREWALL RULE ADDED";
+    if (/IS READING YOUR COMBO/.test(s)) return "KNOWN ATTACK CHAIN";
+    if (s === "MINION RUSH!" || /SUMMONS MINIONS/.test(s)) return "RATE LIMITING ONLINE";
+    if (s === "MEGA BEAM!") return "DDoS FLOOD!";
+    if (/^BEAM:/.test(s)) return "FLOOD FILTERED";
+    if (/SELF-REPAIRING/.test(s)) return "SERVER AUTO-PATCHING";
+    if (/COMBO HIT A MINION/.test(s)) return "CHAIN RATE-LIMITED";
+    if (/CRACKED THE WALL|HIT THE WALL/.test(s)) return "CHAIN HIT THE FIREWALL";
+    if (/! \+\d+$/.test(s)) return "CHAIN GOT THROUGH";
+    if (/^SHIELD|COMBO RECHARGING/.test(s)) return "";
+    if (/!$/.test(s) && LOADOUT.some((c) => s === c.name + "!")) return "ATTACK CHAIN: " + s.slice(0, -1);
+    return s;
+  }
+  function demoSay(kind, force) {
+    const bank = SENTINEL_LINES[{ phase2: "phase2", phase3: "phase3", adapted: "rule", start: "start" }[kind] || kind];
+    if (!bank || DEMO.ended) return;
+    const now = Date.now(); if (!force && now - DEMO.sayT < 6500) return; DEMO.sayT = now;
+    const h = S.brain.hist, a = NAMES[h[h.length - 2]] || NAMES.L, b = NAMES[h[h.length - 1]] || NAMES.M;
+    const line = pick(bank).replace("{a}", a.toLowerCase()).replace("{b}", b.toLowerCase());
+    taunt(line); speak(line, "CONTROL");
+  }
+  // captions that explain the attack and the defense while it happens
+  function demoCap(html, ms, front) {
+    if (front) DEMO.capQ.unshift({ html, ms: ms || 4200 }); else if (DEMO.capQ.length < 3) DEMO.capQ.push({ html, ms: ms || 4200 });
+    if (front) DEMO.capT = 0;
+  }
+  function demoExplain(key, info) { if (DEMO.capShown[key]) return; DEMO.capShown[key] = 1; demoCap(info); }
+  function demoLog(kind, text) {
+    DEMO.log.unshift({ t: DEMO.t, kind, text }); if (DEMO.log.length > 9) DEMO.log.pop();
+    $("socLog").innerHTML = DEMO.log.map((e) => '<li><span class="lt">' + dfmt(e.t) + '</span><span class="lk" style="color:' + (DCOL[e.kind] || "#cfcbe6") + '">' + esc(DLABEL[e.kind] || "NOTE") + "</span><span class=\"lx\">" + esc(e.text) + "</span></li>").join("");
+  }
+  function demoTag(kind, txt) { DEMO.tag = { kind, txt: txt || DLABEL[kind], t: 1.3 }; }
+  function demoEvent(kind) {
+    if (!DEMO.on || DEMO.ended) return;
+    if (kind === "mfa") { DEMO.cnt.mfa++; demoTag("mfa"); demoLog("mfa", "Wall rebuilt, second factor required"); demoExplain("mfa", DEFENSE_INFO.mfa); demoSay("mfa"); }
+    if (kind === "rate") { demoLog("rate", "Throttling units sent at the hacker's lane"); demoExplain("rate", DEFENSE_INFO.rate); }
+    if (kind === "ddos") { DEMO.cnt.rate++; demoTag("rate", "DDoS: RATE LIMITING"); demoLog("rate", "DDoS flood detected and filtered"); demoCap(ATTACK_INFO.D + " " + DEFENSE_INFO.rate.replace(/<b>.*?<\/b>: /, "SENTINEL answers with <b>rate limiting</b>: "), 5200, true); demoSay("ddos", true); }
+  }
+  function demoHit(m, matched, wallUp, c) {
+    if (DEMO.ended) return;
+    const blocked = wallUp, h = S.brain.hist;
+    DEMO.events.push({ t: DEMO.t, b: blocked });
+    demoExplain("a" + m, ATTACK_INFO[m]);
+    if (wallUp && matched && !c) {
+      DEMO.cnt.pre++; demoTag("pre");
+      if (DEMO.t - DEMO.lastPreLog > 2.5) { DEMO.lastPreLog = DEMO.t; demoLog("pre", NAMES[m] + " predicted and blocked"); }
+      if (!DEMO.capShown.pre || DEMO.t - DEMO.lastPreCap > 16) { DEMO.capShown.pre = 1; DEMO.lastPreCap = DEMO.t; demoCap(DEFENSE_INFO.pre + (h.length > 1 ? " Pattern: <b>" + NAMES[h[h.length - 2]] + " → " + NAMES[m] + "</b>." : "")); }
+      if (S.phase >= 2) demoSay("pre");
+    } else if (!wallUp) {
+      DEMO.cnt.breach++; demoTag("breach", "BREACH: " + NAMES[m]); demoLog("breach", NAMES[m] + " reached the server");
+      demoExplain("breach", DEFENSE_INFO.breach);
+    }
+    // in the demo the defense re-tunes after every request (the game itself does this on a cooldown)
+    if (S.shield && S.phase >= 2) { const p = predict(), top = ["L", "M", "E"].sort((x, y) => p[y] - p[x])[0]; if (top !== S.shield && p[top] >= .5) { S.shield = top; S.bossShieldFlash = .45; renderAttackHints(); } }
+  }
+  function demoCombo(c) {
+    if (DEMO.ended) return;
+    demoExplain("chain", ATTACK_INFO.C);
+    if (c.adapt) { DEMO.cnt.rule++; demoTag("rule"); demoLog("rule", comboLabel(c.seq) + " signature stored"); demoCap(DEFENSE_INFO.rule, 4600, true); demoSay("rule", true); }
+  }
+  function demoRateStop(s) { if (DEMO.ended) return; DEMO.cnt.rate++; DEMO.events.push({ t: DEMO.t, b: true }); pop(s.x, s.y - 8, "DROPPED", "#6fe3ff"); }
+  function demoThrottle(mn) { mn.crashed = true; DEMO.cnt.rate++; burst(DX + 14, mn.y, "#6fe3ff", 12); pop(DX + 20, mn.y - 12, "THROTTLED", "#6fe3ff"); tone(500, .08, "triangle", .04); }
+  // honeypot: once SENTINEL is confident, the hacker's next few attacks hit a decoy server
+  function demoDivert(shot) {
+    const hp = DEMO.honey; if (!hp || hp.left <= 0 || DEMO.ended) return false;
+    hp.left--; shot.vx *= .8; DEMO.hshots.push(shot); demoExplain("a" + shot.m, ATTACK_INFO[shot.m]); return true;
+  }
+  function demoHoneyDeploy() {
+    DEMO.honey = { left: HP_SHOTS, y: S.laneY, t: 0, out: 0 }; DEMO.honeyCd = 16;
+    banner("HONEYPOT DEPLOYED"); demoTag("honey", "HONEYPOT DEPLOYED"); tune([392, 523, 659], 90);
+    demoLog("honey", "Decoy server deployed at " + Math.round(DEMO.conf * 100) + "% confidence");
+    demoCap(DEFENSE_INFO.honey, 5200, true); demoSay("honey", true);
+  }
+  function demoTick(dt) {
+    if (DEMO.ended) return;
+    DEMO.t += dt;
+    const np = demoPhase(); if (np > S.phase) phaseUp(np);
+    // the bot follows its script (paused while a judge is in control)
+    while (DEMO.i < DEMO.script.length && DEMO.script[DEMO.i].t <= DEMO.t) {
+      const e = DEMO.script[DEMO.i++]; if (!DEMO.auto) continue;
+      if ("LME".includes(e.a)) { if (!S.charging && S.beam <= 0) { S.cd = 0; fire(e.a); } }
+      else if (e.a === "up") move(-1); else if (e.a === "dn") move(1);
+      else if (e.a === "c0") { if (!S.charging && S.beam <= 0) { S.comboCd = 0; S.queue.length = 0; useCombo(0); } }
+      else if (e.a === "ddos") startCharge();
+    }
+    // confidence + honeypot
+    if ((DEMO.socT -= dt) <= 0) {
+      // confidence = how sure its most trusted predictor is (the one that has been reading this attacker best)
+      DEMO.socT = .25; const d = expertDists(), bk = bestExpert(), dd = d[bk] && d[bk].n >= 2 ? d[bk] : predict(), top = ["L", "M", "E"].sort((x, y) => dd[y] - dd[x])[0];
+      DEMO.conf = S.brain.hist.length >= 3 ? dd[top] : 1 / 3; DEMO.nextGuess = top; DEMO.bestName = EXPERTS[bk].name;
+      if (DEMO.detectT === null && S.phase >= 2 && DEMO.conf >= .7) { DEMO.detectT = DEMO.t; demoLog("pre", "Pattern locked in: " + demoPattern(true)); }
+      demoSoc(); demoMode();
+    }
+    if (DEMO.honeyCd > 0) DEMO.honeyCd -= dt;
+    if (HONEYPOT_ON && !DEMO.honey && DEMO.honeyCd <= 0 && S.phase >= 2 && DEMO.conf >= HP_CONF && S.beam <= 0 && !S.charging) demoHoneyDeploy();
+    const hp = DEMO.honey;
+    if (hp) {
+      hp.t += dt; hp.y += (S.laneY - hp.y) * Math.min(1, dt * 6);
+      if (hp.left <= 0 && !DEMO.hshots.length) { hp.out += dt; if (hp.out > .8) DEMO.honey = null; }
+    }
+    DEMO.hshots = DEMO.hshots.filter((s) => {
+      s.x += s.vx * dt; if (s.m === "E") s.r += dt * 18; if (hp) s.y += ((hp ? hp.y : s.y) - s.y) * Math.min(1, dt * 8);
+      if (S.frame % 2 === 0) S.parts.push({ x: s.x - 4, y: s.y + rand(3) - 1, vx: -20, vy: 0, l: .2, c: COL[s.m] });
+      if (s.x < HP_X - 8) return true;
+      DEMO.cnt.honey++; DEMO.events.push({ t: DEMO.t, b: true }); learn(s.m); // the decoy also feeds SENTINEL more data
+      burst(HP_X, s.y, "#ff9a3c", 14); pop(HP_X + 26, s.y - 2, "TRAPPED", "#ff9a3c"); tone(1100, .08, "square", .04);
+      if (DEMO.cnt.honey % 2 === 1) demoLog("honey", NAMES[s.m] + " hit the decoy, not the server");
+      return false;
+    });
+    if (DEMO.tag) DEMO.tag.t -= dt;
+    // captions
+    if ((DEMO.capT -= dt) <= 0 && DEMO.capQ.length) { const c = DEMO.capQ.shift(); const el = $("demoCap"); el.innerHTML = c.html; el.classList.remove("on"); void el.offsetWidth; el.classList.add("on"); DEMO.capT = c.ms / 1000; clearTimeout(demoCap.t); demoCap.t = setTimeout(() => el.classList.remove("on"), c.ms); }
+    if (DEMO.t >= (DEMO.auto ? DEMO_LEN : DEMO_MAX)) demoEnd();
+  }
+  function demoPattern(plain) {
+    const c1 = S.brain.c1; let best = null, bn = 0;
+    for (const a in c1) for (const b of ["L", "M", "E"]) if ((c1[a][b] || 0) > bn) { bn = c1[a][b]; best = [a, b]; }
+    if (!best || bn < 2.5) return plain ? "none yet" : "Not enough data yet";
+    return plain ? NAMES[best[0]] + " → " + NAMES[best[1]] : '<b style="color:' + COL[best[0]] + '">' + NAMES[best[0]] + '</b> <span class="ar">then</span> <b style="color:' + COL[best[1]] + '">' + NAMES[best[1]] + "</b><small>seen about " + Math.round(bn) + " times</small>";
+  }
+  function demoSoc() {
+    const pct = Math.round(DEMO.conf * 100); $("socPct").textContent = pct + "%"; $("socBar").style.width = pct + "%";
+    $("socBar").classList.toggle("hot", DEMO.conf >= HP_CONF);
+    $("socNext").innerHTML = S.brain.hist.length >= 3 ? "Expects <b style=\"color:" + COL[DEMO.nextGuess] + "\">" + NAMES[DEMO.nextGuess] + "</b> next" + (DEMO.conf >= HP_CONF && HONEYPOT_ON ? " · honeypot range" : "") : "Gathering data...";
+    $("socPat").innerHTML = demoPattern();
+    const all = DEMO.events.length, recent = DEMO.events.filter((e) => e.t > DEMO.t - 15);
+    $("socBlk").textContent = recent.length ? Math.round(recent.filter((e) => e.b).length / recent.length * 100) + "%" : "–";
+    $("socAll").textContent = all;
+    $("socCnt").innerHTML = ["pre", "rule", "rate", "mfa", "honey", "breach"].filter((k) => k !== "honey" || HONEYPOT_ON).map((k) => '<div><span style="color:' + DCOL[k] + '">' + DLABEL[k] + "</span><b>" + DEMO.cnt[k] + "</b></div>").join("");
+    $("socStage").textContent = "Stage " + S.phase + " of 3: " + ["guessing", "reads the last move", "reads 2-move chains"][S.phase - 1] + (DEMO.bestName && S.brain.hist.length >= 3 ? " · best predictor: " + DEMO.bestName : "");
+  }
+  function demoDraw() {
+    // labels so a judge knows who is who
+    g.font = "bold 8px Silkscreen, monospace"; g.textAlign = "center";
+    const lab = (txt, x, y, c) => { g.fillStyle = "#000"; g.fillText(txt, x + 1, y + 1); g.fillStyle = c; g.fillText(txt, x, y); };
+    lab(DEMO.auto ? "HACKER (BOT)" : "HACKER (YOU)", DX + 8, Math.round(S.laneY) - 13, "#ff7a6b");
+    lab("SENTINEL", BX + 48, BY - 3, "#63e08b");
+    // honeypot: a decoy server rack in the hacker's lane
+    const hp = DEMO.honey;
+    if (hp) {
+      const a = hp.left <= 0 ? Math.max(0, 1 - hp.out / .8) : Math.min(1, hp.t / .3), x = HP_X - 9, y = Math.round(hp.y) - 13;
+      g.globalAlpha = a;
+      g.fillStyle = "#1b1830"; g.fillRect(x, y, 18, 26); g.fillStyle = "#ff9a3c"; g.fillRect(x, y, 18, 1); g.fillRect(x, y + 25, 18, 1); g.fillRect(x, y, 1, 26); g.fillRect(x + 17, y, 1, 26);
+      for (let r = 0; r < 4; r++) { g.fillStyle = "#2c2850"; g.fillRect(x + 2, y + 3 + r * 6, 14, 4); g.fillStyle = (Math.floor(S.t * 6) + r) % 3 ? "#63e08b" : "#ff9a3c"; g.fillRect(x + 13, y + 4 + r * 6, 2, 2); }
+      lab("DECOY", HP_X, y - 3, "#ff9a3c");
+      g.fillStyle = "rgba(0,0,0,.7)"; g.fillRect(28, 56, 170, 13); g.fillStyle = "#ff9a3c"; g.fillRect(28, 68, 170, 1);
+      lab(Math.floor(S.t * 4) % 2 ? "HACKER IS ATTACKING A HONEYPOT" : "HACKER IS ATTACKING A HONEYPOT", 113, 66, Math.floor(S.t * 4) % 2 ? "#ff9a3c" : "#ffd43b");
+      g.globalAlpha = 1;
+    }
+    DEMO.hshots.forEach((s) => {
+      if (s.m === "L") { g.fillStyle = COL.L; g.fillRect(Math.round(s.x), s.y - 1, 14, 3); g.fillStyle = "#fff"; g.fillRect(Math.round(s.x) + 4, s.y, 10, 1); }
+      else if (s.m === "M") g.drawImage(MISSILE, Math.round(s.x), s.y - 3, 14, 7);
+      else { const r = Math.round(s.r); g.fillStyle = COL.E; for (let k = 0; k < 12; k++) { const q = k / 12 * Math.PI * 2; g.fillRect(Math.round(s.x + Math.cos(q) * r), Math.round(s.y + Math.sin(q) * r), 2, 2); } }
+    });
+    // the defense that just fired, written next to the firewall
+    const tg = DEMO.tag;
+    if (tg && tg.t > 0) {
+      const a = Math.min(1, tg.t / .3), yy = 108 - Math.round((1.3 - tg.t) * 5), cx = 112;
+      g.globalAlpha = a; g.font = "bold 10px Silkscreen, monospace"; const w = Math.round(g.measureText(tg.txt).width + 12);
+      g.fillStyle = "rgba(0,0,0,.75)"; g.fillRect(cx - (w >> 1), yy - 9, w, 13);
+      g.fillStyle = DCOL[tg.kind]; g.fillRect(cx - (w >> 1), yy + 3, w, 1);
+      g.textAlign = "center"; g.fillStyle = DCOL[tg.kind]; g.fillText(tg.txt, cx, yy); g.globalAlpha = 1;
+    }
+    g.textAlign = "left";
+  }
+  function demoEnd() {
+    if (DEMO.ended) return;
+    DEMO.ended = true; S.mode = "demoEnd"; stopCharge(); beamHum(false); S.warn = []; S.beam = 0; $("demoCap").classList.remove("on");
+    const rate = (a) => (a.length ? Math.round(a.filter((e) => e.b).length / a.length * 100) + "%" : "–");
+    const early = DEMO.events.filter((e) => e.t < 15), late = DEMO.events.filter((e) => e.t >= DEMO.t - 30);
+    tune([523, 659, 784], 120);
+    setTimeout(() => {
+      card("<h2>SIMULATION COMPLETE</h2><p><b>Attackers are human. Humans have habits, and habits can be learned.</b></p>" +
+        '<div class="statsEnd"><div>Blocked, first 15 s<b>' + rate(early) + "</b></div><div>Blocked, last 30 s<b>" + rate(late) + "</b></div><div>Pattern found at<b>" + (DEMO.detectT === null ? "–" : Math.round(DEMO.detectT) + " s") + "</b></div></div>" +
+        '<p class="small">Habit spotted: ' + esc(demoPattern(true)) + ". SENTINEL only blocked, trapped and deceived. It never attacked back.</p>" +
+        '<p class="small">Honest note: this is one scripted attacker and a small pattern-learning model. Real security stacks many layers, and a careful attacker changes habits.</p>' +
+        '<div class="row"><button class="start px" id="dmReplay">REPLAY</button><button class="btn2 px" id="dmExit">EXIT DEMO</button></div>');
+      $("dmReplay").onclick = demoStart; $("dmExit").onclick = () => { demoExit(); title(); };
+    }, 700);
+  }
+  // any key or button a judge presses during autoplay hands them the controls
+  addEventListener("keydown", (e) => {
+    if (!DEMO.on || !DEMO.auto || !S || S.mode !== "play" || e.target.tagName === "INPUT") return;
+    if (/^[123456jklzxcws]$/.test(e.key.toLowerCase()) || e.key === "ArrowUp" || e.key === "ArrowDown") demoTake();
+  }, true);
+  ["aL", "aM", "aE", "up", "down", "cb0", "cb1", "cb2"].forEach((id) => $(id).addEventListener("pointerdown", () => { if (DEMO.on && DEMO.auto && S.mode === "play") demoTake(); }, true));
+  $("demoTake").onclick = demoTake; $("socTake").onclick = demoTake;
+  $("socExit").onclick = () => { if (!DEMO.on) return; DEMO.ended = true; S.mode = "title"; demoExit(); title(); };
+  $("lbDemo").onclick = demoStart;
+
+
   startPageSky();
   applyHangar(); reset(); S.mode = "title"; renderBrain();
   // test hook, only with ?debug in the address: jump straight to an ending
   if (location.search.includes("debug")) window.__oc = { win: (hp) => { S.you = hp; S.boss = 0; win(); }, lose: (pct) => { S.boss = MAXB * pct; S.you = 0; lose(); }, hurt: (n) => { S.boss -= n; afterDamage(); } };
   title();
+  if (/[?&]demo\b/.test(location.search)) setTimeout(demoStart, 300);
   requestAnimationFrame(frame);
 })();
