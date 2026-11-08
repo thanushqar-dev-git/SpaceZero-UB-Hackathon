@@ -1,3 +1,4 @@
+html { font-synthesis: none; }
 /* Layout: pixel arcade cabinet. Canvas arena on top, control deck below (attack buttons + lane buttons),
    and the boss's "brain" panel beside it showing what the AI has learned about you. */
 :root {
@@ -13,7 +14,7 @@
   --hurt: #ff4f5e;
   --heal: #63e08b;
   --boss: #9b6bff;
-  --pix: "Pixelify Sans", "Courier New", monospace;
+  --pix: "Tiny5", "Courier New", monospace;
   --crt: "VT323", "Courier New", monospace;
   color-scheme: dark;
 }

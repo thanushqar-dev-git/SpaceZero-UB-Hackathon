@@ -6,14 +6,15 @@
 <title>Space Station Zero</title>
 <meta name="description" content="Space Station Zero: fight an AI boss that learns your habits, from an observation deck under the real sky above you right now.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=VT323&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
 <style>
+html{font-synthesis:none}
 /* Layout: one pixel-art station room (16:9 canvas) with three clickable objects; the same three rooms repeat as big cards underneath. */
 :root{
   --night:#0f0e1c; --deck:#1c1a33; --deck-2:#262448; --edge:#050410;
   --text:#f1ecdc; --dim:#8f8ab0;
   --laser:#6fe3ff; --emp:#ffd43b; --hurt:#ff4f5e; --heal:#63e08b; --boss:#9b6bff;
-  --pix:"Pixelify Sans","Courier New",monospace; --crt:"VT323","Courier New",monospace;
+  --pix:"Tiny5","Courier New",monospace; --crt:"VT323","Courier New",monospace;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -127,7 +128,7 @@ header .how{display:none}
 .room > span:last-child{display:none}
 .room .k{width:28px;height:28px;font-size:15px;grid-row:auto}
 .room b{font-size:clamp(13px,1.3vw,17px);white-space:nowrap}
-.room:hover,.room.on{background:rgba(38,36,72,.95);transform:translateY(-3px)}
+.room:hover,.room.on{background:rgba(38,36,72,.95);box-shadow:0 0 0 2px var(--emp),0 4px 0 var(--edge)}
 footer{display:none}
 .boot{position:fixed;inset:0;z-index:60;background:#030208;display:flex;align-items:center;justify-content:center;font-family:var(--crt);color:var(--heal);font-size:clamp(18px,2.2vw,28px);transition:opacity .5s;cursor:pointer}
 .boot pre{margin:0;font:inherit;white-space:pre;text-shadow:0 0 12px rgba(99,224,139,.5)}
@@ -136,6 +137,16 @@ footer{display:none}
 @media (max-width:760px){.hud .lv span.opt{display:none}.room b{font-size:12px}.room{padding:6px 10px 6px 6px}.rooms{gap:6px}}
 @media (max-width:520px){.rooms{flex-wrap:wrap;justify-content:center;width:96vw}.hud .lv{display:none}header h1{font-size:18px}.room .k{display:none}}
 @media (prefers-reduced-motion:reduce){header h1.glitch,.hud .dot{animation:none}.boot{display:none}}
+/* polish: dark bands behind the top and bottom bars so text never sits on the busy art */
+main::before,main::after{content:"";position:fixed;left:0;right:0;z-index:2;pointer-events:none}
+main::before{top:0;height:112px;background:linear-gradient(180deg,rgba(4,3,12,.92) 0%,rgba(4,3,12,.66) 52%,rgba(4,3,12,0) 100%)}
+main::after{bottom:0;height:96px;background:linear-gradient(0deg,rgba(4,3,12,.9) 0%,rgba(4,3,12,.55) 55%,rgba(4,3,12,0) 100%)}
+#hudPlace{display:inline-block;max-width:16ch;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.hud .lv{align-items:center}
+.room{transition:background-color .15s,box-shadow .15s}
+.skinBtn{position:fixed;left:auto;right:max(14px,env(safe-area-inset-right,0px));bottom:auto;top:50px;z-index:7;font-size:11px;padding:4px 8px 3px;box-shadow:0 3px 0 var(--edge)}
+.skinPanel{position:fixed;left:auto;right:max(14px,env(safe-area-inset-right,0px));bottom:auto;top:84px;z-index:8}
+.sign{box-shadow:0 3px 0 var(--edge),0 0 0 1px #ffffff12}
 /* phones */
 html,body{overscroll-behavior:none}
 /* simple phone version: the main rooms only */
@@ -239,7 +250,7 @@ const ROOMS={
 const NOT_READY="No signal yet. The repair crew is still on the way.";
 ROOMS.zero={href:null,ready:true,x:236,cx:239,cy:52,box:[218,30,262,72],sign:[233,30],line:"Hey ZERO, what do you know about me?"};
 ROOMS.garage={href:"garage/index.html",ready:true,x:298,cx:300,cy:96,box:[280,50,318,138],sign:[300,51],line:"To the garage!"};
-ROOMS.lounge={href:"lounge/index.html",ready:true,x:40,cx:40,cy:160,box:[18,150,62,174],sign:[84,172],line:"Down to the lounge. The pool table's free!"};
+ROOMS.lounge={href:"lounge/index.html",ready:true,x:40,cx:40,cy:160,box:[18,150,62,174],sign:[40,148],line:"Down to the lounge. The pool table's free!"};
 const ORDER=["console","window","garage","lounge"];
 
 /* ---------- canvas ---------- */

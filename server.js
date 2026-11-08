@@ -326,13 +326,20 @@ You can also ACT. When (and only when) the user asks to go somewhere, play somet
 - {"go":"overclock"} boss fight · {"go":"garage"} Garage · {"go":"lounge"} pool and snooker · {"go":"sky"} star map · {"go":"station"} the main deck
 - {"go":"garage","build":"red sports car"} to build something (a short description of what to build, under 12 words)
 - {"go":"sky","place":"Tokyo, Japan"} to show the sky over a place
+- Lounge setup: add "game":"8ball" or "snooker", "opp":"adaptive" (the CPU that matches their level; use this for "vs CPU" / "vs computer"), "easy", "pro" or "2p" (two players on one screen), and "gravity":"on" or "off" (off = zero-g pool, the balls float). Example: "zero-g snooker with my friend" -> {"go":"lounge","game":"snooker","opp":"2p","gravity":"off"}. If they only ask to change a setting without going ("turn off the gravity"), send just that field with no "go", e.g. {"gravity":"off"}: it is saved for their next game, or applied right away if they are already in the Lounge. Say what you set.
 If they are vague ("take me somewhere fun"), pick a room they have NOT tried yet. Say where you are taking them in the reply. Otherwise use "action":null.
 Reply in plain text, at most 90 words, no markdown headings. Reply ONLY as JSON: {"reply":"...","action":null}`;
 const ZERO_ROOMS = ["station", "overclock", "garage", "lounge", "sky"];
 const ZERO_HERE = { station: "the main deck", overclock: "OVERCLOCK", garage: "the Garage", lounge: "the Lounge", sky: "the Observation Deck" };
 function zeroAction(a) { // only accept actions in the shape the station understands
-  if (!a || typeof a !== "object" || !ZERO_ROOMS.includes(a.go)) return null;
-  const out = { go: a.go }, clean = (t, n) => String(t).replace(/[^\w\s,.'&+-]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+  if (!a || typeof a !== "object") return null;
+  const lounge = {};
+  if (a.game === "8ball" || a.game === "snooker") lounge.game = a.game;
+  if (["adaptive", "easy", "pro", "2p"].includes(a.opp)) lounge.opp = a.opp; else if (a.opp === "cpu") lounge.opp = "adaptive";
+  if (a.gravity === "on" || a.gravity === "off") lounge.gravity = a.gravity;
+  if (!ZERO_ROOMS.includes(a.go)) return Object.keys(lounge).length ? lounge : null;
+  if (a.go === "lounge") Object.assign(lounge, { go: "lounge" });
+  const out = a.go === "lounge" ? lounge : { go: a.go }, clean = (t, n) => String(t).replace(/[^\w\s,.'&+-]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
   if (a.go === "garage" && typeof a.build === "string" && clean(a.build, 100)) out.build = clean(a.build, 100);
   if (a.go === "sky" && typeof a.place === "string" && clean(a.place, 80)) out.place = clean(a.place, 80);
   return out;
@@ -361,7 +368,7 @@ app.post("/api/zero-chat", rateLimit(20, 60_000), async (req, res) => {
     const text = data?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || "";
     let reply = null, action = null; try { const j = JSON.parse(text); reply = j.reply; action = zeroAction(j.action); } catch { const m = text.match(/"reply"\s*:\s*"([\s\S]*?)"\s*[,}]/); reply = m ? m[1] : null; }
     reply = typeof reply === "string" ? reply.replace(/\s+/g, " ").trim().slice(0, 900) : "";
-    if (action && action.go === room && !action.build && !action.place) action = null; // already there
+    if (action && action.go === room && !action.build && !action.place && !action.game && !action.opp && !action.gravity) action = null; // already there
     res.json({ reply: reply || ZERO_OFFLINE[0], action: reply ? action : null, source: reply ? "gemini" : "offline" });
   } catch (err) {
     console.warn("[zero] fallback:", err.message);

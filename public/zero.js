@@ -25,7 +25,7 @@
     log(room, type, data, text) {
       const r = R(room); data = data || {};
       r[type] = (r[type] || 0) + 1;
-      const counts = !["chat", "world", "zeroTrip", "enters"].includes(type);
+      const counts = !["chat", "world", "zeroTrip", "enters", "setting"].includes(type);
       if (counts) { r.n = (r.n || 0) + 1; M.n = (M.n || 0) + 1; }
       if (type === "build" && data.name) { r.builds = r.builds || []; push(r.builds, data.name, 8); }
       if (type === "race") { if (data.place === 1) r.raceWins = (r.raceWins || 0) + 1; r.lastRace = data; }
@@ -68,13 +68,14 @@
     F.sky = sk.place || sk.question ? [sk.places && sk.places.length ? "Skies: " + sk.places.slice(0, 3).map((p) => String(p).split(",")[0]).join(", ") : "", sk.questions && sk.questions.length ? "Asked: \u201c" + sk.questions[0] + "\u201d" : ""].filter(Boolean) : [];
     return F;
   };
-  MEM.count = () => M.n || 0;
+  // memories = everything the rooms have reported (works for memories saved before the counter existed too)
+  MEM.count = () => { let n = 0; for (const k in M.rooms) { const r = M.rooms[k]; for (const t of ["fight", "build", "drive", "race", "game", "place", "question", "style", "fix"]) n += r[t] || 0; } return Math.max(n, M.n || 0); };
   const lastMem = () => M.recent.find((e) => !/^ZERO /.test(e.text));
   window.SSZ_MEM = MEM;
 
   /* ===================== the chat ===================== */
   const css = `
-.zLaunch{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));z-index:9000;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;background:#1c1a33;color:#f1ecdc;font-family:"Pixelify Sans","Courier New",monospace;font-weight:700;font-size:17px;letter-spacing:.04em;cursor:pointer;border:4px solid #050410;box-shadow:inset -4px -4px 0 #0006,inset 4px 4px 0 #ffffff14,0 6px 0 #050410}
+.zLaunch{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));z-index:9000;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;background:#1c1a33;color:#f1ecdc;font-family:"Tiny5","Courier New",monospace;font-weight:700;font-size:17px;letter-spacing:.04em;cursor:pointer;border:4px solid #050410;box-shadow:inset -4px -4px 0 #0006,inset 4px 4px 0 #ffffff14,0 6px 0 #050410}
 .zLaunch:hover,.zLaunch:focus-visible{background:#262448;outline:none;transform:translateY(-2px)}
 .zFace{width:28px;height:22px;background:#151327;border:3px solid #ffd43b;position:relative;flex:none}
 .zFace i{position:absolute;top:5px;width:5px;height:6px;background:#ffd43b;animation:zBlink 4s infinite}
@@ -85,7 +86,7 @@
 @keyframes zBlink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
 .zPing{width:8px;height:8px;background:#ff4f5e;box-shadow:0 0 8px #ff4f5e;animation:zPing 1.4s infinite}
 @keyframes zPing{50%{opacity:.25}}
-.zPanel{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));z-index:9001;width:min(400px,calc(100vw - 28px));height:min(580px,calc(100vh - 90px));display:flex;flex-direction:column;background:rgba(14,13,30,.97);color:#f1ecdc;transform-origin:bottom right;animation:zIn .22s ease-out;border:4px solid #050410;box-shadow:0 6px 0 #050410;font-family:"Pixelify Sans","Courier New",monospace}
+.zPanel{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));z-index:9001;width:min(400px,calc(100vw - 28px));height:min(580px,calc(100vh - 90px));display:flex;flex-direction:column;background:rgba(14,13,30,.97);color:#f1ecdc;transform-origin:bottom right;animation:zIn .22s ease-out;border:4px solid #050410;box-shadow:0 6px 0 #050410;font-family:"Tiny5","Courier New",monospace}
 .zPanel[hidden],.zLaunch[hidden]{display:none}
 @keyframes zIn{from{opacity:0;transform:scale(.9) translateY(10px)}}
 .zHead{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:3px solid #050410;background:#1c1a33}
@@ -97,17 +98,17 @@
 .zLog{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
 .zMsg{max-width:86%;padding:8px 11px;font-family:VT323,"Courier New",monospace;font-size:20px;line-height:1.15;white-space:pre-wrap;word-wrap:break-word;border:3px solid #050410}
 .zMsg.zero{align-self:flex-start;background:#201c3d;box-shadow:3px 3px 0 #050410;border-left-color:#ffd43b}
-.zMsg.zero::before{content:"ZERO";display:block;font-family:"Pixelify Sans",monospace;font-size:12px;font-weight:700;color:#ffd43b;letter-spacing:.08em;margin-bottom:2px}
+.zMsg.zero::before{content:"ZERO";display:block;font-family:"Tiny5",monospace;font-size:12px;font-weight:700;color:#ffd43b;letter-spacing:.08em;margin-bottom:2px}
 .zMsg.you{align-self:flex-end;background:#6fe3ff;color:#050410;box-shadow:3px 3px 0 #050410}
 .zMsg.typing{color:#8f8ab0;font-style:italic}.zMsg.typing span{animation:zPing 1s infinite}
-.zAct{align-self:flex-start;background:#ffd43b;color:#120f02;border:3px solid #050410;box-shadow:0 3px 0 #050410;font-family:"Pixelify Sans",monospace;font-weight:700;font-size:14px;padding:6px 10px;cursor:pointer}
+.zAct{align-self:flex-start;background:#ffd43b;color:#120f02;border:3px solid #050410;box-shadow:0 3px 0 #050410;font-family:"Tiny5",monospace;font-weight:700;font-size:14px;padding:6px 10px;cursor:pointer}
 .zChips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px}
 .zChips button{font-family:VT323,monospace;font-size:16px;background:transparent;color:#8f8ab0;border:2px solid #34315e;padding:1px 8px;cursor:pointer}
 .zChips button:hover{color:#f1ecdc;border-color:#ffd43b}
 .zForm{display:flex;gap:8px;padding:10px 12px;border-top:3px solid #050410;background:#1c1a33}
 .zForm input{flex:1;min-width:0;background:#0b0a18;color:#f1ecdc;border:3px solid #050410;padding:8px 10px;font-family:VT323,monospace;font-size:20px;outline:none}
 .zForm input:focus{border-color:#ffd43b}
-.zForm button{background:#ffd43b;color:#050410;border:3px solid #050410;font-family:"Pixelify Sans",monospace;font-weight:700;font-size:16px;padding:0 14px;cursor:pointer}
+.zForm button{background:#ffd43b;color:#050410;border:3px solid #050410;font-family:"Tiny5",monospace;font-weight:700;font-size:16px;padding:0 14px;cursor:pointer}
 .zForm button:disabled{opacity:.5;cursor:default}
 body.driving .zLaunch,body.driving .zPanel{display:none}
 @media (max-width:1180px){.zOnStation.zLaunch{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 64px)}}
@@ -122,12 +123,12 @@ body.driving .zLaunch,body.driving .zPanel{display:none}
 @media (max-height:500px){.zPanel{height:calc(100dvh - 12px)}.zChips{display:none}.zHead{padding:5px 10px}}
 .zLaunch,.zPanel,.zForm button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 /* memory counter on the button */
-.zN{min-width:22px;height:20px;padding:0 5px;display:grid;place-items:center;background:#ff7ad9;color:#050410;font-family:"Pixelify Sans",monospace;font-size:13px;line-height:1;border:2px solid #050410}
+.zN{min-width:22px;height:20px;padding:0 5px;display:grid;place-items:center;background:#ff7ad9;color:#050410;font-family:"Tiny5",monospace;font-size:13px;line-height:1;border:2px solid #050410}
 .zN[hidden]{display:none}
 .zN.bump{animation:zBump .6s}
 @keyframes zBump{30%{transform:scale(1.5);background:#ffd43b}}
 /* ZERO LEARNED pop-up */
-.zLearn{position:fixed;left:50%;top:max(64px,env(safe-area-inset-top,0px));transform:translate(-50%,-14px);opacity:0;z-index:9002;display:flex;gap:10px;align-items:center;max-width:min(470px,calc(100vw - 24px));padding:8px 12px 8px 9px;background:rgba(14,13,30,.96);border:3px solid #050410;box-shadow:0 0 0 2px #ff7ad9,0 0 26px rgba(255,122,217,.45),0 5px 0 #050410;color:#f1ecdc;pointer-events:none;transition:opacity .25s,transform .35s cubic-bezier(.2,1.4,.4,1);font-family:"Pixelify Sans",monospace}
+.zLearn{position:fixed;left:50%;top:max(64px,env(safe-area-inset-top,0px));transform:translate(-50%,-14px);opacity:0;z-index:9002;display:flex;gap:10px;align-items:center;max-width:min(470px,calc(100vw - 24px));padding:8px 12px 8px 9px;background:rgba(14,13,30,.96);border:3px solid #050410;box-shadow:0 0 0 2px #ff7ad9,0 0 26px rgba(255,122,217,.45),0 5px 0 #050410;color:#f1ecdc;pointer-events:none;transition:opacity .25s,transform .35s cubic-bezier(.2,1.4,.4,1);font-family:"Tiny5",monospace}
 .zLearn.on{opacity:1;transform:translate(-50%,0)}
 .zLearn .zFace{animation:zLook .5s 3 alternate}
 .zLearn small{display:block;font-size:11px;letter-spacing:.14em;color:#ff7ad9}
@@ -135,7 +136,7 @@ body.driving .zLaunch,body.driving .zPanel{display:none}
 .zLearn em{display:block;font-family:VT323,monospace;font-style:normal;font-size:16px;color:#ffd43b;line-height:1.05}
 body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
 /* BRAIN view */
-.zBrainBtn{font-family:"Pixelify Sans",monospace;font-weight:700;font-size:12px;letter-spacing:.06em;background:#ff7ad9;color:#050410;border:2px solid #050410;padding:3px 7px;cursor:pointer;margin-left:auto}
+.zBrainBtn{font-family:"Tiny5",monospace;font-weight:700;font-size:12px;letter-spacing:.06em;background:#ff7ad9;color:#050410;border:2px solid #050410;padding:3px 7px;cursor:pointer;margin-left:auto}
 .zBrainBtn[aria-pressed="true"]{background:#ffd43b}
 .zHead .zTag{margin-left:6px}
 .zBrain{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
@@ -144,7 +145,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
 .zMap .lnk{stroke-width:2.5;fill:none}
 .zMap .lnk.on{stroke-dasharray:6 6;animation:zFlow 1s linear infinite}
 @keyframes zFlow{to{stroke-dashoffset:-12}}
-.zMap text{font-family:"Pixelify Sans",monospace;font-weight:700;font-size:9px;letter-spacing:.06em}
+.zMap text{font-family:"Tiny5",monospace;font-weight:700;font-size:9px;letter-spacing:.06em}
 .zKnow{display:flex;flex-direction:column;gap:6px;flex:none}
 .zKnow div{background:#151327;border:2px solid #050410;border-left:4px solid var(--c);padding:5px 8px}
 .zKnow h4{margin:0 0 2px;font-size:12px;letter-spacing:.1em;color:var(--c)}
@@ -152,7 +153,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
 .zKnow p.no{color:#6f6a92}
 .zPriv{font-family:VT323,monospace;font-size:15px;color:#8f8ab0;margin:2px 0 0}
 /* station card */
-.zCard{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:70px;z-index:7;width:300px;padding:5px 8px 6px;background:rgba(14,13,30,.88);backdrop-filter:blur(6px);border:3px solid #050410;box-shadow:0 0 0 2px #ff7ad966,0 0 22px rgba(255,122,217,.25),0 4px 0 #050410;color:#f1ecdc;cursor:pointer;font-family:"Pixelify Sans",monospace;text-align:left}
+.zCard{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:70px;z-index:7;width:300px;padding:5px 8px 6px;background:rgba(14,13,30,.88);backdrop-filter:blur(6px);border:3px solid #050410;box-shadow:0 0 0 2px #ff7ad966,0 0 22px rgba(255,122,217,.25),0 4px 0 #050410;color:#f1ecdc;cursor:pointer;font-family:"Tiny5",monospace;text-align:left}
 .zCard:hover,.zCard:focus-visible{box-shadow:0 0 0 2px #ff7ad9,0 0 30px rgba(255,122,217,.5),0 4px 0 #050410;outline:none}
 .zCard .t{display:flex;align-items:center;gap:7px;font-size:12px;letter-spacing:.1em;color:#ff7ad9}
 .zCard .t i{width:7px;height:7px;background:#63e08b;box-shadow:0 0 8px #63e08b;animation:zPing 1.6s infinite;flex:none}
@@ -166,7 +167,8 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
 .scene.zooming ~ .zCard,body.leaving .zCard{opacity:0}
 @media (max-width:760px),(max-height:500px){.zCard{display:none}.zLearn{top:max(8px,env(safe-area-inset-top,0px));padding:6px 9px}.zLearn b{font-size:16px}.zLearn em{font-size:14px}.zN{display:none}}
 `;
-  const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+  if (!document.querySelector('link[href*="Tiny5"]')) { const fl = document.createElement("link"); fl.rel = "stylesheet"; fl.href = "https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&display=swap"; document.head.appendChild(fl); }
+  const st = document.createElement("style"); st.textContent = css + ".zLaunch,.zPanel,.zLearn,.zCard{font-synthesis:none}"; document.head.appendChild(st);
   const wrap = document.createElement("div");
   wrap.innerHTML = '<button class="zLaunch" id="zLaunch" aria-controls="zPanel" aria-expanded="false" title="Ask ZERO, the station brain. It remembers what you do in every room."><span class="zFace" aria-hidden="true"><i></i><i></i></span><span class="zTxt">ASK ZERO</span><span class="zN" id="zN" title="Memories" hidden>0</span><span class="zPing" aria-hidden="true"></span></button>' +
     '<section class="zPanel" id="zPanel" aria-label="Chat with ZERO, the station brain" hidden><div class="zHead"><span class="zFace" aria-hidden="true"><i></i><i></i></span><div><b>ZERO</b><small id="zSub">station brain · remembers everything</small></div><button class="zBrainBtn" id="zBrainBtn" aria-pressed="false" title="See everything ZERO knows about you">BRAIN</button><span class="zTag">' + ROOM.toUpperCase() + '</span><button class="zBtnS" id="zForget" title="Wipe ZERO\'s memory of you" aria-label="Wipe memory">&#9851;</button><button class="zBtnS" id="zClose" aria-label="Close chat">&times;</button></div>' +
@@ -177,7 +179,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
   const CKEY = "ssz.zero.chat"; let msgs = []; try { msgs = JSON.parse(sessionStorage.getItem(CKEY)) || []; } catch (e) {}
   const saveChat = () => { try { sessionStorage.setItem(CKEY, JSON.stringify(msgs.slice(-30))); } catch (e) {} };
   const GREET = { station: "Oh great. A visitor. Ask me something, or tell me where you want to go. I remember everything you do on this station, by the way.", overclock: "Back in the arena? I've been watching your fights. Ask me how to beat the boss.", garage: "The Garage. Tell me what to build, or ask how anything here works.", lounge: "The Lounge. I've seen your pool game. Want tips, or want to be roasted?", sky: "Star map. Ask me what's up there, or tell me a city to look from.", };
-  const CHIPS = { station: ["what have I done so far?", "take me somewhere fun", "build me a rocket", "how am I doing?"], overclock: ["how do I beat the boss?", "what's my weakness?", "take me to the garage"], garage: ["build a red sports car", "what can I race?", "what have I built?"], lounge: ["give me a pool tip", "how good am I?", "take me to OVERCLOCK"], sky: ["what's up tonight?", "show me Tokyo's sky", "take me back to the deck"] }[ROOM];
+  const CHIPS = { station: ["what have I done so far?", "zero-g pool with a friend", "build me a rocket", "how am I doing?"], overclock: ["how do I beat the boss?", "what's my weakness?", "take me to the garage"], garage: ["build a red sports car", "what can I race?", "what have I built?"], lounge: ["turn off the gravity", "snooker vs the CPU", "2 player 8-ball", "how good am I?"], sky: ["what's up tonight?", "show me Tokyo's sky", "take me back to the deck"] }[ROOM];
   const QUIPS = {
     fightL: ["Noted. Filed under 'predictable'.", "I'll remember that one forever.", "Your habits are showing.", "The boss and I compared notes."],
     fightW: ["Fine. I'm impressed. Barely.", "Logged. Don't let it go to your head.", "A win? Writing that down before it changes."],
@@ -236,20 +238,48 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
     $("zChips").querySelectorAll("button").forEach((b) => (b.onclick = () => ask(b.textContent)));
   }
   // actions ZERO can take: go to a room, and in the Garage, build something
+  const loungeBits = (a) => a && (a.game || a.opp || a.gravity);
+  const loungeText = (a) => [a.game === "snooker" ? "SNOOKER" : a.game === "8ball" ? "8-BALL" : "", a.opp === "2p" ? "2 PLAYERS" : a.opp ? "VS CPU" + (a.opp !== "adaptive" ? " (" + a.opp.toUpperCase() + ")" : "") : "", a.gravity === "off" ? "ZERO-G" : a.gravity === "on" ? "GRAVITY ON" : ""].filter(Boolean).join(" · ");
   function doAction(a) {
-    if (!a || !HREF[a.go]) return;
+    if (!a) return;
+    // Lounge settings: apply now if we're in the Lounge, otherwise save them for the next visit (or carry them there)
+    if (loungeBits(a)) {
+      const set = { game: a.game, opp: a.opp, gravity: a.gravity };
+      if (ROOM === "lounge" && window.SSZ_LOUNGE) { window.SSZ_LOUNGE.apply(set); open(false); return; }
+      try { localStorage.setItem("ssz.lounge.next", JSON.stringify(set)); } catch (e) {}
+      if (a.go !== "lounge") return;
+    }
+    if (!HREF[a.go]) return;
     let url = BASE + HREF[a.go];
     if (a.go === "garage" && a.build) url += "?part=" + encodeURIComponent(a.build.slice(0, 120));
     if (a.go === "sky" && a.place) url += "?place=" + encodeURIComponent(a.place.slice(0, 80));
+    if (a.go === "lounge" && loungeBits(a)) { const q = new URLSearchParams(); for (const k of ["game", "opp", "gravity"]) if (a[k]) q.set(k, a[k]); url += "?" + q; }
     if (ROOM === "garage" && a.go === "garage" && a.build && window.__garage) { window.__garage.build(a.build); open(false); return; }
     if (ROOM === "sky" && a.go === "sky" && a.place && window.SSZ_SKY) { window.SSZ_SKY.place(a.place); open(false); return; }
     if (a.go === ROOM) return;
     MEM.log("station", "zeroTrip", { to: a.go }, "ZERO took them to " + a.go + (a.build ? " to build " + a.build : a.place ? " to see the sky over " + a.place : ""));
-    if (ROOM === "station" && window.SSZ_GO && !a.build && !a.place) { open(false); window.SSZ_GO(a.go); return; }
+    if (ROOM === "station" && window.SSZ_GO && !a.build && !a.place && !(a.go === "lounge" && loungeBits(a))) { open(false); window.SSZ_GO(a.go); return; }
     document.body.style.transition = "opacity .35s"; document.body.style.opacity = "0"; setTimeout(() => (location.href = url), 380);
   }
   // when the AI is offline, ZERO still understands "take me to the garage" / "build a rocket"
+  function loungeIntent(t) {
+    t = t.toLowerCase(); const a = {};
+    // questions ("how does zero gravity work?", "give me a pool tip") are not commands, unless they ask for a change
+    if (/\b(tip|tips|how|what|why|rules?|explain|teach|good|better|best|score|work|works)\b|\?/.test(t) && !/\b(turn|switch|set|make|put|play|start|rack|open|take|let'?s|want|change|load|begin|launch)\b/.test(t)) return null;
+    if (/\bzero[\s-]?g\b|(anti|zero|no|without|off)[\s-]*grav|grav\w*\s*(off|down)|turn\s+off\s+(the\s+)?grav|float/.test(t)) a.gravity = "off";
+    else if (/grav\w*\s*(on|back)|turn\s+on\s+(the\s+)?grav|normal\s+grav/.test(t)) a.gravity = "on";
+    if (/snooker/.test(t)) a.game = "snooker"; else if (/8[\s-]?ball|eight[\s-]?ball|\bpool\b/.test(t)) a.game = "8ball";
+    if (/2[\s-]?player|two[\s-]?player|friend|pvp|versus (a |my )?(friend|mate)|each other|2p\b/.test(t)) a.opp = "2p";
+    else if (/\b(easy)\b/.test(t) && /cpu|computer|bot|ai\b/.test(t)) a.opp = "easy";
+    else if (/\b(pro|hard)\b/.test(t) && /cpu|computer|bot|ai\b/.test(t)) a.opp = "pro";
+    else if (/\b(cpu|computer|bot|vs ai|against (the )?ai|solo)\b/.test(t)) a.opp = "adaptive";
+    if (!a.gravity && !a.game && !a.opp) return null;
+    if ((a.game || a.opp) && ROOM !== "lounge") a.go = "lounge";
+    if (a.gravity && !a.game && !a.opp && /\b(take|go|bring|open|play|start)\b/.test(t) && ROOM !== "lounge") a.go = "lounge";
+    return a;
+  }
   function localIntent(t, offline) {
+    const li = loungeIntent(t); if (li) return li;
     if (!offline) return null; t = t.toLowerCase();
     const b = t.match(/\b(?:build|make|design)(?: me)?(?: an?| the)? (.{2,60})/); if (b) return { go: "garage", build: b[1].replace(/[^\w\s-]/g, "").trim() };
     if (!/\b(take|go|bring|open|show|play|send|teleport)\b/.test(t)) return null;
@@ -268,14 +298,15 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
         body: JSON.stringify({ messages: msgs.map((m) => ({ role: m.role === "zero" ? "zero" : "user", text: m.text })), memory: MEM.summary(), room: ROOM }) });
       clearTimeout(to); const d = await r.json().catch(() => ({})); d0 = d; reply = d.reply || ""; action = d.action || null;
     } catch (e) {}
-    if (!action) action = localIntent(text, !reply || d0.source === "offline");
+    if (!action || (action.go === "lounge" && !loungeBits(action))) { const li = localIntent(text, !reply || d0.source === "offline"); if (li) action = Object.assign({}, action || {}, li); }
     if (!reply) reply = "I'd roast you, but my brain is offline. Lucky you. Try again in a bit.";
     t.remove(); msgs.push({ role: "zero", text: reply, room: ROOM }); saveChat(); MEM.log(ROOM, "chat", {}, null);
     const b = bubble("zero", ""); let i = 0;
     const step = () => { i = Math.min(reply.length, i + 3); b.textContent = reply.slice(0, i); log.scrollTop = log.scrollHeight;
       if (i < reply.length) setTimeout(step, 14);
       else { busy = false; send.disabled = false; L.classList.remove("zThinking"); (matchMedia("(pointer: coarse)").matches || inp.focus({ preventScroll: true }));
-        if (action && HREF[action.go]) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = action.build ? "BUILD “" + action.build.toUpperCase().slice(0, 30) + "” ▶" : action.place ? "SHOW ME THE SKY OVER " + action.place.toUpperCase().slice(0, 24) + " ▶" : "TAKE ME TO " + ({ station: "THE DECK", overclock: "OVERCLOCK", garage: "THE GARAGE", lounge: "THE LOUNGE", sky: "THE STAR MAP" }[action.go]) + " ▶"; go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => { if (document.body.contains(go)) doAction(action); }, 1600); } } };
+        if (action && !HREF[action.go] && loungeBits(action)) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = (ROOM === "lounge" ? "SET IT: " : "SAVED FOR YOUR NEXT GAME: ") + loungeText(action) + (ROOM === "lounge" ? " \u25B6" : " \u2713"); go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => doAction(action), ROOM === "lounge" ? 1200 : 0); }
+        if (action && HREF[action.go]) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = action.go === "lounge" && loungeBits(action) ? "TO THE LOUNGE: " + loungeText(action) + " \u25B6" : action.build ? "BUILD “" + action.build.toUpperCase().slice(0, 30) + "” ▶" : action.place ? "SHOW ME THE SKY OVER " + action.place.toUpperCase().slice(0, 24) + " ▶" : "TAKE ME TO " + ({ station: "THE DECK", overclock: "OVERCLOCK", garage: "THE GARAGE", lounge: "THE LOUNGE", sky: "THE STAR MAP" }[action.go]) + " ▶"; go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => { if (document.body.contains(go)) doAction(action); }, 1600); } } };
     step();
   }
   function open(o) { P.hidden = !o; L.hidden = o; L.setAttribute("aria-expanded", String(o)); if (o) { render(); setTimeout(() => (matchMedia("(pointer: coarse)").matches || inp.focus({ preventScroll: true })), 60); const ping = L.querySelector(".zPing"); if (ping) ping.remove(); } else L.focus({ preventScroll: true }); }

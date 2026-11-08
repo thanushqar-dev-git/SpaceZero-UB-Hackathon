@@ -6,9 +6,10 @@
 <title>Zero Lounge · Space Station Zero</title>
 <meta name="description" content="The station lounge: 8-ball pool and snooker against the computer or a friend.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=VT323&family=Silkscreen:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
 <style>
-:root{--ink:#0b0814;--panel:#171228;--edge:#000;--text:#f4ecdf;--dim:#9f97c2;--pink:#ff7ad9;--cyan:#6fe3ff;--gold:#ffd43b;--green:#63e08b;--red:#ff4f5e;--pix:"Pixelify Sans",monospace;--crt:"VT323",monospace;--sk:"Silkscreen",monospace;color-scheme:dark}
+html{font-synthesis:none}
+:root{--ink:#0b0814;--panel:#171228;--edge:#000;--text:#f4ecdf;--dim:#9f97c2;--pink:#ff7ad9;--cyan:#6fe3ff;--gold:#ffd43b;--green:#63e08b;--red:#ff4f5e;--pix:"Tiny5",monospace;--crt:"VT323",monospace;--sk:"Silkscreen",monospace;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--ink);color:var(--text);font-family:var(--pix);overflow:hidden}
 body{background:radial-gradient(ellipse at 50% 0%,#3a1747 0%,transparent 55%),radial-gradient(ellipse at 15% 100%,#0f2a3a 0%,transparent 50%),radial-gradient(ellipse at 85% 100%,#2a0f2e 0%,transparent 50%),repeating-linear-gradient(90deg,#120c1d 0 46px,#140e21 46px 92px),var(--ink)}
@@ -568,6 +569,20 @@ paintBtns();paintMenu();fit();
 // a demo rack behind the menu
 setupTable(mode);if(mode==="8ball")rackPool();else rackSnooker();
 requestAnimationFrame(frame);
+/* ZERO, the station brain, can set the Lounge up: gravity on or off, 8-ball or snooker, CPU or 2 players.
+   It arrives as ?game=&opp=&gravity= (when ZERO walks you here) or as a saved request (asked for on another deck). */
+function zeroSetup(a){
+  if(!a)return;const txt=[],newRack=!!(a.game||a.opp);
+  if(a.game==="8ball"||a.game==="snooker"){mode=a.game;store.set("lounge.mode",mode);txt.push(mode==="8ball"?"8-ball":"snooker")}
+  if(["adaptive","easy","pro","2p"].includes(a.opp)){opp=a.opp;store.set("lounge.opp",opp);txt.push(opp==="2p"?"2 players":"vs CPU ("+opp+")")}
+  paintMenu();
+  if(newRack){$("over").hidden=true;newGame()}
+  if(a.gravity==="on"||a.gravity==="off"){if(GRAV!==(a.gravity==="on"))setGravity(a.gravity==="on");txt.push(a.gravity==="off"?"zero gravity":"gravity on")}
+  if(txt.length)setTimeout(()=>say("ZERO set it up: "+txt.join(" · ")+"."),newRack?1200:200)}
+window.SSZ_LOUNGE={apply:zeroSetup,state:()=>({game:mode,opp,gravity:GRAV?"on":"off",playing:!!(G&&!G.over)})};
+try{const q=new URLSearchParams(location.search),fromUrl={};for(const k of["game","opp","gravity"])if(q.get(k))fromUrl[k]=q.get(k);
+  let pend=null;try{pend=JSON.parse(localStorage.getItem("ssz.lounge.next"));localStorage.removeItem("ssz.lounge.next")}catch(e){}
+  const all=Object.assign({},pend||{},fromUrl);if(Object.keys(all).length){setTimeout(()=>zeroSetup(all),350);if(location.search)history.replaceState(null,"",location.pathname)}}catch(e){}
 window.__lounge={state:()=>G,balls:()=>balls,newGame:(m,o)=>{mode=m;opp=o;newGame()},shoot:(a,p)=>shoot(a,p),place:(x,y)=>{const c=cueBall();c.x=x;c.y=y;G.state="aim"},best:()=>bestShot(cueBall().x,cueBall().y)};
 })();
 </script>
