@@ -234,7 +234,7 @@
     easy: { name: "EASY", desc: "Slow attacks. The boss guesses a lot.", noise1: .65, noise: .3, startPhase: 1, hp: .8, pdmg: .7, atk: 1.25, warn: 1.25, retune: null, adapt: .6, wallDown: 1.3 },
     normal: { name: "NORMAL", desc: "The original fight.", noise1: null, noise: null, startPhase: 1, hp: 1, pdmg: 1, atk: 1, warn: 1, retune: null, adapt: 1, wallDown: 1 },
     hard: { name: "HARD", desc: "No random guesses. It re-reads you every shot.", noise1: 0, noise: 0, startPhase: 1, hp: 1.2, pdmg: 1.15, atk: .85, warn: .9, retune: 1.1, adapt: 1.35, wallDown: .8 },
-    perfect: { name: "PERFECT AI", desc: "Predicts every move from shot one. Be truly random or lose.", noise1: 0, noise: 0, startPhase: 2, hp: 1.35, pdmg: 1.3, atk: .72, warn: .8, retune: 0, adapt: 1.8, wallDown: .6 },
+    perfect: { name: "RAGEBAIT", desc: "It reads every move from shot one and trash-talks you nonstop. Stay calm, stay random.", noise1: 0, noise: 0, startPhase: 2, hp: 1.35, pdmg: 1.3, atk: .72, warn: .8, retune: 0, adapt: 1.8, wallDown: .6 },
   };
   const DIFF_ORDER = ["easy", "normal", "hard", "perfect"];
   const CKEY = "overclock.campaign.v1";
@@ -1580,7 +1580,7 @@
       favoriteCombo: favCombo(),
       bossAccuracy: B.guesses ? Math.round((B.right / B.guesses) * 100) : 0,
       favoriteDodge: anyDodge ? ["TOP", "MIDDLE", "BOTTOM"][dodgeFav] : undefined,
-      combosLanded: S.combosLanded,
+      combosLanded: S.combosLanded, ragebait: RUN.diff === "perfect" || undefined,
     };
   }
 
@@ -1633,9 +1633,10 @@
     if (DEMO.on) return demoSay(event);
     const now = Date.now();
     if (AUD.talk === "off" && event !== "win" && event !== "lose") return;
-    const gap = AUD.talk === "less" ? 16000 : 7000, chance = AUD.talk === "less" ? .3 : .6;
+    const rage = RUN.diff === "perfect"; // ragebait mode: the boss never shuts up
+    const gap = rage ? 5000 : AUD.talk === "less" ? 16000 : 7000, chance = rage ? .85 : AUD.talk === "less" ? .3 : .6;
     if (!MAJOR.has(event) && (now - talkBusy < gap || Math.random() > chance)) return; // small moments: only now and then
-    if (AUD.talk === "less" && MAJOR.has(event) && event !== "start" && event !== "win" && event !== "lose" && now - talkBusy < 6000) return;
+    if (!rage && AUD.talk === "less" && MAJOR.has(event) && event !== "start" && event !== "win" && event !== "lose" && now - talkBusy < 6000) return;
     talkBusy = now;
     const st = stats(event);
     const bank = LINES_BY_BOSS[BN()] || LINES_BY_BOSS["HEX-9"];
@@ -1915,7 +1916,25 @@
     const L = $("lobby"); L.hidden = false; L.classList.remove("in"); void L.offsetWidth; L.classList.add("in");
     setTimeout(() => { try { $("lbPlay").focus({ preventScroll: true }); } catch (e) {} }, 50);
   }
-  $("lbPlay").onclick = () => openGalaxy();
+  // first time: a 3-step "how to play" card, then the galaxy map
+  const HOWKEY = "overclock.howto.v1";
+  function howTo(next) {
+    $("lobby").hidden = true; if (S) S.mode = "title";
+    card('<h2>HOW TO PLAY</h2><p>Three things. That\'s all you need.</p><div class="how3">' +
+      '<div class="h3s"><b>1</b><h3>ATTACK</h3><p>Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or tap <span style="color:var(--laser)">LASER</span>, <span style="color:var(--missile)">MISSILE</span> or <span style="color:var(--emp)">EMP</span>.</p></div>' +
+      '<div class="h3s"><b>2</b><h3>MIX IT UP</h3><p>The boss learns your favourite attack and builds a wall against it. Hit the wall with a <em>different</em> attack, then blast the boss.</p></div>' +
+      '<div class="h3s"><b>3</b><h3>DODGE</h3><p>A red lane means fire is coming. Press <kbd>W</kbd> <kbd>S</kbd> or tap the lane to move.</p></div></div>' +
+      '<p class="small">Combos, the mega beam, the shield and power-ups are bonuses. You will find them as you play.</p>' +
+      '<div class="row"><button class="start px" id="howGo">' + (next ? "GOT IT, LET'S GO" : "GOT IT") + '</button>' + (next ? "" : '<button class="btn2 px" id="howBack">BACK</button>') + "</div>");
+    try { localStorage.setItem(HOWKEY, "1"); } catch (e) {}
+    $("howGo").onclick = () => { audio(); tone(660, .08, "square", .04); next ? next() : title(); };
+    if ($("howBack")) $("howBack").onclick = title;
+    setTimeout(() => { try { $("howGo").focus({ preventScroll: true }); } catch (e) {} }, 30);
+  }
+  let seenHow = false; try { seenHow = !!localStorage.getItem(HOWKEY); } catch (e) {}
+  $("lbPlay").onclick = () => { if (!seenHow) { seenHow = true; howTo(openGalaxy); } else openGalaxy(); };
+  $("lbHow").onclick = () => { audio(); howTo(null); };
+  $("lbMore").onclick = () => { const x = $("lbExtra"), open = x.hidden; x.hidden = !open; $("lbMore").setAttribute("aria-expanded", String(open)); $("lbMore").innerHTML = open ? "LESS &#9652;" : "MORE &#9662;"; };
   $("lbHangar").onclick = () => { $("lobby").hidden = true; openHangar(); };
   $("lbLoadout").onclick = () => { $("lobby").hidden = true; openLoadout(false); };
   $("lbDay").onclick = () => { setDay(!DAY); $("lbDay").textContent = DAY ? "NIGHT MODE" : "DAY MODE"; };

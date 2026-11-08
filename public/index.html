@@ -136,6 +136,43 @@ footer{display:none}
 @media (max-width:760px){.hud .lv span.opt{display:none}.room b{font-size:12px}.room{padding:6px 10px 6px 6px}.rooms{gap:6px}}
 @media (max-width:520px){.rooms{flex-wrap:wrap;justify-content:center;width:96vw}.hud .lv{display:none}header h1{font-size:18px}.room .k{display:none}}
 @media (prefers-reduced-motion:reduce){header h1.glitch,.hud .dot{animation:none}.boot{display:none}}
+
+/* ---------- ZERO: the station's sassy chat AI ---------- */
+.zLaunch{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));z-index:40;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;background:var(--deck);color:var(--text);font-family:var(--pix);font-weight:700;font-size:17px;letter-spacing:.04em;cursor:pointer}
+.zLaunch:hover,.zLaunch:focus-visible{background:var(--deck-2);outline:none;transform:translateY(-2px)}
+.zLaunch .zFace,.zHead .zFace{width:28px;height:22px;background:#151327;border:3px solid var(--emp);position:relative;flex:none}
+.zFace i{position:absolute;top:5px;width:5px;height:6px;background:var(--emp);animation:zBlink 4s infinite}
+.zFace i:first-child{left:4px}.zFace i:last-child{right:4px}
+.zFace::after{content:"";position:absolute;left:6px;right:6px;bottom:3px;height:2px;background:var(--emp);transform:skewY(-8deg)}
+@keyframes zBlink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.zLaunch .zPing{width:8px;height:8px;background:var(--hurt);box-shadow:0 0 8px var(--hurt);animation:zPing 1.4s infinite}
+@keyframes zPing{50%{opacity:.25}}
+.zPanel{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));z-index:41;width:min(400px,calc(100vw - 28px));height:min(560px,calc(100vh - 90px));display:flex;flex-direction:column;background:rgba(14,13,30,.97);color:var(--text);transform-origin:bottom right;animation:zIn .22s ease-out}
+.zPanel[hidden],.zLaunch[hidden]{display:none}
+@keyframes zIn{from{opacity:0;transform:scale(.9) translateY(10px)}}
+.zHead{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:3px solid var(--edge);background:var(--deck)}
+.zHead b{font-family:var(--pix);font-size:18px;letter-spacing:.05em}
+.zHead small{display:block;font-family:var(--crt);font-size:16px;color:var(--dim);line-height:1}
+.zHead .zTag{margin-left:auto;font-family:var(--crt);font-size:15px;color:var(--edge);background:var(--hurt);padding:1px 6px}
+.zClose{background:none;border:0;color:var(--text);font-family:var(--pix);font-size:22px;line-height:1;cursor:pointer;padding:2px 4px}
+.zClose:hover{color:var(--emp)}
+.zLog{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
+.zMsg{max-width:86%;padding:8px 11px;font-family:var(--crt);font-size:20px;line-height:1.15;white-space:pre-wrap;word-wrap:break-word;border:3px solid var(--edge)}
+.zMsg.zero{align-self:flex-start;background:#201c3d;box-shadow:3px 3px 0 var(--edge);border-left-color:var(--emp)}
+.zMsg.zero::before{content:"ZERO";display:block;font-family:var(--pix);font-size:12px;font-weight:700;color:var(--emp);letter-spacing:.08em;margin-bottom:2px}
+.zMsg.you{align-self:flex-end;background:var(--laser);color:var(--edge);box-shadow:3px 3px 0 var(--edge)}
+.zMsg.typing{color:var(--dim);font-style:italic}
+.zMsg.typing span{animation:zPing 1s infinite}
+.zChips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px}
+.zChips button{font-family:var(--crt);font-size:16px;background:transparent;color:var(--dim);border:2px solid #34315e;padding:1px 8px;cursor:pointer}
+.zChips button:hover{color:var(--text);border-color:var(--emp)}
+.zForm{display:flex;gap:8px;padding:10px 12px;border-top:3px solid var(--edge);background:var(--deck)}
+.zForm input{flex:1;min-width:0;background:#0b0a18;color:var(--text);border:3px solid var(--edge);padding:8px 10px;font-family:var(--crt);font-size:20px;outline:none}
+.zForm input:focus{border-color:var(--emp)}
+.zForm button{background:var(--emp);color:var(--edge);border:3px solid var(--edge);font-family:var(--pix);font-weight:700;font-size:16px;padding:0 14px;cursor:pointer}
+.zForm button:disabled{opacity:.5;cursor:default}
+@media (max-width:1180px){.zLaunch{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 132px)}}
+@media (max-width:640px){.zLaunch span.zTxt{display:none}.zPanel{height:calc(100vh - 80px)}}
 </style>
 </head>
 <body>
@@ -756,6 +793,43 @@ const START_HASH=location.hash;
 addEventListener("pageshow",e=>{if(e.persisted)reset()});
 reset();requestAnimationFrame(frame);
 if(!/telescope|console|radio|garage/.test(START_HASH))setTimeout(()=>{if(!busy&&bubble.hidden)say("Hi! Walk me with A and D (or click things). Or grab me!",3800)},1400);
+})();
+</script>
+
+<button class="zLaunch px" id="zLaunch" aria-controls="zPanel" aria-expanded="false" title="Chat with ZERO, the station AI (it will judge you)"><span class="zFace" aria-hidden="true"><i></i><i></i></span><span class="zTxt">ASK ZERO</span><span class="zPing" aria-hidden="true"></span></button>
+<section class="zPanel px" id="zPanel" aria-label="Chat with ZERO, the station AI" hidden>
+  <div class="zHead"><span class="zFace" aria-hidden="true"><i></i><i></i></span><div><b>ZERO</b><small>station AI · zero patience</small></div><span class="zTag">ROAST MODE</span><button class="zClose" id="zClose" aria-label="Close chat">&times;</button></div>
+  <div class="zLog" id="zLog" role="log" aria-live="polite"></div>
+  <div class="zChips" id="zChips"></div>
+  <form class="zForm" id="zForm" autocomplete="off"><input id="zIn" maxlength="400" placeholder="Ask something. Make it good." aria-label="Message ZERO"><button id="zSend">SEND</button></form>
+</section>
+<script>
+// ZERO: roasts your question, then actually answers it (Gemini on the server; a few canned lines if it's offline)
+(function(){
+  const $=(id)=>document.getElementById(id), L=$("zLaunch"), P=$("zPanel"), log=$("zLog"), inp=$("zIn"), send=$("zSend");
+  const KEY="ssz.zero.chat"; let msgs=[]; try{msgs=JSON.parse(sessionStorage.getItem(KEY))||[]}catch(e){}
+  const save=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(msgs.slice(-30)))}catch(e){}};
+  const GREET=["Oh great. A visitor. Go on, ask me something. Try not to make it embarrassing.","Welcome aboard. I'm ZERO. I answer questions and judge the people asking them.","Another human. Fine. Ask away, I'll pretend to be impressed."];
+  const CHIPS=["what is this place?","how do I beat OVERCLOCK?","is the sky real?","what does the garage do?","tell me a space fact"];
+  function bubble(role,text){const d=document.createElement("div");d.className="zMsg "+role;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+  function render(){log.innerHTML="";if(!msgs.length)msgs.push({role:"zero",text:GREET[Math.floor(Math.random()*GREET.length)]});msgs.forEach(m=>bubble(m.role,m.text));$("zChips").innerHTML=msgs.length<3?CHIPS.map(c=>'<button type="button">'+c+"</button>").join(""):"";$("zChips").querySelectorAll("button").forEach(b=>b.onclick=()=>ask(b.textContent))}
+  let busy=false;
+  async function ask(text){
+    text=String(text||"").trim();if(!text||busy)return;busy=true;send.disabled=true;inp.value="";
+    msgs.push({role:"you",text});save();bubble("you",text);$("zChips").innerHTML="";
+    const t=bubble("zero typing","");t.innerHTML='judging your question<span>...</span>';
+    let reply="";
+    try{const ctrl=new AbortController(),to=setTimeout(()=>ctrl.abort(),25000);
+      const r=await fetch("/api/zero-chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:msgs.map(m=>({role:m.role==="zero"?"zero":"user",text:m.text}))}),signal:ctrl.signal});
+      clearTimeout(to);const d=await r.json().catch(()=>({}));reply=d.reply||"";}catch(e){}
+    if(!reply)reply="I'd roast you, but my brain is offline. Lucky you. Try again in a bit.";
+    t.remove();msgs.push({role:"zero",text:reply});save();
+    const b=bubble("zero","");let i=0;const step=()=>{i=Math.min(reply.length,i+3);b.textContent=reply.slice(0,i);log.scrollTop=log.scrollHeight;if(i<reply.length)setTimeout(step,14);else{busy=false;send.disabled=false;inp.focus({preventScroll:true})}};step();
+  }
+  function open(o){P.hidden=!o;L.hidden=o;L.setAttribute("aria-expanded",String(o));if(o){render();setTimeout(()=>inp.focus({preventScroll:true}),60);const ping=L.querySelector(".zPing");if(ping)ping.remove()}else L.focus({preventScroll:true})}
+  L.onclick=()=>open(true);$("zClose").onclick=()=>open(false);
+  $("zForm").onsubmit=(e)=>{e.preventDefault();ask(inp.value)};
+  P.addEventListener("keydown",(e)=>{e.stopPropagation();if(e.key==="Escape")open(false)});
 })();
 </script>
 </body>

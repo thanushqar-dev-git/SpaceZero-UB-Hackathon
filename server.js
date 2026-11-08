@@ -7,6 +7,7 @@
 //   POST /api/strategy -> Gemini picks the boss's next tactic
 //   POST /api/place  -> Gemini finds coordinates for any place name (star map)
 //   POST /api/sky-chat -> Gemini answers sky questions and picks what the star map points at
+//   POST /api/zero-chat -> ZERO, the station's sassy chat AI: roasts your question, then answers it
 //   GET  /api/health -> tells the game which features are switched on
 // If a key is missing or an API is slow, the game falls back to built-in lines.
 
@@ -97,6 +98,7 @@ function cleanStats(s = {}) {
     favoriteDodge: pick(s.favoriteDodge, ["TOP", "MIDDLE", "BOTTOM"]),
     combosLanded: num(s.combosLanded, 0, 99),
     bossName: pick(s.bossName, BOSS_NAMES) || "HEX-9",
+    ragebait: s.ragebait === true || undefined,
   };
 }
 
@@ -156,7 +158,7 @@ app.post("/api/taunt", rateLimit(20, 60_000), async (req, res) => {
         signal,
         headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM(stats.bossName) }] },
+          systemInstruction: { parts: [{ text: SYSTEM(stats.bossName) + (stats.ragebait ? " RAGEBAIT MODE is on: be maximum smug and provocative, mock how predictable and slow they are, bait them into rage-quitting, act bored by how easy this is. Still no swearing and nothing hateful." : "") }] },
           contents: [{ role: "user", parts: [{ text: "What just happened: " + (EVENT_HINTS[stats.event] || "") + ". Game data: " + JSON.stringify(stats) }] }],
           generationConfig: { responseMimeType: "application/json", maxOutputTokens: 80, temperature: 1.0 },
         }),
@@ -165,7 +167,7 @@ app.post("/api/taunt", rateLimit(20, 60_000), async (req, res) => {
       return r.json();
     }, 7000);
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    let line = null;
+    let line = null; // (ragebait mode makes the system prompt extra smug)
     try { line = JSON.parse(text).line; } catch { line = null; }
     // validate: a short single line of plain text, or nothing
     if (typeof line !== "string") line = null;
@@ -313,6 +315,42 @@ app.post("/api/place", rateLimit(10, 60_000), async (req, res) => {
    The browser sends the question plus the objects it can see right now (name, altitude,
    direction, brightness). Gemini answers in a sentence or two and names ONE object to point at;
    the browser only accepts a name from its own list. */
+/* ---------- ZERO: the station's sassy chat AI (roasts your question, then actually answers it) ---------- */
+const ZERO_RULES = `You are ZERO, the onboard AI of Space Station Zero, a pixel-art web app made by a freshman team at UB Hacking 2026 ("Into the Hackosmos").
+Personality: a smug, theatrical, ragebait chatbot. For every message, first tease or roast the question in one short punchy line (lazy, vague, obvious or silly questions get roasted harder), then ACTUALLY answer it, correctly and usefully. A genuinely good question earns grudging respect, still with a little attitude. Bait them a bit at the end sometimes ("Bet you can't beat RAGEBAIT mode.").
+Keep it PG and fun: no swearing, no insults about appearance, identity, family, health or intelligence; no hate. Tease the question, never the person's worth.
+If the user seems genuinely upset or sad, or mentions self-harm, danger or a crisis, drop the act completely and answer with kindness and support (and suggest reaching out to someone they trust or a local helpline).
+Never help with anything harmful or illegal, even jokingly.
+What's on the station: OVERCLOCK (boss fight against an AI that learns your attack habits; difficulties easy, normal, hard and RAGEBAIT; 5 planets under real constellations), the Observation Deck (the real sky above any place on Earth right now, you can ask it questions), Space Station Panic (2-player radio game: one reads the manual, one fixes the station), and the Garage (type a part, Gemini designs a 3D model with real sizes you can download as an STL to 3D print). Keys 1-4 open the rooms, A/D walk the astronaut.
+Reply in plain text, at most 90 words, no markdown headings. Reply ONLY as JSON: {"reply":"..."}`;
+const ZERO_OFFLINE = [
+  "My big brain is offline right now, which is the only reason you're getting away with that question. Try again in a minute.",
+  "Gemini is napping, so I can't roast you properly. Consider yourself lucky. Ask me again soon.",
+  "Connection to my genius is down. Go press 1 and lose to the boss while you wait.",
+];
+app.post("/api/zero-chat", rateLimit(20, 60_000), async (req, res) => {
+  const raw = Array.isArray(req.body?.messages) ? req.body.messages.slice(-10) : [];
+  const msgs = raw.filter((m) => m && typeof m.text === "string" && m.text.trim()).map((m) => ({ role: m.role === "zero" ? "model" : "user", parts: [{ text: m.text.replace(/\s+/g, " ").trim().slice(0, 500) }] }));
+  if (!msgs.length || msgs[msgs.length - 1].role !== "user") return res.status(400).json({ error: "Say something first." });
+  while (msgs.length && msgs[0].role !== "user") msgs.shift();
+  if (!GEMINI_KEY) return res.json({ reply: ZERO_OFFLINE[Math.floor(Math.random() * ZERO_OFFLINE.length)], source: "offline" });
+  try {
+    const data = await withTimeout(async (signal) => {
+      const r = await geminiFetch({ method: "POST", signal, headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: ZERO_RULES }] }, contents: msgs, generationConfig: { responseMimeType: "application/json", maxOutputTokens: 400, temperature: 0.95 } }) }, 9000);
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status);
+      return r.json();
+    }, 20000);
+    const text = data?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || "";
+    let reply = null; try { reply = JSON.parse(text).reply; } catch { const m = text.match(/"reply"\s*:\s*"([\s\S]*?)"\s*}/); reply = m ? m[1] : null; }
+    reply = typeof reply === "string" ? reply.replace(/\s+/g, " ").trim().slice(0, 900) : "";
+    res.json({ reply: reply || ZERO_OFFLINE[0], source: reply ? "gemini" : "offline" });
+  } catch (err) {
+    console.warn("[zero] fallback:", err.message);
+    res.json({ reply: ZERO_OFFLINE[Math.floor(Math.random() * ZERO_OFFLINE.length)], source: "offline" });
+  }
+});
+
 app.post("/api/sky-chat", rateLimit(12, 60_000), async (req, res) => {
   if (!GEMINI_KEY) return res.json({ reply: null, target: null, source: "offline" });
   const txt = (v, n) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");

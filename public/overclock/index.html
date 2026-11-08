@@ -72,26 +72,23 @@
       <div class="shieldNow" id="shieldNow">Wall: building...</div>
     </div>
     <div class="box">
-      <h3>Which predictor reads you best</h3>
-      <div class="experts" id="experts"></div>
-    </div>
-    <div class="box">
-      <h3>How you move</h3>
-      <div class="mind" id="moveRead">Learning how you dodge...</div>
+      <h3>What it's thinking</h3>
+      <div class="mind" id="mind">Phase 1: watching you. Guessing at random.</div>
     </div>
     <div class="box plan">
       <h3>Battle plan <b id="planSrc" class="off">built-in planner</b></h3>
       <div class="planName" id="planName">Watching you...</div>
       <div class="mind" id="planWhy">It picks a new tactic every few seconds based on your habits.</div>
     </div>
-    <div class="box">
+    <details class="box">
+      <summary>More brain stats</summary>
+      <h3>Which predictor reads you best</h3>
+      <div class="experts" id="experts"></div>
+      <h3>How you move</h3>
+      <div class="mind" id="moveRead">Learning how you dodge...</div>
       <h3>Combos it has memorized</h3>
       <div class="mind" id="memo">None yet. Fire a combo with 4, 5 or 6.</div>
-    </div>
-    <div class="box">
-      <h3>What it's thinking</h3>
-      <div class="mind" id="mind">Phase 1: watching you. Guessing at random.</div>
-    </div>
+    </details>
     <details class="box">
       <summary>Scoreboard</summary>
       <div class="stat"><span>Your hits</span><b id="sHit">0</b></div>
@@ -146,15 +143,19 @@
     <button class="lbPlay" id="lbPlay">PLAY</button>
     <p class="lbHint">press <b>Enter</b> to launch</p>
     <div class="lbMenu">
-      <button class="btn2 px lbDemo" id="lbDemo" title="Cyberattack demo: an AI defense learns a hacker's habits">DEMO</button>
-      <button class="btn2 px" id="lbHangar">HANGAR</button>
-      <button class="btn2 px" id="lbLoadout">COMBO LOADOUT</button>
+      <button class="btn2 px lbHow" id="lbHow">HOW TO PLAY</button>
       <button class="btn2 px" id="lbSettings">SETTINGS</button>
+      <button class="btn2 px" id="lbMore" aria-expanded="false">MORE &#9662;</button>
+      <a class="btn2 px" href="../index.html#console">&#9664; STATION</a>
+    </div>
+    <div class="lbMenu lbExtra" id="lbExtra" hidden>
+      <button class="btn2 px lbDemo" id="lbDemo" title="Cyberattack demo: an AI defense learns a hacker's habits">WATCH A DEMO</button>
+      <button class="btn2 px" id="lbHangar">PICK DRONE &amp; BOSS</button>
+      <button class="btn2 px" id="lbLoadout">COMBO LOADOUT</button>
       <button class="btn2 px" id="lbDay">DAY MODE</button>
-      <a class="btn2 px" href="../index.html#console">&#9664; BACK TO STATION</a>
     </div>
     <div class="lbKeys">
-      <span><b>1 2 3</b> attack</span><span><b>hold 1</b> mega beam</span><span><b>W S</b> dodge</span><span><b>4 5 6</b> combos</span><span><b>SPACE</b> shield</span><span><b>P</b> loadout</span><span><b>M</b> music</span><span><b>WALL</b> break it, then hit the boss</span>
+      <span><b>1 2 3</b> attack</span><span><b>W S</b> dodge</span><span><b>MIX IT UP</b> it learns your favourite</span>
     </div>
     <p class="lbAi" id="aiHint"></p>
     <p class="lbSky" id="lbSky"></p>
