@@ -504,6 +504,7 @@ document.getElementById("driveBtn").addEventListener("click", async () => {
   document.body.classList.add("driving"); controls.enabled = false; try { document.activeElement && document.activeElement.blur(); } catch (e) {}
   DRIVE = createDrive({ renderer, source: model.userData.inner, name: SPEC.name, kind: kindOf(SPEC.template), envTexture: scene.environment, spec: SPEC,
     onExit: () => { DRIVE = null; document.body.classList.remove("driving"); controls.enabled = true; resize(); } });
+  try { window.SSZ_MEM && SSZ_MEM.log("garage", "drive", { name: SPEC.name }, "took the " + SPEC.name + " for a test drive"); } catch (e) {}
 });
 function toast(t, ok) { const el = $("toast"); el.textContent = t; el.className = "toast on" + (ok ? " ok" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => (el.className = "toast"), 3200); }
 function statusLog(lines, title) { $("stTitle").textContent = title || "DESIGNING"; $("stLog").textContent = lines.join("\n"); $("status").classList.add("on"); }
@@ -532,6 +533,7 @@ async function build(prompt) {
   SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false");
   const { size, center } = buildModel(spec); frame(spec, size, center); showSheet(spec, source, size);
   buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
+  try { window.SSZ_MEM && SSZ_MEM.log("garage", "build", { name: spec.name }, "built a " + spec.name + " in the Garage (asked for \"" + prompt.slice(0, 40) + "\")"); } catch (e) {}
   if (source === "gemini") toast((reviewed ? "Designed and double-checked by Gemini: " : "Designed by Gemini: ") + spec.name, true);
   busy = false; $("go").disabled = false;
   try { const u = new URL(location.href); if (u.searchParams.has("part")) { u.searchParams.delete("part"); history.replaceState(null, "", u); } } catch (e) {}
@@ -634,5 +636,6 @@ if (first) build(first); // otherwise the bay starts empty
 requestAnimationFrame(loop);
 window.__garage = { build, quick, drive: () => document.getElementById("driveBtn").click(), driveState: () => DRIVE, combo: (id, params, extras) => { const spec = makeFromTemplate(id, params || {}); spec.attachments = (extras || []).map((e) => ({ spec: makeFromTemplate(e.template, e.params || {}), place: e.place })); SPEC = spec; explode = explodeWant = 0; const { size, center } = buildModel(spec); frame(spec, size, center, true); showSheet(spec, "template", size); buildT = 99; return { size: [size.x, size.y, size.z].map(Math.round) }; }, tpl: (id, params) => { const spec = makeFromTemplate(id, params || {}); SPEC = spec; explode = explodeWant = 0; const { size, center } = buildModel(spec); frame(spec, size, center, true); showSheet(spec, "template", size); buildT = 99; return { size: [size.x, size.y, size.z].map(Math.round), n: spec.parts.length }; }, spec: () => SPEC, cam: () => ({ d: Math.round(camera.position.distanceTo(controls.target)), tween: !!camTween }) };
 </script>
+<script src="../zero.js"></script>
 </body>
 </html>

@@ -2157,6 +2157,15 @@
       $("go").onclick = () => { if (next) RUN.planet++; begin(); }; $("gx").onclick = openGalaxy; $("lb").onclick = title;
     }, E.dur * 1000);
   }
+  // tell the station brain (ZERO) how the fight went
+  function remember(won, kind) {
+    try {
+      if (DEMO.on || !window.SSZ_MEM) return;
+      const st = stats(won ? "win" : "lose"), P = PLANETS[RUN.planet];
+      SSZ_MEM.log("overclock", "fight", { won, planet: P.name, boss: BN(), diff: DF().name, fav: st.favoriteAttack, favPct: st.favoritePercent, bossAcc: st.bossAccuracy, dodge: st.favoriteDodge, you: Math.round(S.you) },
+        (won ? (kind === "clutch" ? "barely beat " : "crushed ") : (kind === "owned" ? "got owned by " : "narrowly lost to ")) + BN() + " on " + P.name + " (" + DF().name + "), leaning on " + st.favoriteAttack + " " + st.favoritePercent + "% of the time; the boss read them " + st.bossAccuracy + "% right");
+    } catch (e) {}
+  }
   function win() {
     beamHum(false); stopCharge();
     if (S.mode !== "play") return;
@@ -2164,7 +2173,7 @@
     const kind = S.you >= 50 ? "deleted" : "clutch";
     if (kind === "deleted") { tune([523, 659, 784, 1047, 1319, 1568], 110); speak("Target deleted. Not a scratch on me.", "PILOT"); }
     else { tune([392, 494, 587, 784], 220); speak("That was way too close. But it's done.", "PILOT"); }
-    startEnding(kind);
+    remember(true, kind); startEnding(kind);
   }
   function lose() {
     beamHum(false); stopCharge();
@@ -2174,7 +2183,7 @@
     if (kind === "owned") { tune([330, 262, 196, 147, 110], 160); { const st = stats("lose"); bossSays("lose", st.favoritePercent > 0 ? fillLine("{pct}% {fav}. That's not a strategy. That's a habit.", st) : "I barely had to try."); } }
     else { tune([392, 330, 294, 262], 200); bossSays("lose", "That was too close. I need repairs."); }
     burst(DX + 8, S.laneY, PAL.r, 40); burst(DX + 8, S.laneY, "#ffd43b", 30);
-    startEnding(kind);
+    remember(false, kind); startEnding(kind);
   }
 
   function updateEnding(dt) {

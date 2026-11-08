@@ -496,6 +496,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   function flash(t) { const big = hud.querySelector(".dBig"); big.textContent = t; big.className = "dBig on small"; setTimeout(() => (big.className = "dBig"), 1300); }
   function showResults() {
     const r = hud.querySelector(".dRes"), win = race.place === 1; snd && snd.fanfare(win);
+    try { window.SSZ_MEM && SSZ_MEM.log("garage", "race", { place: race.place, placeText: ord(race.place), time: fmt(race.finishT), world: B.name, vehicle: name }, (win ? "won" : "finished " + ord(race.place) + " in") + " an AI race on " + B.name + " with the " + name + " (" + fmt(race.finishT) + ")"); } catch (e) {}
     r.innerHTML = "<h3>" + (win ? "YOU WIN!" : "YOU FINISHED " + ord(race.place)) + "</h3><p>Time " + fmt(race.finishT) + " · best lap " + fmt(race.best) + "</p><ol>" + race.order.concat(race.ai.filter((a) => !a.done).sort((a, b) => b.u - a.u).map((a) => a.name + " (still racing)")).map((n) => "<li" + (n === "YOU" ? ' class="me"' : "") + ">" + n + "</li>").join("") + '</ol><div><button class="dAgain">RACE AGAIN</button><button class="dFree">FREE RIDE</button></div>';
     r.hidden = false; r.querySelector(".dAgain").onclick = () => startRace(); r.querySelector(".dFree").onclick = () => stopRace();
   }
@@ -538,7 +539,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     '<div class="dPad"><button data-k="ArrowLeft">&#9664;</button><div><button data-k="ArrowUp">&#9650;</button><button data-k="ArrowDown">&#9660;</button></div><button data-k="ArrowRight">&#9654;</button><button class="dJump" data-k="Space">' + (kind === "plane" || kind === "heli" ? "UP" : kind === "rocket" ? "THRUST" : "JUMP") + "</button></div>";
   hud.querySelector(".dTitle b").textContent = name || "Your build";
   document.body.appendChild(hud);
-  hud.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { biome = b.dataset.b; buildWorld(); blip(); }));
+  hud.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { biome = b.dataset.b; buildWorld(); blip(); try { window.SSZ_MEM && SSZ_MEM.log("garage", "world", { world: B.name }); } catch (e) {} }));
   hud.querySelector(".dExit").onclick = () => exit();
   hud.querySelectorAll("[data-k]").forEach((b) => { const k = b.dataset.k; b.onpointerdown = (e) => { e.preventDefault(); keys.add(k); b.setPointerCapture(e.pointerId); }; b.onpointerup = b.onpointercancel = () => keys.delete(k); });
   const spdEl = hud.querySelector(".dSpd"), altEl = hud.querySelector(".dAlt");

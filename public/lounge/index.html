@@ -304,6 +304,7 @@ function shoot(angle,power){if(G.state!=="aim")return;audio();
   if(needsCall()&&G.call==null){if(!G.players[G.cur].cpu){say("Call your pocket for the 8 first: click a pocket.");SND.foul();return}}const v=Math.max(0.03,Math.min(1,power))*MAXV*(G.breakShot&&G.mode==="8ball"?1.08:1),c=cueBall();
   c.vx=Math.cos(angle)*v;c.vy=Math.sin(angle)*v;shot={first:null,potted:[],rails:0,breakShot:G.breakShot,on:G.mode==="snooker"?snookerOn():null,power,call:G.call,cx:c.x,cy:c.y,dist:0};G.state="roll";SND.cue(power);$("msg").dataset.fresh="";}
 function finish(winner,text){G.over=true;G.state="over";updateBoard();const you=winner===0&&!G.players[0].cpu&&opp!=="2p";
+  try{if(window.SSZ_MEM){const game=G.mode==="8ball"?"8-ball":"snooker",vs=G.opp==="2p"?"a friend (2 players)":G.opp==="adaptive"?"the adaptive CPU":"the "+G.opp+" CPU",won=G.opp==="2p"?null:winner===0;SSZ_MEM.log("lounge","game",{mode:game,won,text:game+" vs "+vs+": "+text,profile:aiRead().replace("AI read: ","")},(G.opp==="2p"?"played "+game+" with a friend: ":won?"beat "+vs+" at "+game+": ":winner<0?"drew with "+vs+" at "+game+": ":"lost to "+vs+" at "+game+": ")+text)}}catch(e){}
   setTimeout(()=>{$("ovT").textContent=winner<0?"DRAW":opp==="2p"?G.players[winner].name+" WINS":winner===0?"YOU WIN!":"CPU WINS";$("ovP").textContent=text;$("over").hidden=false;(winner===0||opp==="2p")&&winner>=0?SND.win():SND.foul()},700);say(text)}
 
 /* ===================== CPU player ===================== */
@@ -503,5 +504,6 @@ requestAnimationFrame(frame);
 window.__lounge={state:()=>G,balls:()=>balls,newGame:(m,o)=>{mode=m;opp=o;newGame()},shoot:(a,p)=>shoot(a,p),place:(x,y)=>{const c=cueBall();c.x=x;c.y=y;G.state="aim"},best:()=>bestShot(cueBall().x,cueBall().y)};
 })();
 </script>
+<script src="../zero.js"></script>
 </body>
 </html>

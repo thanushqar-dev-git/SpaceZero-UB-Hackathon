@@ -702,6 +702,8 @@ $("#placeForm").addEventListener("submit",e=>{e.preventDefault();if(placeOn>=0&&
 placeList.addEventListener("pointerdown",e=>e.preventDefault());
 placeList.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.ask)askClaude(placeIn.value.trim());else setPlace(placeHits[+b.dataset.i])});
 placeIn.addEventListener("blur",()=>setTimeout(()=>{placeList.hidden=true},150));
+window.SSZ_SKY={place:q=>{q=String(q||"").trim().slice(0,80);if(q.length<2)return;const hit=searchPlaces(q)[0]||searchPlaces(q.split(",")[0])[0];if(hit)setPlace(hit);else askClaude(q)},ask:q=>ask(String(q||"").slice(0,120))};
+setTimeout(()=>{try{const q=new URLSearchParams(location.search).get("place");if(q)window.SSZ_SKY.place(q)}catch(e){}},600);
 async function askClaude(q){placeList.innerHTML=`<li class="msg">Looking up “${esc(q)}”…</li>`;placeList.hidden=false;
   try{if(!sampleFn){const res=await fetch("/api/place",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({q})});const r=await res.json();
       if(r&&r.place){setPlace({lat:r.place.lat,lon:r.place.lon,label:r.place.name});return}
@@ -710,7 +712,7 @@ async function askClaude(q){placeList.innerHTML=`<li class="msg">Looking up “$
     if(r&&isFinite(r.lat)&&isFinite(r.lon)&&Math.abs(r.lat)<=90&&Math.abs(r.lon)<=180){setPlace({lat:+r.lat,lon:+r.lon,label:String(r.name||q).slice(0,80)});return}
     placeList.innerHTML=`<li class="msg">Couldn't find “${esc(q)}”. Try a nearby city or coordinates.</li>`}
   catch(e){placeList.innerHTML=`<li class="msg">${e&&e.code==="not_granted"?"Claude lookups are turned off for this page. Pick a city from the list or type coordinates.":e&&e.code==="rate_limited"?"Too many lookups. Wait a moment and try again.":"That lookup didn't work. Pick a city from the list or type coordinates."}</li>`}}
-function setPlace(p){if(!p)return;state.lat=p.lat;state.lon=p.lon;state.place=p.label;placeIn.value="";placeList.hidden=true;placeIn.blur();
+function setPlace(p){if(!p)return;try{window.SSZ_MEM&&SSZ_MEM.log("sky","place",{name:p.label},"looked at the sky over "+p.label)}catch(e){}state.lat=p.lat;state.lon=p.lon;state.place=p.label;placeIn.value="";placeList.hidden=true;placeIn.blur();
   try{localStorage.setItem("overhead.place",JSON.stringify({lat:p.lat,lon:p.lon,place:p.label}))}catch(e){}
   skyAt=0;computeSky(simDate());updateWhere();if(state.sel)renderCard();flash()}
 let flashT=0;function flash(){flashT=performance.now()}
@@ -790,7 +792,7 @@ async function aiAnswer(q){ansBox.hidden=false;ansText.className="wait";ansText.
     if(!reply&&!hit){ansText.className="";ansText.textContent="I couldn't work that out. Try a name like Mars, Sirius or Orion.";return}
     answer(reply||describe(hit.sel,hit.label),hit?hit.sel:null)}
   catch(e){ansText.className="";ansText.textContent=e&&e.code==="not_granted"?"AI answers are turned off for this page. Try a name like Mars, Sirius or Orion.":"I couldn't reach the AI right now. Try a name like Mars, Sirius or Orion."}}
-function ask(q){findIn.value="";findList.hidden=true;findIn.blur();hideHint();
+function ask(q){try{window.SSZ_MEM&&SSZ_MEM.log("sky","question",{q},"asked the star map \""+String(q).slice(0,60)+"\"")}catch(e){}findIn.value="";findList.hidden=true;findIn.blur();hideHint();
   const r=localAnswer(q);if(r){answer(r.text,r.sel,r.chips);return}
   if(canAsk())aiAnswer(q);else answer("I don't know that one yet. Try a planet, a bright star or a constellation, like Mars, Sirius or Orion.",null,["What can I see?","Brightest star","Where is the Moon?"])}
 
@@ -843,5 +845,6 @@ requestAnimationFrame(frame);
 })();
 </script>
 
+<script src="../zero.js"></script>
 </body>
 </html>
