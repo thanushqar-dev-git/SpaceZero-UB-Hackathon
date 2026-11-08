@@ -626,3 +626,13 @@ body { padding: 10px max(12px, env(safe-area-inset-right, 0px)) 12px max(12px, e
   .deck { grid-template-columns: minmax(0, 1.1fr) auto minmax(0, 1fr); align-items: center; }
   .comboBar { grid-column: auto; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 }
+
+/* settings card */
+.setBox { width: 100%; display: flex; flex-direction: column; gap: 10px; background: #0b0a16; border: 3px solid var(--edge); padding: 12px 14px; }
+.setRow { display: grid; grid-template-columns: 150px 1fr 40px; align-items: center; gap: 10px; text-align: left; font-family: var(--pix); font-weight: 600; font-size: 15px; }
+.setRow b { font-family: var(--crt); font-size: 20px; font-weight: 400; color: var(--emp); text-align: right; }
+.setRow input[type=range] { width: 100%; accent-color: var(--emp); height: 22px; }
+.seg { grid-column: 2 / 4; display: flex; gap: 6px; }
+.segB { flex: 1; background: var(--deck-2); border: 3px solid var(--edge); padding: 6px 4px; font-family: var(--pix); font-weight: 700; font-size: 13px; color: var(--text); }
+.segB.on { background: var(--emp); color: #1a1408; }
+@media (max-width: 560px) { .setRow { grid-template-columns: 1fr 40px; } .setRow input { grid-column: 1 / 3; grid-row: 2; } .seg { grid-column: 1 / 3; } }

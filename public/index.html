@@ -116,6 +116,10 @@ header .how{display:none}
 @keyframes rec{50%{opacity:.2}}
 .hud button{font-family:"Silkscreen",var(--pix);font-size:12px;letter-spacing:.06em;background:rgba(5,4,16,.62);border:2px solid #ffffff2a;color:var(--text);padding:6px 10px;backdrop-filter:blur(6px)}
 .hud button:hover{border-color:var(--emp);color:var(--emp)}
+.hud{position:fixed}.sndPanel{position:absolute;right:0;top:calc(100% + 8px);width:250px;display:flex;flex-direction:column;gap:8px;padding:12px;background:rgba(14,13,30,.95);border:2px solid #ffffff2a;backdrop-filter:blur(8px);z-index:8;text-shadow:none}
+.sndPanel label{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:8px;font-family:var(--crt);font-size:18px}
+.sndPanel input{width:100%;accent-color:var(--emp)}
+.sndPanel small{font-family:var(--crt);font-size:14px;color:var(--dim);line-height:1.1}
 .rooms{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:6;display:flex;gap:10px;grid-template-columns:none}
 .room{display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;background:rgba(28,26,51,.82);backdrop-filter:blur(8px);border-width:3px;box-shadow:0 4px 0 var(--edge)}
 .room > span:last-child{display:none}
@@ -145,7 +149,13 @@ footer{display:none}
 
   <div class="hud" id="hud">
     <div class="lv"><span><i class="dot"></i>LIVE</span><span id="hudPlace">BUFFALO</span><span id="hudTime">--:--</span><span class="opt" id="hudMoon">MOON --</span><span class="opt" id="hudUp">--</span></div>
-    <button id="sndBtn" title="Sound on or off">SOUND: ON</button>
+    <button id="sndBtn" title="Sound settings" aria-expanded="false" aria-controls="sndPanel">SOUND: ON</button>
+    <div class="sndPanel" id="sndPanel" hidden>
+      <label><span>Volume</span><input type="range" min="0" max="100" step="5" id="volMaster"></label>
+      <label><span>Effects</span><input type="range" min="0" max="100" step="5" id="volSfx"></label>
+      <button id="sndMute">MUTE ALL</button>
+      <small>Music and voices are set inside OVERCLOCK (Settings).</small>
+    </div>
     <button id="fsBtn" title="Full screen (F)">FULL SCREEN</button>
   </div>
   <div class="scene px" id="scene">
@@ -597,8 +607,12 @@ function lookThroughScope(r){ // the astronaut checks the telescope, then the ca
 /* ---------- sound (only after a click) ---------- */
 /* ---------- station sound: ship hum, footsteps and effects, all made live with Web Audio ---------- */
 let ac=null;const SND={on:true,out:null,amb:null,noise:null};try{SND.on=localStorage.getItem("ssz.sound")!=="0"}catch(e){}
+// volume settings shared with OVERCLOCK (master and sound effects)
+const AUD={master:.8,sfx:.8};try{const v=JSON.parse(localStorage.getItem("ssz.audio"));if(v){if(isFinite(v.master))AUD.master=+v.master;if(isFinite(v.sfx))AUD.sfx=+v.sfx}}catch(e){}
+const sndLevel=()=>SND.on?AUD.master*AUD.sfx*1.25:0;
+function saveAud(){try{const v=JSON.parse(localStorage.getItem("ssz.audio")||"{}");v.master=AUD.master;v.sfx=AUD.sfx;localStorage.setItem("ssz.audio",JSON.stringify(v))}catch(e){}if(SND.out&&ac)SND.out.gain.setTargetAtTime(sndLevel(),ac.currentTime,0.05)}
 function ensureAudio(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}}if(ac.state==="suspended")ac.resume().catch(()=>{});
-  if(!SND.out){SND.out=ac.createGain();SND.out.gain.value=SND.on?1:0;SND.out.connect(ac.destination)}if(SND.on&&!SND.amb)startAmbience()}
+  if(!SND.out){SND.out=ac.createGain();SND.out.gain.value=sndLevel();SND.out.connect(ac.destination)}if(SND.on&&!SND.amb)startAmbience()}
 addEventListener("pointerdown",ensureAudio);addEventListener("keydown",ensureAudio);
 const noiseBuf=()=>{if(!SND.noise){const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);let last=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;last=(last+0.02*w)/1.02;d[i]=i%2?w:last*3.5}SND.noise=b}return SND.noise};
 function snoise(dur,vol,type,freq,q,when,f2){if(!ac||!SND.out)return;try{const t=ac.currentTime+(when||0),src=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();src.buffer=noiseBuf();f.type=type;f.frequency.setValueAtTime(freq,t);if(f2)f.frequency.exponentialRampToValueAtTime(f2,t+dur);f.Q.value=q||1;
@@ -622,7 +636,7 @@ function startAmbience(){ // a very soft ship hum: filtered air noise, two quiet
     const d1=ac.createOscillator(),d2=ac.createOscillator(),dg=ac.createGain(),lfo=ac.createOscillator(),lg=ac.createGain();d1.type="triangle";d1.frequency.value=110;d2.type="triangle";d2.frequency.value=164.8;dg.gain.value=0.012;lfo.frequency.value=0.13;lg.gain.value=0.006;lfo.connect(lg).connect(dg.gain);
     d1.connect(dg);d2.connect(dg);dg.connect(SND.out);d1.start();d2.start();lfo.start();SND.amb={src,d1,d2,lfo};
     (function chirp(){setTimeout(()=>{if(SND.on&&!document.hidden){const n=2+Math.floor(Math.random()*3);for(let i=0;i<n;i++)stone(1400+Math.random()*900,0.04,"square",0.012,null,i*0.07)}chirp()},6000+Math.random()*7000)})()}catch(e){}}
-function setSound(on){SND.on=on;try{localStorage.setItem("ssz.sound",on?"1":"0")}catch(e){}ensureAudio();if(SND.out)SND.out.gain.setTargetAtTime(on?1:0,ac.currentTime,0.05);const b=document.getElementById("sndBtn");if(b)b.textContent=on?"SOUND: ON":"SOUND: OFF"}
+function setSound(on){SND.on=on;try{localStorage.setItem("ssz.sound",on?"1":"0")}catch(e){}ensureAudio();if(SND.out)SND.out.gain.setTargetAtTime(sndLevel(),ac.currentTime,0.05);const b=document.getElementById("sndBtn");if(b)b.textContent=on?"SOUND: ON":"SOUND: OFF";const m=document.getElementById("sndMute");if(m)m.textContent=on?"MUTE ALL":"UNMUTE"}
 
 /* ---------- loop ---------- */
 let last=performance.now();const t0=last;
@@ -670,7 +684,12 @@ function hudTick(){const d=new Date();document.getElementById("hudTime").textCon
 hudTick();setInterval(hudTick,20000);
 const fsBtn=document.getElementById("fsBtn");
 function toggleFS(){try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen()}catch(e){}}
-fsBtn.onclick=toggleFS;document.getElementById("sndBtn").onclick=()=>setSound(!SND.on);document.getElementById("sndBtn").textContent=SND.on?"SOUND: ON":"SOUND: OFF";if(!document.documentElement.requestFullscreen)fsBtn.hidden=true;
+fsBtn.onclick=toggleFS;(function(){const btn=document.getElementById("sndBtn"),pan=document.getElementById("sndPanel"),vm=document.getElementById("volMaster"),vs=document.getElementById("volSfx");
+  btn.textContent=SND.on?"SOUND: ON":"SOUND: OFF";vm.value=Math.round(AUD.master*100);vs.value=Math.round(AUD.sfx*100);
+  btn.onclick=(e)=>{e.stopPropagation();ensureAudio();pan.hidden=!pan.hidden;btn.setAttribute("aria-expanded",String(!pan.hidden))};
+  pan.onclick=(e)=>e.stopPropagation();document.addEventListener("click",()=>{pan.hidden=true;btn.setAttribute("aria-expanded","false")});
+  vm.oninput=()=>{AUD.master=vm.value/100;saveAud();blip(660)};vs.oninput=()=>{AUD.sfx=vs.value/100;saveAud();blip(660)};
+  document.getElementById("sndMute").onclick=()=>setSound(!SND.on)})();if(!document.documentElement.requestFullscreen)fsBtn.hidden=true;
 document.addEventListener("fullscreenchange",()=>{fsBtn.textContent=document.fullscreenElement?"EXIT FULL SCREEN":"FULL SCREEN";setTimeout(fit,50)});
 addEventListener("keydown",e=>{if((e.key==="f"||e.key==="F")&&e.target.tagName!=="INPUT")toggleFS()});
 const h1=document.querySelector("header h1");setInterval(()=>{if(reduced)return;h1.classList.add("glitch");setTimeout(()=>h1.classList.remove("glitch"),300)},4200);

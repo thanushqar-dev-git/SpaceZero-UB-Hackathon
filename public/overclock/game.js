@@ -890,11 +890,13 @@
       damageWall(resisted ? (DEMO.on ? 0 : 1) : 3, shot.y, resisted);
     } else { // wall is down: the boss takes everything
       if (c) c.n++;
-      const dmg = dmgFor(m);
-      S.boss = Math.max(0, S.boss - dmg); S.hits++; S.hurtT = .15; S.shake = 3;
+      const fooled = !DEMO.on && S.expect && S.expect.m !== m, crit = !DEMO.on && Math.random() < (fooled ? .33 : .16);
+      const dmg = dmgFor(m) * (crit ? 2 : 1);
+      S.boss = Math.max(0, S.boss - dmg); S.hits++; S.hurtT = crit ? .3 : .15; S.shake = crit ? 9 : 3;
       if (!c && ++S.streak % 4 === 0) cheer("streak");
-      burst(BX + 10, shot.y, COL[m], 14); pop(BX + 30, shot.y - 8, "-" + dmg, COL[m]);
-      tone(m === "M" ? 90 : 160, .2, "sawtooth", .06);
+      burst(BX + 10, shot.y, COL[m], crit ? 30 : 14); pop(BX + 30, shot.y - 8, (crit ? "CRIT -" : "-") + dmg, crit ? "#ffd43b" : COL[m]);
+      if (crit) { critSfx(); burst(BX + 10, shot.y, "#ffffff", 18); freeze(.07); S.crits = (S.crits || 0) + 1; if (S.crits === 1) coach("<b class=\"yes\">CRITICAL HIT!</b> Surprise it and you crit more often.", 2400); }
+      else tone(m === "M" ? 90 : 160, .2, "sawtooth", .06);
     }
     if (c && c.n === 3) finishCombo(c);
     if (afterDamage()) return;
@@ -1097,7 +1099,7 @@
     $("planName").textContent = TACTICS[plan.tactic] + (plan.tactic === "FOCUS_LANE" ? " (" + LANE_NAME[plan.lane] + ")" : "");
     $("planWhy").textContent = plan.thought || "";
     $("planSrc").textContent = source; $("planSrc").className = source === "Gemini" ? "on" : "off";
-    if (plan.line && Date.now() - talkBusy > 6000) { talkBusy = Date.now(); taunt(plan.line); speak(plan.line); }
+    if (plan.line && AUD.talk === "normal" && Date.now() - talkBusy > 9000) { talkBusy = Date.now(); taunt(plan.line); speak(plan.line); }
   }
 
   /* ===================== BOSS ATTACK ===================== */
@@ -1217,7 +1219,7 @@
     const o = ac.createOscillator(), o2 = ac.createOscillator(), g2 = ac.createGain();
     o.type = "sawtooth"; o.frequency.value = 110; o2.type = "square"; o2.frequency.value = 221;
     g2.gain.setValueAtTime(.0001, ac.currentTime); g2.gain.exponentialRampToValueAtTime(.05, ac.currentTime + .1);
-    o.connect(g2); o2.connect(g2); g2.connect(ac.destination); o.start(); o2.start(); hum = { o, o2, g: g2 };
+    o.connect(g2); o2.connect(g2); g2.connect(sfxOut()); o.start(); o2.start(); hum = { o, o2, g: g2 };
   }
   function renderLaserBtn() {
     const t = aL.querySelector("small");
@@ -1258,7 +1260,8 @@
   function cheer(kind, data, force) {
     if (DEMO.on) return;
     const now = Date.now();
-    if (!force && now - S.cheerAt < 6000) return;
+    if (AUD.talk === "off") return;
+    if (!force && (now - S.cheerAt < (AUD.talk === "less" ? 18000 : 6000) || (AUD.talk === "less" && Math.random() < .5))) return;
     S.cheerAt = now;
     const line = pick((CHEERS[kind] || CHEERS.streak).filter((c) => c !== lastCheer)); lastCheer = line;
     const text = line.replace("{boss}", BN()).replace("{dmg}", (data && data.dmg) || ""), b = $("pilot");
@@ -1627,7 +1630,10 @@
   async function bossSays(event, fallback) {
     if (DEMO.on) return demoSay(event);
     const now = Date.now();
-    if (!MAJOR.has(event) && (now - talkBusy < 7000 || Math.random() > .6)) return; // small moments: only now and then
+    if (AUD.talk === "off" && event !== "win" && event !== "lose") return;
+    const gap = AUD.talk === "less" ? 16000 : 7000, chance = AUD.talk === "less" ? .3 : .6;
+    if (!MAJOR.has(event) && (now - talkBusy < gap || Math.random() > chance)) return; // small moments: only now and then
+    if (AUD.talk === "less" && MAJOR.has(event) && event !== "start" && event !== "win" && event !== "lose" && now - talkBusy < 6000) return;
     talkBusy = now;
     const st = stats(event);
     const bank = LINES_BY_BOSS[BN()] || LINES_BY_BOSS["HEX-9"];
@@ -1655,7 +1661,7 @@
     if (a) { a.pause(); if (a.onended) a.onended(); }
   }
   function speak(line, who) { // who: a boss name or "PILOT"
-    if (!SYS.voiceOn) return;
+    if (!SYS.voiceOn || voiceVol() <= 0.01 || (AUD.talk === "off" && !DEMO.on)) return;
     if (talking) { pending = { line, who }; return; }
     talking = true;
     playLine(line, who || BN()).finally(() => { talking = false; if (pending) { const p = pending; pending = null; speak(p.line, p.who); } });
@@ -1665,7 +1671,7 @@
       try {
         const r = await fetch("/api/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: line, boss: who }) });
         if (r.status === 200) {
-          const url = URL.createObjectURL(await r.blob()), a = new Audio(url); voiceAudio = a;
+          const url = URL.createObjectURL(await r.blob()), a = new Audio(url); a.volume = voiceVol(); voiceAudio = a;
           await new Promise((res) => { a.onended = res; a.onerror = res; a.play().catch(res); });
           URL.revokeObjectURL(url); if (voiceAudio === a) voiceAudio = null;
           return;
@@ -1675,7 +1681,7 @@
     await new Promise((res) => {
       try {
         const v = { CONTROL: [.85, .95], PILOT: [1.25, 1.1], "HEX-9": [.3, .95], VIRUX: [.75, 1.2], "KRAKEN.EXE": [.2, .85], SKULLBYTE: [.05, .75] }[who] || [.3, .95];
-        const u = new SpeechSynthesisUtterance(line); u.pitch = v[0]; u.rate = v[1]; u.onend = res; u.onerror = res;
+        const u = new SpeechSynthesisUtterance(line); u.pitch = v[0]; u.rate = v[1]; u.volume = voiceVol(); u.onend = res; u.onerror = res;
         speechSynthesis.speak(u); setTimeout(res, 1500 + line.length * 90);
       } catch (e) { res(); }
     });
@@ -1762,8 +1768,34 @@
   /* ===================== AUDIO ===================== */
   let ac = null;
   function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === "suspended") ac.resume().catch(() => {}); }
-  function tone(f, d, type, v, to) { if (!ac) return; const o = ac.createOscillator(), gn = ac.createGain(); o.type = type || "square"; o.frequency.setValueAtTime(f, ac.currentTime); if (to) o.frequency.exponentialRampToValueAtTime(to, ac.currentTime + d); gn.gain.setValueAtTime(v || .05, ac.currentTime); gn.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d); o.connect(gn).connect(ac.destination); o.start(); o.stop(ac.currentTime + d); }
+  function tone(f, d, type, v, to) { if (!ac) return; const o = ac.createOscillator(), gn = ac.createGain(); o.type = type || "square"; o.frequency.setValueAtTime(f, ac.currentTime); if (to) o.frequency.exponentialRampToValueAtTime(to, ac.currentTime + d); gn.gain.setValueAtTime(v || .05, ac.currentTime); gn.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d); o.connect(gn).connect(sfxOut()); o.start(); o.stop(ac.currentTime + d); }
   const tune = (n, gap) => n.forEach((f, i) => setTimeout(() => tone(f, .12, "square", .05), i * (gap || 100)));
+  /* ===================== AUDIO SETTINGS: master, music, effects, voices, and how much the characters talk ===================== */
+  const AKEY = "ssz.audio";
+  const AUD = { master: .8, music: .7, sfx: .8, voice: .9, talk: "less" };
+  try { const v = JSON.parse(localStorage.getItem(AKEY)); if (v) for (const k in AUD) if (v[k] !== undefined) AUD[k] = k === "talk" ? (["normal", "less", "off"].includes(v.talk) ? v.talk : "less") : Math.max(0, Math.min(1, +v[k] || 0)); } catch (e) {}
+  const saveAud = () => { try { localStorage.setItem(AKEY, JSON.stringify(AUD)); } catch (e) {} };
+  let SFXG = null;
+  function sfxOut() { if (!SFXG) { SFXG = ac.createGain(); SFXG.connect(ac.destination); } SFXG.gain.value = AUD.master * AUD.sfx * 1.25; return SFXG; }
+  const voiceVol = () => Math.max(0, Math.min(1, AUD.master * AUD.voice));
+  function openSettings() {
+    const inFight = S && S.mode === "play"; if (inFight) { S.mode = "pause"; stopCharge(); beamHum(false); }
+    const wasOv = !$("ov").hidden, lobbyOpen = !$("lobby").hidden; $("lobby").hidden = true;
+    const row = (k, label) => '<label class="setRow"><span>' + label + '</span><input type="range" min="0" max="100" step="5" data-k="' + k + '" value="' + Math.round(AUD[k] * 100) + '"><b id="sv_' + k + '">' + Math.round(AUD[k] * 100) + "</b></label>";
+    card('<h2>SETTINGS</h2><div class="setBox">' + row("master", "Master volume") + row("music", "Music") + row("sfx", "Sound effects") + row("voice", "Voices") +
+      '<div class="setRow"><span>How much they talk</span><div class="seg">' + ["normal", "less", "off"].map((k) => '<button class="segB' + (AUD.talk === k ? " on" : "") + '" data-talk="' + k + '">' + k.toUpperCase() + "</button>").join("") + "</div></div></div>" +
+      '<p class="small">Shortcuts: M mutes the music. Settings are saved on this device and shared with the space station.</p><div class="row"><button class="start px" id="setDone">' + (inFight ? "BACK TO THE FIGHT" : "DONE") + "</button></div>");
+    $("ov").querySelectorAll("input[type=range]").forEach((r) => (r.oninput = () => {
+      const k = r.dataset.k; AUD[k] = r.value / 100; $("sv_" + k).textContent = r.value; saveAud(); audio();
+      if (k === "sfx" || k === "master") tone(660, .06, "square", .05);
+      if (k === "music" || k === "master") { if (MUSIC.gain) MUSIC.gain.gain.value = musicLevel(); if (AUD.music > 0 && !MUSIC.on) setMusic(true); }
+      if (k === "voice" && voiceAudio) voiceAudio.volume = voiceVol();
+    }));
+    $("ov").querySelectorAll("[data-talk]").forEach((b) => (b.onclick = () => { AUD.talk = b.dataset.talk; saveAud(); $("ov").querySelectorAll("[data-talk]").forEach((x) => x.classList.toggle("on", x === b)); tone(520, .05, "square", .04); if (AUD.talk === "off") stopVoice(); }));
+    $("setDone").onclick = () => { $("ov").hidden = true; if (inFight) { S.mode = "play"; lastT = performance.now(); } else if (lobbyOpen || !wasOv) title(); };
+  }
+  const musicLevel = () => .32 * AUD.master * AUD.music;
+
   /* ===================== FIGHT MUSIC: a little chiptune made live with Web Audio (no files) =====================
      Each planet has its own chord loop. Phase 1: drums + bass. Phase 2 adds an arpeggio. Phase 3 adds a lead and speeds up. */
   const MUSIC = { on: true, next: 0, step: 0, gain: null, noise: null };
@@ -1778,7 +1810,7 @@
   const LEAD = [0, -1, 7, -1, 12, -1, 10, 7, -1, 3, -1, 5, 7, -1, 3, 2]; // scale-ish offsets from the chord root, -1 = rest
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
   function mOut() {
-    if (!MUSIC.gain) { MUSIC.gain = ac.createGain(); MUSIC.gain.gain.value = .22; const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200; MUSIC.gain.connect(lp).connect(ac.destination); }
+    if (!MUSIC.gain) { MUSIC.gain = ac.createGain(); MUSIC.gain.gain.value = musicLevel(); const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200; MUSIC.gain.connect(lp).connect(ac.destination); }
     return MUSIC.gain;
   }
   function mNote(t, midi, dur, type, vol) {
@@ -1810,11 +1842,11 @@
   }
   setInterval(() => { // schedule a little ahead so timing stays tight
     if (ac && ac.state === "suspended" && MUSIC.on && S && S.mode === "play") ac.resume().catch(() => {});
-    const playing = ac && ac.state === "running" && MUSIC.on && S && S.mode === "play" && document.visibilityState !== "hidden";
+    const playing = ac && ac.state === "running" && MUSIC.on && AUD.music > 0 && AUD.master > 0 && S && S.mode === "play" && document.visibilityState !== "hidden";
     if (!playing) { MUSIC.next = 0; return; }
     const now = ac.currentTime; if (MUSIC.next < now) MUSIC.next = now + .06;
     const bpm = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)].bpm + (S.phase - 1) * 8 + (DF().startPhase > 1 ? 6 : 0);
-    if (MUSIC.gain) MUSIC.gain.gain.setTargetAtTime(talking ? .1 : .22, now, .1); // duck under the voices
+    if (MUSIC.gain) MUSIC.gain.gain.setTargetAtTime(musicLevel() * (talking ? .45 : 1), now, .1); // duck under the voices
     while (MUSIC.next < now + .14) { musicStep(MUSIC.next, MUSIC.step); MUSIC.next += 60 / bpm / 4; MUSIC.step++; }
   }, 25);
   function setMusic(on) {
@@ -1823,6 +1855,11 @@
   }
   addEventListener("keydown", (e) => { if (e.key === "m" || e.key === "M") { if (e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA") setMusic(!MUSIC.on); } });
 
+  function critSfx() { // a punchy crunch: low boom + bright rising zing
+    tone(70, .45, "sine", .3, 32); tone(140, .18, "sawtooth", .1, 60);
+    [784, 1175, 1568, 2349].forEach((f, i) => setTimeout(() => tone(f, .07, "square", .05), i * 28));
+    tone(3000, .12, "triangle", .04, 1200);
+  }
   function sfx(m) { if (m === "L") tone(1400, .12, "square", .04, 500); else if (m === "M") tone(200, .25, "sawtooth", .05, 80); else tone(300, .3, "triangle", .06, 900); }
 
   /* ===================== SCREENS ===================== */
@@ -1980,6 +2017,8 @@
     try { localStorage.setItem("overclock.day", on ? "1" : "0"); } catch (e) {}
   }
   $("dayBtn").onclick = () => setDay(!DAY);
+  if ($("setBtn")) $("setBtn").onclick = () => { audio(); openSettings(); };
+  if ($("lbSettings")) $("lbSettings").onclick = () => { audio(); openSettings(); };
   if ($("musicBtn")) { $("musicBtn").onclick = () => { audio(); setMusic(!MUSIC.on); }; setMusic(MUSIC.on); }
   const fsBtn = $("fsBtn");
   if (fsBtn) { if (!document.documentElement.requestFullscreen) fsBtn.hidden = true;
