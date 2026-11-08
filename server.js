@@ -22,24 +22,25 @@ const app = express();
 app.use(express.json({ limit: "8kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
-const GEMINI_KEY = process.env.GEMINI_API_KEY || "";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-const EL_KEY = process.env.ELEVENLABS_API_KEY || "";
-const EL_VOICE = process.env.ELEVENLABS_VOICE_ID || "";
+const envv = (k) => String(process.env[k] || "").trim().replace(/^["']|["']$/g, "").trim();
+const GEMINI_KEY = envv("GEMINI_API_KEY");
+const GEMINI_MODEL = envv("GEMINI_MODEL") || "gemini-3.8-flash";
+const EL_KEY = envv("ELEVENLABS_API_KEY") || "";
+const EL_VOICE = envv("ELEVENLABS_VOICE_ID");
 // Optional: a different ElevenLabs voice for each boss. Falls back to ELEVENLABS_VOICE_ID.
 const BOSS_VOICES = {
-  "HEX-9": process.env.ELEVENLABS_VOICE_HEX9 || "",
-  VIRUX: process.env.ELEVENLABS_VOICE_VIRUX || "",
-  "KRAKEN.EXE": process.env.ELEVENLABS_VOICE_KRAKEN || "",
-  SKULLBYTE: process.env.ELEVENLABS_VOICE_SKULLBYTE || "",
+  "HEX-9": envv("ELEVENLABS_VOICE_HEX9") || "",
+  VIRUX: envv("ELEVENLABS_VOICE_VIRUX") || "",
+  "KRAKEN.EXE": envv("ELEVENLABS_VOICE_KRAKEN") || "",
+  SKULLBYTE: envv("ELEVENLABS_VOICE_SKULLBYTE") || "",
 };
 // The player's drone pilot gets its own upbeat voice ("Will", an ElevenLabs default voice) unless you pick another.
-const PILOT_VOICE = process.env.ELEVENLABS_VOICE_PILOT || "bIHbv24MWmeRgasZH58o";
+const PILOT_VOICE = envv("ELEVENLABS_VOICE_PILOT") || "bIHbv24MWmeRgasZH58o";
 // Mission Control in Space Station Panic ("George", an ElevenLabs default voice) unless you pick another.
-const CONTROL_VOICE = process.env.ELEVENLABS_VOICE_CONTROL || "JBFqnCBsd6RMkjVDRZzb";
+const CONTROL_VOICE = envv("ELEVENLABS_VOICE_CONTROL") || "JBFqnCBsd6RMkjVDRZzb";
 const voiceFor = (who) => (who === "PILOT" ? PILOT_VOICE : who === "CONTROL" ? CONTROL_VOICE : BOSS_VOICES[who] || EL_VOICE);
 const ANY_VOICE = Boolean(EL_VOICE || Object.values(BOSS_VOICES).some(Boolean));
-const EL_MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
+const EL_MODEL = envv("ELEVENLABS_MODEL") || "eleven_flash_v2_5";
 
 /* ---------- tiny rate limiter (yes, the same defense the game teaches) ---------- */
 const hits = new Map();
@@ -156,7 +157,7 @@ app.post("/api/taunt", rateLimit(20, 60_000), async (req, res) => {
     res.json({ line, source: line ? "gemini" : "offline" });
   } catch (err) {
     console.warn("[taunt] fallback:", err.message);
-    res.json({ line: null, source: "offline" });
+    res.json({ line: null, source: "offline", why: String(err.message || err).slice(0, 80) });
   }
 });
 
@@ -187,7 +188,7 @@ app.post("/api/voice", rateLimit(20, 60_000), async (req, res) => {
     res.set("Content-Type", "audio/mpeg").send(audio);
   } catch (err) {
     console.warn("[voice] fallback:", err.message);
-    res.status(204).end();
+    res.set("X-Voice-Why", String(err.message || err).slice(0, 80).replace(/[^\w .:-]/g, "")).status(204).end();
   }
 });
 
@@ -252,7 +253,7 @@ app.post("/api/strategy", rateLimit(12, 60_000), async (req, res) => {
     res.json({ plan: { tactic: plan.tactic, lane: [0, 1, 2].includes(plan.lane) ? plan.lane : null, thought: txt(plan.thought, 120), line: txt(plan.line, 110) }, source: "gemini" });
   } catch (err) {
     console.warn("[strategy] fallback:", err.message);
-    res.json({ plan: null, source: "offline" });
+    res.json({ plan: null, source: "offline", why: String(err.message || err).slice(0, 80) });
   }
 });
 
@@ -285,7 +286,7 @@ app.post("/api/place", rateLimit(10, 60_000), async (req, res) => {
     res.json({ place: { name, lat, lon }, source: "gemini" });
   } catch (err) {
     console.warn("[place] fallback:", err.message);
-    res.json({ place: null, source: "offline" });
+    res.json({ place: null, source: "offline", why: String(err.message || err).slice(0, 80) });
   }
 });
 
@@ -321,7 +322,7 @@ app.post("/api/sky-chat", rateLimit(12, 60_000), async (req, res) => {
     res.json({ reply: txt(a?.reply, 400) || null, target, source: "gemini" });
   } catch (err) {
     console.warn("[sky-chat] fallback:", err.message);
-    res.json({ reply: null, target: null, source: "offline" });
+    res.json({ reply: null, target: null, source: "offline", why: String(err.message || err).slice(0, 80) });
   }
 });
 
