@@ -183,7 +183,7 @@ footer{display:none}
       <p class="eyebrow">UB HACKING 2026 <span>·</span> INTO THE HACKOSMOS</p>
       <h1>SPACE STATION <em>ZERO</em></h1>
     </div>
-    <p class="how">Click the <b>console</b> to fight the AI boss, the <b>window</b> to explore the real sky, the <b>radio</b> to fix the station with a friend, the <b>garage door</b> to design 3D parts, or the <b>floor hatch</b> to shoot pool in the lounge.</p>
+    <p class="how">Click the <b>console</b> to fight the AI boss, the <b>window</b> to explore the real sky, the <b>radio</b> to fix the station with a friend, the <b>garage door</b> to design 3D parts, or the <b>hatch in front of the console</b> to shoot pool in the lounge.</p>
   </header>
 
   <div class="hud" id="hud">
@@ -247,7 +247,7 @@ const ROOMS={
 const NOT_READY="No signal yet. The repair crew is still on the way.";
 ROOMS.radio={href:"repair/index.html",ready:true,x:236,cx:239,cy:52,box:[218,30,262,72],sign:[233,30],line:"Incoming call... the station needs fixing!"};
 ROOMS.garage={href:"garage/index.html",ready:true,x:298,cx:300,cy:96,box:[280,50,318,138],sign:[300,51],line:"To the garage!"};
-ROOMS.lounge={href:"lounge/index.html",ready:true,x:144,cx:144,cy:160,box:[122,150,166,174],sign:[103,172],line:"Down to the lounge. The pool table's free!"};
+ROOMS.lounge={href:"lounge/index.html",ready:true,x:40,cx:40,cy:160,box:[18,150,62,174],sign:[84,172],line:"Down to the lounge. The pool table's free!"};
 const ORDER=["console","window","radio","garage","lounge"];
 
 /* ---------- canvas ---------- */
@@ -456,7 +456,7 @@ function drawScope(t,hot){
 /* ---------- floor hatch down to the lounge ---------- */
 let hatch=0,hatchWant=0;
 function drawHatch(t,hot){
-  const x0=126,y0=158,w=36,h=10,o=hatch,pk=hot?"#ffb3ea":"#ff7ad9";
+  const x0=22,y0=158,w=36,h=10,o=hatch,pk=hot?"#ffb3ea":"#ff7ad9";
   R(x0-3,y0-3,w+6,h+6,C.edge);
   for(let i=0;i<w+6;i+=4){const on=(Math.floor(t*4)+i/4)%3!==0||reduced;R(x0-3+i,y0-3,2,1,on?pk:"#5a2a4a");R(x0-3+i,y0+h+2,2,1,on?pk:"#5a2a4a")}
   R(x0,y0,w,h,"#12061a");
@@ -595,7 +595,7 @@ scene.addEventListener("click",e=>{if(busy)return;const r=scene.getBoundingClien
 addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const i="12345".indexOf(e.key);if(i>=0)go(ORDER[i])});
 /* walk the astronaut with the keyboard */
 const KEYS={l:false,r:false};let keyHintShown=false;
-function nearestRoom(){const x=astro.x;return x<118?"console":(x>=124&&x<=164)?"lounge":x<214?"window":x<256?"radio":x<280?"window":"garage"} // every spot on the floor is next to something
+function nearestRoom(){const x=astro.x;return x<51?"lounge":x<118?"console":x<214?"window":x<256?"radio":x<280?"window":"garage"} // every spot on the floor is next to something
 addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||busy||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase();
   if(k==="a"||k==="arrowleft"){KEYS.l=true;e.preventDefault()}
   else if(k==="d"||k==="arrowright"){KEYS.r=true;e.preventDefault()}
@@ -666,7 +666,7 @@ function arrive(k){const r=ROOMS[k];astro.face="back";busy=true;say(r.line,1600)
   later(450,()=>scene.classList.add("zooming"));
   if(k==="window")return lookThroughScope(r);
   if(k==="garage"){astro.face="back";doorWant=1;blip(420,0.1);SFX.hiss();later(350,()=>camTo(296,96,2.7,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
-  if(k==="lounge"){astro.face="front";hatchWant=1;SFX.hiss();later(450,()=>{astro.sinkWant=1;SFX.whoosh(true)});later(300,()=>camTo(144,150,3,1250));later(1150,()=>fade.classList.remove("off"));later(1750,()=>{location.href=r.href});return}
+  if(k==="lounge"){astro.face="front";hatchWant=1;SFX.hiss();later(450,()=>{astro.sinkWant=1;SFX.whoosh(true)});later(300,()=>camTo(40,150,3,1250));later(1150,()=>fade.classList.remove("off"));later(1750,()=>{location.href=r.href});return}
   if(k==="radio"){later(250,()=>camTo(241,52,4.2,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
   // battle console: glide into the monitor, then an old-TV power-off
   later(300,()=>camTo(61,75,4.4,1250));
@@ -763,7 +763,7 @@ function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(no
   hotGlow+=((hot&&!busy?1:0)-hotGlow)*Math.min(1,dt*8);
   if(hotGlow>0.02&&hot){const k=hotGlow*(0.85+0.15*Math.sin(t*3));
     const glow=(x,y,r,rgb)=>{const gr=g.createRadialGradient(x,y,r*0.15,x,y,r);gr.addColorStop(0,`rgba(${rgb},${0.42*k})`);gr.addColorStop(0.55,`rgba(${rgb},${0.2*k})`);gr.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)};
-    if(hot==="window"){glow(WX,WY,WR+26,"255,212,59");glow(254,122,46,"255,212,59")}else if(hot==="radio")glow(241,52,36,"99,224,139");else if(hot==="garage")glow(300,96,46,"255,154,60");else if(hot==="lounge")glow(144,163,34,"255,122,217");else{glow(61,78,74,"255,212,59")}}
+    if(hot==="window"){glow(WX,WY,WR+26,"255,212,59");glow(254,122,46,"255,212,59")}else if(hot==="radio")glow(241,52,36,"99,224,139");else if(hot==="garage")glow(300,96,46,"255,154,60");else if(hot==="lounge")glow(40,163,34,"255,122,217");else{glow(61,78,74,"255,212,59")}}
   drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");drawRadio(t,hot==="radio");door+=(doorWant-door)*Math.min(1,dt*3.5);drawDoor(t,hot==="garage");hatch+=(hatchWant-hatch)*Math.min(1,dt*4);drawHatch(t,hot==="lounge");
   present(t,dt);bloomG.drawImage(cv,0,0,320,180);placeBubble();requestAnimationFrame(frame)}
 const bloomG=document.getElementById("bloom").getContext("2d");
@@ -780,7 +780,7 @@ function reset(){busy=false;scene.classList.remove("zooming");astro.face="front"
     astro.x=astro.tx=ROOMS.garage.x;door=doorWant=1;camTo(296,96,2.7,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
     later(250,()=>camTo(160,90,1,1500));later(700,()=>{astro.tx=262});later(1700,()=>{doorWant=0;SFX.hiss()});later(1750,()=>scene.classList.remove("zooming"));later(1600,()=>say("Back from the garage.",1800))}
   else if(from==="lounge"){ // climbing back up out of the lounge
-    astro.x=astro.tx=ROOMS.lounge.x;astro.sink=astro.sinkWant=1;hatch=hatchWant=1;astro.face="front";camTo(144,150,3,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
+    astro.x=astro.tx=ROOMS.lounge.x;astro.sink=astro.sinkWant=1;hatch=hatchWant=1;astro.face="front";camTo(40,150,3,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
     later(200,()=>{astro.sinkWant=0});later(350,()=>camTo(160,90,1,1500));later(1300,()=>{hatchWant=0;SFX.hiss()});later(1750,()=>scene.classList.remove("zooming"));later(1500,()=>{astro.tx=112;say("Good game. Back on deck.",1800)})}
   else if(from==="radio"){ // back from the radio game: the camera pulls back from the radio
     astro.x=astro.tx=ROOMS.radio.x;astro.face="back";camTo(241,52,4.2,0);scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));

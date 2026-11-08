@@ -28,6 +28,7 @@ header{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:1
 .pl b{font-family:var(--sk);font-size:13px;letter-spacing:.05em}.pl .sc{font-size:22px;color:var(--gold);font-family:var(--sk)}
 .pl .grp{font-family:var(--crt);font-size:18px;color:var(--dim);display:flex;align-items:center;gap:3px;flex-wrap:wrap;min-height:20px}
 .pl .grp i{width:14px;height:14px;border-radius:50%;display:inline-block;border:1px solid #0008}
+.mid small.read{display:block;max-width:260px;text-align:center;font-size:15px;color:var(--pink);line-height:1;margin-top:3px}
 .mid{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:120px;font-family:var(--crt);font-size:20px;color:var(--cyan)}
 #msg{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);background:#0b0814e6;border:2px solid #ffffff2a;padding:7px 16px;font-family:var(--crt);font-size:22px;white-space:nowrap;z-index:4;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
 #msg.pop{animation:pop .5s}
@@ -81,7 +82,8 @@ canvas#t{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
       <button class="mode px on" data-g="8ball"><canvas width="120" height="64" id="ic8"></canvas><b>8-BALL POOL</b><small>Solids vs stripes, then sink the 8</small></button>
       <button class="mode px" data-g="snooker"><canvas width="120" height="64" id="icS"></canvas><b>SNOOKER</b><small>Red, colour, red... highest score wins</small></button>
     </div>
-    <div class="seg" id="opp"><button data-o="easy" class="on">VS CPU · EASY</button><button data-o="pro">VS CPU · PRO</button><button data-o="2p">2 PLAYERS</button></div>
+    <div class="seg" id="opp"><button data-o="adaptive" class="on" title="Learns how you play and matches your level">VS CPU · ADAPTIVE</button><button data-o="easy">CPU · EASY</button><button data-o="pro">CPU · PRO</button><button data-o="2p">2 PLAYERS</button></div>
+    <div class="seg" id="callSeg"><span style="font-family:var(--crt);font-size:18px;color:var(--dim);align-self:center">Call the pocket for the 8:</span><button data-c="1">ON</button><button data-c="0">OFF</button></div>
     <button class="go px" id="start">RACK 'EM UP</button>
     <div class="rules" id="rules"></div>
   </div>
@@ -167,7 +169,7 @@ function physics(dt){
       if(!b.potted&&(b.x<-R*3.2||b.x>W+R*3.2||b.y<-R*3.2||b.y>H+R*3.2)){let best=pockets[0],bd=1e9;for(const p of pockets){const d=Math.hypot(b.x-p.x,b.y-p.y);if(d<bd){bd=d;best=p}}pot(b,best)}}
   }
 }
-function pot(b,p){b.potted=true;b.vx=b.vy=0;b.potAt={x:p.x,y:p.y,t:0,fx:b.x,fy:b.y};SND.pocket();if(shot)shot.potted.push(b)}
+function pot(b,p){b.pocket=pockets.indexOf(p);b.potted=true;b.vx=b.vy=0;b.potAt={x:p.x,y:p.y,t:0,fx:b.x,fy:b.y};SND.pocket();if(shot)shot.potted.push(b)}
 
 /* ===================== balls and racks ===================== */
 const POOL_COL=["#f4f0e6","#f2c200","#1d4fd1","#d9262c","#5a2c91","#f07a12","#1a8a3a","#8c1d1d","#121212"];
@@ -197,11 +199,28 @@ function free(x,y,self){return balls.every((o)=>o===self||o.potted||Math.hypot(o
 const cueBall=()=>balls[0];
 
 /* ===================== game state and rules ===================== */
-let G=null,mode=store.get("lounge.mode","8ball"),opp=store.get("lounge.opp","easy");
+let G=null,mode=store.get("lounge.mode","8ball"),opp=store.get("lounge.opp","adaptive"),callOn=store.get("lounge.call",true);
+/* ---------- the adaptive CPU: it watches how you play and tunes itself to your level ---------- */
+const PROF=Object.assign({shots:0,pots:0,fouls:0,pow:0.55,long:0.35,games:0},store.get("lounge.profile",{}));
+const ADAPT={noise:0.03,cpuShots:0,cpuPots:0};
+const playerRate=()=>(PROF.pots+2)/(PROF.shots+6); // pots per shot, with a gentle starting guess
+function lead(){ // + when you're ahead, - when the CPU is
+  if(!G)return 0;if(G.mode==="8ball"){const me=G.players[0].group,cpu=G.players[1].group;if(!me||!cpu)return 0;return Math.max(-1,Math.min(1,(left(cpu)-left(me))/4))}
+  return Math.max(-1,Math.min(1,(G.players[0].score-G.players[1].score)/25))}
+function cpuTarget(){return Math.min(0.92,Math.max(0.12,playerRate()+lead()*0.08))}
+function learn(wasCpu,potted,fouled,s){
+  if(!G||G.opp==="2p"||!s)return;
+  if(!wasCpu){PROF.shots++;if(potted)PROF.pots++;if(fouled)PROF.fouls++;PROF.pow=PROF.pow*0.85+s.power*0.15;PROF.long=PROF.long*0.85+(s.dist>430?1:0)*0.15;store.set("lounge.profile",PROF)}
+  else{ADAPT.cpuShots++;if(potted)ADAPT.cpuPots++}
+  if(G.opp==="adaptive"){const tgt=cpuTarget(),rate=(ADAPT.cpuPots+tgt*3)/(ADAPT.cpuShots+3);ADAPT.noise*=rate>tgt?1.2:0.84;ADAPT.noise=Math.max(0.004,Math.min(0.05,ADAPT.noise))}
+}
+function aiRead(){const r=Math.round(playerRate()*100),style=PROF.pow>0.72?"hard hitter":PROF.pow<0.4?"soft touch":"steady pace",reach=PROF.long>0.5?", loves long pots":PROF.long<0.2?", plays it close":"";
+  return "AI read: you pot ~"+r+"% · "+style+reach}
 function newGame(){
   setupTable(mode);if(mode==="8ball")rackPool();else rackSnooker();
-  G={mode,opp,cur:0,state:"place",breakShot:true,players:[{name:opp==="2p"?"PLAYER 1":"YOU",cpu:false,group:null,score:0},{name:opp==="2p"?"PLAYER 2":"CPU · "+(opp==="pro"?"PRO":"EASY"),cpu:opp!=="2p",group:null,score:0}],
-    place:mode==="8ball"?"kitchen":"D",onColour:false,aim:0,power:0.55,charging:null,over:false,cpuPlan:null};
+  G={mode,opp,cur:0,state:"place",breakShot:true,players:[{name:opp==="2p"?"PLAYER 1":"YOU",cpu:false,group:null,score:0},{name:opp==="2p"?"PLAYER 2":"CPU · "+(opp==="pro"?"PRO":opp==="easy"?"EASY":"ADAPTIVE"),cpu:opp!=="2p",group:null,score:0}],
+    place:mode==="8ball"?"kitchen":"D",onColour:false,aim:0,power:0.55,charging:null,over:false,cpuPlan:null,call:null};
+  ADAPT.cpuShots=ADAPT.cpuPots=0;ADAPT.noise=Math.max(0.006,0.068-0.064*playerRate());if(opp!=="2p"){PROF.games++;store.set("lounge.profile",PROF)}
   G.cur=Math.random()<0.5||opp==="2p"?0:1;
   say((G.players[G.cur].cpu?"CPU breaks.":G.players[G.cur].name+" to break.")+" "+(mode==="8ball"?"Place the cue ball behind the line.":"Place the cue ball in the D."));
   $("menu").hidden=true;$("over").hidden=true;updateBoard();if(G.players[G.cur].cpu)cpuTurn();
@@ -216,7 +235,7 @@ function legalTargets(){
   const on=snookerOn();if(on==="red")return balls.filter((b)=>b.kind==="red"&&!b.potted);if(on==="colour")return balls.filter((b)=>b.kind==="colour"&&!b.potted);return balls.filter((b)=>b.name===on&&!b.potted);
 }
 function endShot(){
-  const s=shot;shot=null;const P=G.players[G.cur],O=G.players[1-G.cur],cue=cueBall(),scratch=cue.potted;
+  const s=shot;shot=null;if(s.first)s.dist=Math.hypot(s.first.x-s.cx,s.first.y-s.cy);const P=G.players[G.cur],O=G.players[1-G.cur],cue=cueBall(),scratch=cue.potted;
   let foul=false,keep=false,why="";
   if(G.mode==="8ball"){
     const eight=s.potted.find((b)=>b.kind==="eight"),objs=s.potted.filter((b)=>!b.cue&&b.kind!=="eight");
@@ -228,7 +247,8 @@ function endShot(){
     else if(!groupWas&&s.first.kind==="eight"&&!s.breakShot){foul=true;why="Foul: you can't hit the 8 first on an open table."}
     if(eight){
       if(s.breakShot){respotEight(eight);say("The 8 went in on the break! It goes back on the spot.")}
-      else{const win=cleared&&!foul;return finish(win?G.cur:1-G.cur,win?V(P,"sinks")+" the 8 and "+(P.name==="YOU"?"win":"wins")+"!":(foul?"Sank the 8 on a foul.":"Sank the 8 too early.")+" "+O.name+" wins.")}
+      else{let win=cleared&&!foul;const wrong=win&&s.call!=null&&eight.pocket!==s.call;if(wrong)win=false;
+        if(wrong)return finish(1-G.cur,"The 8 dropped in the wrong pocket! "+V(O,"wins")+".");return finish(win?G.cur:1-G.cur,win?V(P,"sinks")+" the 8 and "+(P.name==="YOU"?"win":"wins")+"!":(foul?"Sank the 8 on a foul.":"Sank the 8 too early.")+" "+V(O,"wins")+".")}
     }
     if(!foul&&!P.group&&!s.breakShot&&objs.length){P.group=groupOf(objs[0]);O.group=P.group==="solids"?"stripes":"solids";say(V(P,"takes")+" "+P.group.toUpperCase()+".");SND.good()}
     if(!foul)keep=s.breakShot?objs.length>0:objs.some((b)=>groupOf(b)===P.group)||(!P.group&&objs.length>0);
@@ -256,6 +276,7 @@ function endShot(){
     if(!foul&&on!=="red"&&on!=="colour"&&pts&&!snookerOn()){const a=G.players[0].score,b=G.players[1].score;return finish(a===b?-1:a>b?0:1,a===b?"It's a draw, "+a+" all.":G.players[a>b?0:1].name+" wins "+Math.max(a,b)+" to "+Math.min(a,b)+".")}
     if(redsLeft===0&&!G.onColour&&!snookerOn()){const a=G.players[0].score,b=G.players[1].score;return finish(a===b?-1:a>b?0:1,G.players[a>b?0:1].name+" wins "+Math.max(a,b)+" to "+Math.min(a,b)+".")}
   }
+  learn(P.cpu,keep&&!foul,foul,s);G.call=null;
   G.breakShot=false;
   if(foul){SND.foul();say(why+" "+(O.name==="YOU"?"You have":O.name+" has")+" the cue ball in hand.");G.cur=1-G.cur;G.onColour=false;placeCue(G.mode==="8ball"?"anywhere":"D")}
   else if(keep){if(!$("msg").dataset.fresh)say(P.name+(P.cpu?" pots and plays again.":" — nice pot! Go again."));SND.good();G.state="aim"}
@@ -267,13 +288,16 @@ function respotEight(b){b.potted=false;b.potAt=null;let x=W*0.75;while(!free(x,H
 function placeCue(where){const c=cueBall();c.potted=false;c.potAt=null;c.vx=c.vy=0;G.state="place";G.place=where;
   if(where==="D"){c.x=W*0.2065-W*0.04;c.y=H/2}else{c.x=W*0.25;c.y=H/2}let k=0;while(!free(c.x,c.y,c)&&k++<200){c.x-=R;c.y+=R*0.3}}
 function canPlace(x,y){if(x<R||x>W-R||y<R||y>H-R)return false;if(G.place==="kitchen"&&x>W*0.25)return false;if(G.place==="D"){const bx=W*0.2065,D=W*0.0818;if(x>bx||Math.hypot(x-bx,y-H/2)>D)return false}return free(x,y,cueBall())}
-function shoot(angle,power){if(G.state!=="aim")return;audio();const v=Math.max(0.03,Math.min(1,power))*MAXV*(G.breakShot&&G.mode==="8ball"?1.08:1),c=cueBall();
-  c.vx=Math.cos(angle)*v;c.vy=Math.sin(angle)*v;shot={first:null,potted:[],rails:0,breakShot:G.breakShot,on:G.mode==="snooker"?snookerOn():null};G.state="roll";SND.cue(power);$("msg").dataset.fresh="";}
+const needsCall=()=>G&&G.mode==="8ball"&&callOn&&!G.breakShot&&G.players[G.cur].group&&left(G.players[G.cur].group)===0;
+function shoot(angle,power){if(G.state!=="aim")return;audio();
+  if(needsCall()&&G.call==null){if(!G.players[G.cur].cpu){say("Call your pocket for the 8 first: click a pocket.");SND.foul();return}}const v=Math.max(0.03,Math.min(1,power))*MAXV*(G.breakShot&&G.mode==="8ball"?1.08:1),c=cueBall();
+  c.vx=Math.cos(angle)*v;c.vy=Math.sin(angle)*v;shot={first:null,potted:[],rails:0,breakShot:G.breakShot,on:G.mode==="snooker"?snookerOn():null,power,call:G.call,cx:c.x,cy:c.y,dist:0};G.state="roll";SND.cue(power);$("msg").dataset.fresh="";}
 function finish(winner,text){G.over=true;G.state="over";updateBoard();const you=winner===0&&!G.players[0].cpu&&opp!=="2p";
   setTimeout(()=>{$("ovT").textContent=winner<0?"DRAW":opp==="2p"?G.players[winner].name+" WINS":winner===0?"YOU WIN!":"CPU WINS";$("ovP").textContent=text;$("over").hidden=false;(winner===0||opp==="2p")&&winner>=0?SND.win():SND.foul()},700);say(text)}
 
 /* ===================== CPU player ===================== */
 function clearPath(ax,ay,bx,by,skip){const vx=bx-ax,vy=by-ay,L2=vx*vx+vy*vy||1;for(const o of balls){if(o.potted||skip.includes(o))continue;const t=Math.max(0,Math.min(1,((o.x-ax)*vx+(o.y-ay)*vy)/L2)),dx=o.x-(ax+vx*t),dy=o.y-(ay+vy*t);if(dx*dx+dy*dy<(2*R*0.98)**2)return false}return true}
+function segDist(o,ax,ay,bx,by){const vx=bx-ax,vy=by-ay,t=Math.max(0,Math.min(1,((o.x-ax)*vx+(o.y-ay)*vy)/(vx*vx+vy*vy||1)));return Math.hypot(o.x-(ax+vx*t),o.y-(ay+vy*t))}
 function bestShot(cx,cy){
   const c=cueBall(),targets=legalTargets();let best=null;
   for(const b of targets)for(const p of pockets){
@@ -282,9 +306,10 @@ function bestShot(cx,cy){
     const gx=b.x-ux*2*R,gy=b.y-uy*2*R,ax=gx-cx,ay=gy-cy,d1=Math.hypot(ax,ay);if(d1<1)continue;
     const cos=(ax*ux+ay*uy)/d1;if(cos<0.3)continue;
     if(!clearPath(cx,cy,gx,gy,[c,b])||!clearPath(b.x,b.y,p.aim.x,p.aim.y,[b,c]))continue;
-    const val=G.mode==="snooker"?(b.val||1):1,score=cos*cos*(1/(1+d1/700))*(1/(1+d2/900))*(1+val*0.06)*(p.mid?0.85:1);
+    if(G.mode==="8ball"&&b.kind!=="eight"){const e8=balls.find((o)=>o.kind==="eight"&&!o.potted);if(e8&&(segDist(e8,cx,cy,gx,gy)<R*3||segDist(e8,b.x,b.y,p.aim.x,p.aim.y)<R*3.2))continue} // keep well clear of the 8
+    const val=G.mode==="snooker"?(b.val||1):1,reach=G.opp==="adaptive"?700+PROF.long*600:700,score=cos*cos*(1/(1+d1/reach))*(1/(1+d2/900))*(1+val*0.06)*(p.mid?0.85:1);
     if(!best||score>best.score){const need=Math.sqrt(2*FR*(d2+90))+DRAG*(d2+90)*0.55,hitV=need/Math.max(0.3,cos)*1.06,v0=Math.sqrt(hitV*hitV+2*FR*d1)+DRAG*d1*0.55;
-      best={score,angle:Math.atan2(ay,ax),power:Math.min(1,Math.max(0.12,v0/MAXV)),b}}}
+      best={score,angle:Math.atan2(ay,ax),power:Math.min(1,Math.max(0.12,v0/MAXV)),b,pocket:pockets.indexOf(p)}}}
   return best;
 }
 function cpuTurn(){
@@ -300,7 +325,9 @@ function cpuTurn(){
     else if(G.breakShot&&G.mode==="snooker"){const reds=balls.filter((b)=>b.kind==="red");const tgt=reds.reduce((a,b)=>(b.x>a.x?b:a),reds[0]);plan={angle:Math.atan2(tgt.y+R*1.6-cueBall().y,tgt.x-cueBall().x),power:0.42}}
     else{const s=bestShot(cueBall().x,cueBall().y);
       if(s)plan=s;else{const t=legalTargets().sort((a,b)=>Math.hypot(a.x-cueBall().x,a.y-cueBall().y)-Math.hypot(b.x-cueBall().x,b.y-cueBall().y))[0];plan={angle:Math.atan2(t.y-cueBall().y,t.x-cueBall().x),power:0.4}}}
-    const err=(opp==="pro"?0.006:0.035)*(Math.random()*2-1);plan.angle+=err;plan.power=Math.min(1,plan.power*(1+(Math.random()-0.5)*(opp==="pro"?0.06:0.2)));
+    const noise=opp==="pro"?0.006:opp==="easy"?0.035:ADAPT.noise,err=noise*(Math.random()*2-1);plan.angle+=err;
+    plan.power=Math.min(1,plan.power*(1+(Math.random()-0.5)*(opp==="pro"?0.06:0.2))*(opp==="adaptive"?0.92+PROF.pow*0.2:1));
+    if(needsCall()){if(plan.pocket!=null)G.call=plan.pocket;else{const e8=balls.find((b)=>b.kind==="eight");let bi=0,bd=1e9;pockets.forEach((p,i)=>{const d=Math.hypot(p.x-e8.x,p.y-e8.y);if(d<bd){bd=d;bi=i}});G.call=bi}say(G.players[G.cur].name+" calls the "+["top-left","top-right","bottom-left","bottom-right","top-middle","bottom-middle"][G.call]+" pocket for the 8.")}
     G.cpuPlan={from:G.aim,to:plan.angle,power:plan.power,t:0};
   },650);
 }
@@ -379,6 +406,8 @@ function frame(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
       if(b.cue&&G.state==="place"&&!G.players[G.cur].cpu){const ok=canPlace(b.x,b.y);g.strokeStyle=ok?"rgba(99,224,139,.9)":"rgba(255,79,94,.9)";g.lineWidth=2;g.beginPath();g.arc(b.x,b.y,R+5,0,7);g.stroke()}
       drawBall(b,b.x,b.y,R)}
     if(G.state==="aim"&&!G.over)drawAim();
+    if(needsCall()&&!G.over){const tt=now/1000;pockets.forEach((p,i)=>{const on=G.call===i;g.strokeStyle=on?"#ffd43b":"rgba(111,227,255,"+(0.35+0.3*Math.sin(tt*5))+")";g.lineWidth=on?4:2;g.beginPath();g.arc(p.x,p.y,p.r+9+(on?Math.sin(tt*6)*2:0),0,7);g.stroke();
+      if(on){g.fillStyle="#121212";g.beginPath();g.arc(p.x,p.y-p.r-24,11,0,7);g.fill();g.fillStyle="#fff";g.font="bold 12px Arial";g.textAlign="center";g.textBaseline="middle";g.fillText("8",p.x,p.y-p.r-23)}})}
     if(G.state==="place"&&!G.players[G.cur].cpu&&G.place!=="anywhere"){g.fillStyle="rgba(111,227,255,.07)";if(G.place==="kitchen")g.fillRect(0,0,W*0.25,H);else{g.beginPath();g.moveTo(W*0.2065,H/2);g.arc(W*0.2065,H/2,W*0.0818,Math.PI/2,Math.PI*1.5);g.fill()}}
   }
   else{g.setTransform(scale*dpr,0,0,scale*dpr,ox*dpr,oy*dpr);drawTable();for(const b of balls)if(!b.potted)drawBall(b,b.x,b.y,R)}
@@ -395,7 +424,9 @@ cv.addEventListener("pointermove",(e)=>{if(!human())return;const p=toTable(e),c=
   else G.aim=Math.atan2(p.y-c.y,p.x-c.x)});
 cv.addEventListener("pointerdown",(e)=>{audio();if(!human())return;const p=toTable(e),c=cueBall();
   if(G.state==="place"){c.x=Math.max(R,Math.min(W-R,p.x));c.y=Math.max(R,Math.min(H-R,p.y));if(canPlace(c.x,c.y)){G.state="aim";say("Cue ball placed. Aim and shoot.");tone(700,0.06,0.08,"triangle")}else say("Can't put it there.");return}
-  if(G.state!=="aim")return;if(e.pointerType!=="mouse")G.aim=Math.atan2(p.y-c.y,p.x-c.x);
+  if(G.state!=="aim")return;
+  if(needsCall()){const i=pockets.findIndex((q)=>Math.hypot(q.x-p.x,q.y-p.y)<q.r*2.4);if(i>=0){G.call=i;say("Pocket called for the 8. Now take your shot.");tone(880,0.08,0.12,"triangle");return}}
+  if(e.pointerType!=="mouse")G.aim=Math.atan2(p.y-c.y,p.x-c.x);
   G.charging={x:p.x,y:p.y,p:0};cv.setPointerCapture(e.pointerId)});
 cv.addEventListener("pointerup",()=>{if(!G||!G.charging)return;const p=G.charging.p;G.charging=null;if(p>0.03){G.power=p;shoot(G.aim,p)}});
 addEventListener("keydown",(e)=>{if(!human())return;const k=e.key;
@@ -409,7 +440,7 @@ function dots(grp){return balls.filter((b)=>groupOf(b)===grp&&!b.potted).map((b)
 function updateBoard(){if(!G)return;for(let i=0;i<2;i++){const P=G.players[i];$("p"+i).classList.toggle("on",G.cur===i&&!G.over);$("n"+i).textContent=P.name;
   if(G.mode==="8ball"){$("s"+i).textContent="";$("g"+i).innerHTML=P.group?(P.group.toUpperCase()+" "+(left(P.group)?dots(P.group):'<i style="background:#121212"></i> the 8')):"open table"}
   else{$("s"+i).textContent=P.score;$("g"+i).textContent=G.cur===i?"ON: "+String(snookerOn()||"-").toUpperCase():""}}
-  $("mid").innerHTML=G.mode==="8ball"?"8-BALL":"SNOOKER<br><small>"+balls.filter((b)=>b.kind==="red"&&!b.potted).length+" reds left</small>"}
+  $("mid").innerHTML=(G.mode==="8ball"?"8-BALL"+(needsCall()?"<br><small>CALL THE POCKET</small>":""):"SNOOKER<br><small>"+balls.filter((b)=>b.kind==="red"&&!b.potted).length+" reds left</small>")+(G.opp==="adaptive"?'<small class="read">'+aiRead()+"</small>":"")}
 
 /* ===================== menu ===================== */
 function icon(id,snk){const c=$(id),x=c.getContext("2d");x.fillStyle=snk?"#1a8a49":"#1a8f78";x.fillRect(4,6,112,52);x.strokeStyle="#4a2512";x.lineWidth=5;x.strokeRect(4,6,112,52);
@@ -419,10 +450,12 @@ function icon(id,snk){const c=$(id),x=c.getContext("2d");x.fillStyle=snk?"#1a8a4
 icon("ic8",false);icon("icS",true);
 const RULES={"8ball":"<b>8-BALL:</b> Break, then the first ball you pot sets your group, solids (1-7) or stripes (9-15). Hit your own group first, pot all of them, then sink the 8 to win. Pot the 8 early, or scratch on it, and you lose. Fouls give the other player ball in hand.",
   snooker:"<b>SNOOKER:</b> Pot a red (1 point), then any colour (yellow 2, green 3, brown 4, blue 5, pink 6, black 7). Colours come back while reds are left. When the reds are gone, pot the colours in order. Fouls give at least 4 points to the other player. Highest score wins."};
-function paintMenu(){document.querySelectorAll(".mode").forEach((b)=>b.classList.toggle("on",b.dataset.g===mode));document.querySelectorAll("#opp button").forEach((b)=>b.classList.toggle("on",b.dataset.o===opp));$("rules").innerHTML=RULES[mode]}
+function paintMenu(){document.querySelectorAll("#callSeg button").forEach((b)=>b.classList.toggle("on",(b.dataset.c==="1")===callOn));$("callSeg").style.display=mode==="8ball"?"flex":"none";
+  document.querySelectorAll(".mode").forEach((b)=>b.classList.toggle("on",b.dataset.g===mode));document.querySelectorAll("#opp button").forEach((b)=>b.classList.toggle("on",b.dataset.o===opp));$("rules").innerHTML=RULES[mode]}
 document.querySelectorAll(".mode").forEach((b)=>b.onclick=()=>{mode=b.dataset.g;store.set("lounge.mode",mode);audio();tone(600,0.06,0.08,"triangle");paintMenu()});
 document.querySelectorAll("#opp button").forEach((b)=>b.onclick=()=>{opp=b.dataset.o;store.set("lounge.opp",opp);audio();tone(700,0.06,0.08,"triangle");paintMenu()});
 $("start").onclick=()=>{audio();newGame()};
+document.querySelectorAll("#callSeg button").forEach((b)=>b.onclick=()=>{callOn=b.dataset.c==="1";store.set("lounge.call",callOn);audio();tone(700,0.06,0.08,"triangle");paintMenu()});
 $("again").onclick=()=>{audio();newGame()};
 $("toMenu").onclick=()=>{$("over").hidden=true;$("menu").hidden=false};
 $("bMenu").onclick=()=>{$("menu").hidden=false};
