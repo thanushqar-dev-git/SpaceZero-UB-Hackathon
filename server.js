@@ -142,7 +142,7 @@ app.post("/api/taunt", rateLimit(20, 60_000), async (req, res) => {
           generationConfig: { responseMimeType: "application/json", maxOutputTokens: 80, temperature: 1.0 },
         }),
       });
-      if (!r.ok) throw new Error("Gemini HTTP " + r.status);
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
       return r.json();
     }, 2500);
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
@@ -157,7 +157,7 @@ app.post("/api/taunt", rateLimit(20, 60_000), async (req, res) => {
     res.json({ line, source: line ? "gemini" : "offline" });
   } catch (err) {
     console.warn("[taunt] fallback:", err.message);
-    res.json({ line: null, source: "offline", why: String(err.message || err).slice(0, 80) });
+    res.json({ line: null, source: "offline", why: String(err.message || err).slice(0, 220) });
   }
 });
 
@@ -179,7 +179,7 @@ app.post("/api/voice", rateLimit(20, 60_000), async (req, res) => {
           headers: { "Content-Type": "application/json", "xi-api-key": EL_KEY, Accept: "audio/mpeg" },
           body: JSON.stringify({ text, model_id: EL_MODEL, voice_settings: { stability: 0.3, similarity_boost: 0.8, style: 0.6 } }), // low stability + high style = more dramatic boss
         });
-        if (!r.ok) throw new Error("ElevenLabs HTTP " + r.status);
+        if (!r.ok) throw new Error("ElevenLabs HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
         return Buffer.from(await r.arrayBuffer());
       }, 6000);
       voiceCache.set(ck, audio);
@@ -188,7 +188,7 @@ app.post("/api/voice", rateLimit(20, 60_000), async (req, res) => {
     res.set("Content-Type", "audio/mpeg").send(audio);
   } catch (err) {
     console.warn("[voice] fallback:", err.message);
-    res.set("X-Voice-Why", String(err.message || err).slice(0, 80).replace(/[^\w .:-]/g, "")).status(204).end();
+    res.set("X-Voice-Why", String(err.message || err).slice(0, 220).replace(/[^\w .:-]/g, "")).status(204).end();
   }
 });
 
@@ -242,7 +242,7 @@ app.post("/api/strategy", rateLimit(12, 60_000), async (req, res) => {
           generationConfig: { responseMimeType: "application/json", maxOutputTokens: 160, temperature: 0.7 },
         }),
       });
-      if (!r.ok) throw new Error("Gemini HTTP " + r.status);
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
       return r.json();
     }, 3000);
     let plan = null;
@@ -253,7 +253,7 @@ app.post("/api/strategy", rateLimit(12, 60_000), async (req, res) => {
     res.json({ plan: { tactic: plan.tactic, lane: [0, 1, 2].includes(plan.lane) ? plan.lane : null, thought: txt(plan.thought, 120), line: txt(plan.line, 110) }, source: "gemini" });
   } catch (err) {
     console.warn("[strategy] fallback:", err.message);
-    res.json({ plan: null, source: "offline", why: String(err.message || err).slice(0, 80) });
+    res.json({ plan: null, source: "offline", why: String(err.message || err).slice(0, 220) });
   }
 });
 
@@ -275,7 +275,7 @@ app.post("/api/place", rateLimit(10, 60_000), async (req, res) => {
           generationConfig: { responseMimeType: "application/json", maxOutputTokens: 80, temperature: 0 },
         }),
       });
-      if (!r.ok) throw new Error("Gemini HTTP " + r.status);
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
       return r.json();
     }, 4000);
     let p = null;
@@ -286,7 +286,7 @@ app.post("/api/place", rateLimit(10, 60_000), async (req, res) => {
     res.json({ place: { name, lat, lon }, source: "gemini" });
   } catch (err) {
     console.warn("[place] fallback:", err.message);
-    res.json({ place: null, source: "offline", why: String(err.message || err).slice(0, 80) });
+    res.json({ place: null, source: "offline", why: String(err.message || err).slice(0, 220) });
   }
 });
 
@@ -313,7 +313,7 @@ app.post("/api/sky-chat", rateLimit(12, 60_000), async (req, res) => {
           generationConfig: { responseMimeType: "application/json", maxOutputTokens: 200, temperature: 0.4 },
         }),
       });
-      if (!r.ok) throw new Error("Gemini HTTP " + r.status);
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
       return r.json();
     }, 6000);
     let a = null;
@@ -322,7 +322,7 @@ app.post("/api/sky-chat", rateLimit(12, 60_000), async (req, res) => {
     res.json({ reply: txt(a?.reply, 400) || null, target, source: "gemini" });
   } catch (err) {
     console.warn("[sky-chat] fallback:", err.message);
-    res.json({ reply: null, target: null, source: "offline", why: String(err.message || err).slice(0, 80) });
+    res.json({ reply: null, target: null, source: "offline", why: String(err.message || err).slice(0, 220) });
   }
 });
 
