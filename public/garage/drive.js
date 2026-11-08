@@ -9,7 +9,10 @@ const BIOMES = {
   desert: { name: "DESERT", sky: "#e9b46e", fog: "#e8c28a", ground: ["#a8703c", "#c48d52", "#d9a466"], hemi: ["#fff2d6", "#a0703a"], sun: "#fff1d0", amp: 7000 },
   forest: { name: "FOREST", sky: "#9cc7e8", fog: "#a9c9b0", ground: ["#2f4f24", "#3f6b30", "#5a8a3c"], hemi: ["#dff0ff", "#2b3a1e"], sun: "#fff7e6", amp: 26000 },
   plains: { name: "PLAINS", sky: "#7fb8ea", fog: "#a9cbe6", ground: ["#3f6f25", "#5a8c34", "#7aa548"], hemi: ["#e6f4ff", "#4a5d2a"], sun: "#fffaf0", amp: 9000 },
-  moon: { name: "MOON", sky: "#03030a", fog: "#03030a", ground: ["#3e3e44", "#56565d", "#6e6e76"], hemi: ["#9aa0b8", "#222228"], sun: "#ffffff", amp: 9000 },
+  moon: { name: "MOON", sky: "#03030a", fog: "#03030a", ground: ["#3e3e44", "#56565d", "#6e6e76"], hemi: ["#9aa0b8", "#222228"], sun: "#ffffff", amp: 9000, space: true },
+  mars: { name: "MARS", sky: "#c98458", fog: "#b8724c", ground: ["#6e3018", "#94452a", "#b9603a"], hemi: ["#ffd2b0", "#4a2010"], sun: "#ffe6cc", amp: 11000, space: true },
+  europa: { name: "EUROPA", sky: "#04050c", fog: "#04050c", ground: ["#7f9aae", "#adc6d6", "#dcebf4"], hemi: ["#cfe4ff", "#2a3a4a"], sun: "#ffffff", amp: 4500, space: true },
+  neon: { name: "NEON ORBIT", sky: "#07031a", fog: "#1a0b36", ground: ["#0a0720", "#110b2c", "#191138"], hemi: ["#b48cff", "#0b0820"], sun: "#ff7ad9", amp: 3000, space: true },
 };
 const TUNE = { // top speed (mm/s), acceleration, turn rate
   ground: { vmax: 33000, acc: 9000, turn: 1.6 }, bike: { vmax: 36000, acc: 10000, turn: 1.9 }, roll: { vmax: 16000, acc: 6000, turn: 2.2 },
@@ -84,64 +87,106 @@ function poseRider(R, J) { // J: hip, chest, hands[2], feet[2] in vehicle space;
   }
 }
 
-/* ---------- sounds: each kind of ride gets its own voice ---------- */
-function makeSound(kind, tid) {
+/* ---------- sounds: real-ish engines made from firing pulses (no audio files) ----------
+   Each engine is a looped buffer of combustion "pops" (4 per turn for a V8, 2 uneven ones for a twin, 1 for a kart),
+   played faster as the revs rise and run through gears. Electric things whine, helicopters thump, hover rides hum. */
+const ENGINES = {
+  car: { pulses: 4, idle: 850, red: 6600, cut: [420, 2600], rough: 0.22, tone: 2.2, vol: 0.3, gears: 5 },
+  f1: { pulses: 5, idle: 4200, red: 15000, cut: [1400, 6000], rough: 0.08, tone: 1.6, vol: 0.22, gears: 7 },
+  kart: { pulses: 1, idle: 1900, red: 9500, cut: [900, 3600], rough: 0.32, tone: 2.6, vol: 0.24, gears: 1 },
+  truck: { pulses: 3, idle: 650, red: 2300, cut: [260, 1100], rough: 0.5, tone: 2.8, vol: 0.34, gears: 8 },
+  tank: { pulses: 6, idle: 620, red: 2500, cut: [220, 800], rough: 0.55, tone: 3, vol: 0.36, gears: 4 },
+  motorcycle: { pulses: 2, uneven: true, idle: 1100, red: 10500, cut: [700, 4200], rough: 0.28, tone: 2, vol: 0.26, gears: 6 },
+  cruiser: { pulses: 2, uneven: true, idle: 800, red: 5200, cut: [380, 1700], rough: 0.35, tone: 2.6, vol: 0.32, gears: 5 },
+  plane: { pulses: 2, idle: 950, red: 2700, cut: [380, 1500], rough: 0.3, tone: 2.4, vol: 0.28, gears: 1, prop: true },
+  boat: { pulses: 4, idle: 750, red: 5600, cut: [360, 1800], rough: 0.35, tone: 2.4, vol: 0.28, gears: 3 },
+};
+function makeSound(kind, tid, style) {
   let ac; try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
-  const out = ac.createGain(); out.gain.value = 0.75; out.connect(ac.destination);
-  const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-  const noise = (type, f, q) => { const n = ac.createBufferSource(); n.buffer = nb; n.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 0.7; const gn = ac.createGain(); gn.gain.value = 0; n.connect(fl); fl.connect(gn); gn.connect(out); n.start(); return { f: fl, g: gn }; };
-  const osc = (type, f) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; };
-  // an engine: two oscillators through a low-pass, with a pulsing "firing" tremolo
-  const engine = (wave, f, cut) => { const o1 = osc(wave, f), o2 = osc(wave, f * 2.01), sub = osc("sine", f / 2), fl = ac.createBiquadFilter(), g = ac.createGain(), am = ac.createGain(), lfo = osc("square", f / 2), depth = ac.createGain();
-    fl.type = "lowpass"; fl.frequency.value = cut; am.gain.value = 0.6; depth.gain.value = 0.35; lfo.connect(depth); depth.connect(am.gain); g.gain.value = 0;
-    const m2 = ac.createGain(); m2.gain.value = 0.5; o1.connect(fl); o2.connect(m2); m2.connect(fl); sub.connect(fl); fl.connect(am); am.connect(g); g.connect(out); return { o1, o2, sub, lfo, fl, g }; };
-  const wind = noise("bandpass", 700, 0.4);
-  const S = { ac, out, muted: false, wind };
+  const sr = ac.sampleRate, master = ac.createGain(), comp = ac.createDynamicsCompressor();
+  master.gain.value = 0.62; comp.threshold.value = -20; comp.ratio.value = 4; comp.attack.value = 0.005; master.connect(comp); comp.connect(ac.destination);
+  const out = master;
+  const nb = ac.createBuffer(1, sr * 2, sr), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const loopNoise = (type, f, q) => { const n = ac.createBufferSource(); n.buffer = nb; n.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 0.7; const gn = ac.createGain(); gn.gain.value = 0; n.connect(fl); fl.connect(gn); gn.connect(out); n.start(); return { f: fl, g: gn }; };
+  const sine = (f, type) => { const o = ac.createOscillator(); o.type = type || "sine"; o.frequency.value = f; const g = ac.createGain(); g.gain.value = 0; o.connect(g); g.connect(out); o.start(); return { o, g }; };
+  function pulseBuffer(E) { // one crank turn of combustion pops
+    const len = Math.round(sr / 30), b = ac.createBuffer(1, len, sr), d = b.getChannelData(0), per = len / E.pulses;
+    for (let k = 0; k < E.pulses; k++) { const st0 = Math.floor((k + (E.uneven && k % 2 ? 0.3 : 0)) * per) % len;
+      for (let j = 0; j < per * 0.96; j++) { const env = Math.exp(-j / (per * 0.2)), ph = j / per; d[(st0 + j) % len] += env * (Math.sin(2 * Math.PI * ph * E.tone) * 0.8 + (Math.random() * 2 - 1) * E.rough); } }
+    let y = 0, mx = 0; for (let pass = 0; pass < 3; pass++) for (let i = 0; i < len; i++) { y += 0.3 * (d[i] - y); d[i] = y; }
+    for (let i = 0; i < len; i++) mx = Math.max(mx, Math.abs(d[i])); for (let i = 0; i < len; i++) d[i] /= mx || 1; return b;
+  }
+  const S = { ac, out, muted: false, rpm: 0 };
+  const wind = loopNoise("lowpass", 400, 0.5);
   const ev = tid === "rover" || tid === "drone";
-  if (kind === "ground" && !ev) S.eng = engine("sawtooth", 40, 520);
-  if (kind === "bike" && tid !== "bicycle") S.eng = engine("square", 60, 900);
-  if (kind === "water") { S.eng = engine("square", 50, 600); S.splash = noise("bandpass", 1300, 0.6); }
-  if (kind === "plane") { S.eng = engine("sawtooth", 45, 700); }
-  if (kind === "heli") { S.thump = noise("lowpass", 260); S.blade = osc("square", 5); const d = ac.createGain(); d.gain.value = 0.2; S.blade.connect(d); d.connect(S.thump.g.gain); S.whine = ac.createGain(); S.whine.gain.value = 0; const w = osc("sine", 820); w.connect(S.whine); S.whine.connect(out); S.whineO = w; }
-  if (kind === "rocket") { S.roar = noise("lowpass", 300, 0.5); S.rumble = ac.createGain(); S.rumble.gain.value = 0; const r = osc("sawtooth", 38); const f2 = ac.createBiquadFilter(); f2.type = "lowpass"; f2.frequency.value = 120; r.connect(f2); f2.connect(S.rumble); S.rumble.connect(out); }
-  if (kind === "hover") { S.hum = ac.createGain(); S.hum.gain.value = 0; S.h1 = osc("sine", 110); S.h2 = osc("triangle", 111.5); const vib = osc("sine", 5.5), vd = ac.createGain(); vd.gain.value = 3; vib.connect(vd); vd.connect(S.h1.frequency); vd.connect(S.h2.frequency); S.h1.connect(S.hum); S.h2.connect(S.hum); S.hum.connect(out); }
-  if (ev) { S.whine = ac.createGain(); S.whine.gain.value = 0; S.whineO = osc("sine", 300); S.whineO.connect(S.whine); S.whine.connect(out); }
-  if (kind === "roll") S.rumbleN = noise("lowpass", 180);
-  if (tid === "tank" || tid === "bicycle") S.tick = 0;
-  const env = (node, v, t) => { node.gain.cancelScheduledValues(ac.currentTime); node.gain.setValueAtTime(v, ac.currentTime); node.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t); };
+  let E = null;
+  if (!ev) E = tid === "f1" ? ENGINES.f1 : tid === "kart" ? ENGINES.kart : tid === "truck" ? ENGINES.truck : tid === "tank" ? ENGINES.tank : tid === "motorcycle" ? (style === "cruiser" ? ENGINES.cruiser : ENGINES.motorcycle) : kind === "plane" ? ENGINES.plane : kind === "water" ? ENGINES.boat : kind === "ground" ? ENGINES.car : null;
+  if (E) {
+    const buf = pulseBuffer(E), fl = ac.createBiquadFilter(), g = ac.createGain(), g2 = ac.createGain();
+    fl.type = "lowpass"; fl.frequency.value = E.cut[0]; fl.Q.value = 0.9; g.gain.value = 0; g2.gain.value = 0.45;
+    const s1 = ac.createBufferSource(), s2 = ac.createBufferSource(); s1.buffer = s2.buffer = buf; s1.loop = s2.loop = true;
+    s1.connect(fl); s2.connect(g2); g2.connect(fl); fl.connect(g); g.connect(out); s1.start(); s2.start();
+    let prop = null; if (E.prop) { prop = ac.createGain(); prop.gain.value = 1; const lfo = ac.createOscillator(), d2 = ac.createGain(); lfo.frequency.value = 20; d2.gain.value = 0.35; lfo.connect(d2); d2.connect(prop.gain); lfo.start(); g.disconnect(); g.connect(prop); prop.connect(out); S.propLfo = lfo; }
+    S.eng = { s1, s2, fl, g }; S.rpm = E.idle;
+  }
+  if (ev) { S.whine = sine(300); S.tires = loopNoise("bandpass", 900, 0.6); }
+  if (kind === "water") S.splash = loopNoise("bandpass", 1100, 0.5);
+  if (kind === "heli") {
+    const len = Math.round(sr / 20), b = ac.createBuffer(1, len, sr), d = b.getChannelData(0); let y = 0, mx = 0;
+    for (let j = 0; j < len; j++) { const env = Math.exp(-j / (len * 0.14)); d[j] = env * (Math.sin(2 * Math.PI * j * 55 / sr) * 0.9 + (Math.random() * 2 - 1) * 0.6); }
+    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < len; i++) { y += 0.18 * (d[i] - y); d[i] = y; } for (let i = 0; i < len; i++) mx = Math.max(mx, Math.abs(d[i])); for (let i = 0; i < len; i++) d[i] /= mx;
+    const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = b; src.loop = true; g.gain.value = 0; src.connect(g); g.connect(out); src.start(); S.rotor = { src, g }; S.turbine = sine(1650);
+  }
+  if (kind === "rocket") { S.roar = loopNoise("lowpass", 300, 0.4); S.rumble = sine(42, "triangle"); }
+  if (kind === "hover") { S.pad = [sine(110), sine(164.8), sine(220, "triangle")]; S.air = loopNoise("lowpass", 500, 0.5); }
+  if (kind === "roll") S.rollN = loopNoise("lowpass", 160, 0.6);
+  if (tid === "bicycle") { S.hiss = loopNoise("highpass", 3200, 0.5); S.tick = 0; }
+  if (tid === "tank") S.tick = 0;
+  if (kind === "ground" || kind === "bike") S.screech = loopNoise("bandpass", 2300, 3);
+  const env = (node, v, t, at) => { const t0 = ac.currentTime; node.gain.cancelScheduledValues(t0); node.gain.setValueAtTime(0.0001, t0); node.gain.exponentialRampToValueAtTime(v, t0 + (at || 0.008)); node.gain.exponentialRampToValueAtTime(0.0001, t0 + t); };
   const blipN = (type, f, v, t, q) => { const n = ac.createBufferSource(); n.buffer = nb; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 1; const g = ac.createGain(); n.connect(fl); fl.connect(g); g.connect(out); env(g, v, t); n.start(); n.stop(ac.currentTime + t + 0.05); };
-  const tone = (type, f, v, t, f2) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, ac.currentTime); if (f2) o.frequency.exponentialRampToValueAtTime(f2, ac.currentTime + t); o.connect(g); g.connect(out); env(g, v, t); o.start(); o.stop(ac.currentTime + t + 0.05); };
-  S.thud = (v) => { tone("sine", 140, 0.25 * v, 0.35, 40); blipN("lowpass", 300, 0.25 * v, 0.25); };
-  S.bump = () => { tone("sine", 90, 0.22, 0.25, 45); blipN("lowpass", 500, 0.18, 0.15); };
-  S.whoosh = () => blipN("bandpass", 900, 0.15, 0.4, 0.8);
+  const tone = (type, f, v, t, f2, at) => { const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2400; o.type = type; o.frequency.setValueAtTime(f, ac.currentTime); if (f2) o.frequency.exponentialRampToValueAtTime(f2, ac.currentTime + t); o.connect(lp); lp.connect(g); g.connect(out); env(g, v, t, at); o.start(); o.stop(ac.currentTime + t + 0.05); };
+  S.thud = (v) => { tone("sine", 110, 0.3 * v + 0.05, 0.4, 38); blipN("lowpass", 250, 0.22 * v + 0.04, 0.25); };
+  S.bump = () => { tone("sine", 85, 0.28, 0.3, 40); blipN("lowpass", 420, 0.2, 0.18); };
+  S.whoosh = () => blipN("bandpass", 700, 0.12, 0.45, 0.6);
+  S.beep = (go) => tone("triangle", go ? 880 : 440, 0.16, go ? 0.6 : 0.25);
+  S.ding = () => { tone("sine", 1318, 0.12, 0.35); setTimeout(() => tone("sine", 1760, 0.1, 0.4), 70); };
+  S.fanfare = (win) => { const n = win ? [523, 659, 784, 1046] : [392, 349, 330]; n.forEach((f, i) => setTimeout(() => tone("triangle", f, 0.15, i === n.length - 1 ? 0.9 : 0.22), i * 150)); };
   S.horn = () => {
-    if (tid === "bicycle") { tone("sine", 2600, 0.12, 0.6); tone("sine", 3150, 0.08, 0.5); }
-    else if (kind === "water") { tone("sawtooth", 110, 0.18, 1.2); tone("sawtooth", 165, 0.1, 1.2); }
-    else if (tid === "truck") { tone("sawtooth", 220, 0.16, 0.9); tone("sawtooth", 277, 0.12, 0.9); }
-    else if (kind === "hover" || tid === "rocket") tone("square", 1400, 0.1, 0.35, 300);
-    else if (kind === "bike") tone("square", 520, 0.12, 0.35);
-    else { tone("square", 440, 0.1, 0.45); tone("square", 554, 0.08, 0.45); }
+    if (tid === "bicycle") { tone("sine", 2640, 0.12, 0.7, 0, 0.002); tone("sine", 3960, 0.05, 0.5, 0, 0.002); }
+    else if (kind === "water") { tone("sawtooth", 98, 0.2, 1.3, 0, 0.08); tone("sawtooth", 147, 0.12, 1.3, 0, 0.08); }
+    else if (tid === "truck" || tid === "tank") { tone("sawtooth", 233, 0.16, 1, 0, 0.03); tone("sawtooth", 294, 0.12, 1, 0, 0.03); }
+    else if (kind === "hover" || kind === "rocket" || ev) tone("triangle", 1500, 0.12, 0.4, 380);
+    else if (kind === "bike") tone("square", 480, 0.1, 0.4, 0, 0.01);
+    else { tone("square", 415, 0.1, 0.5, 0, 0.01); tone("square", 523, 0.08, 0.5, 0, 0.01); }
   };
-  S.update = (sp, thr, upK, air, onGround, dt, v, vmax) => {
-    const t = ac.currentTime, lerp = (p, x) => p.setTargetAtTime(x, t, 0.08);
-    lerp(wind.g.gain, Math.min(0.3, sp * sp * 0.25 + (air ? 0.05 : 0))); lerp(wind.f.frequency, 400 + sp * 1600);
+  S.update = (sp, thr, upK, air, onGround, dt, v, steer) => {
+    const t = ac.currentTime, set = (p, x, k) => p.setTargetAtTime(x, t, k || 0.06);
+    set(wind.g.gain, Math.min(0.22, sp * sp * 0.16 + (air ? 0.04 : 0))); set(wind.f.frequency, 300 + sp * 1500);
     if (S.eng) {
-      const gears = kind === "plane" ? 1 : 5, span = 1 / gears, gear = Math.min(gears - 1, Math.floor(sp / span)), frac = (sp - gear * span) / span;
-      const idle = kind === "bike" ? 55 : kind === "water" ? 48 : kind === "plane" ? 42 : tid === "tank" ? 26 : tid === "truck" ? 30 : 36;
-      const range = kind === "bike" ? 150 : kind === "plane" ? 70 : tid === "tank" ? 34 : 75;
-      const f = idle + (gears > 1 ? frac * range + gear * 6 : sp * range) + (thr > 0 ? 6 : 0);
-      for (const [o, m] of [[S.eng.o1, 1], [S.eng.o2, 2.01], [S.eng.sub, 0.5]]) lerp(o.frequency, f * m);
-      lerp(S.eng.lfo.frequency, kind === "plane" ? 12 + sp * 30 : f / 2); lerp(S.eng.fl.frequency, 350 + sp * 1300 + (thr > 0 ? 250 : 0)); lerp(S.eng.g.gain, (thr !== 0 ? 0.16 : 0.09) * (kind === "plane" ? 1.2 : 1));
+      let target;
+      if (E.gears <= 1 && !E.prop) target = E.idle + (E.red - E.idle) * Math.min(1, sp * 1.05);
+      else if (E.prop) target = E.idle + (E.red - E.idle) * (thr > 0 ? 0.92 : 0.35 + sp * 0.45);
+      else { const g = Math.min(E.gears - 1, Math.floor(sp * E.gears)), frac = sp * E.gears - g; target = sp < 0.02 ? E.idle : E.idle + (E.red - E.idle) * (0.3 + 0.7 * frac); }
+      if (thr > 0 && sp < 0.05) target = E.idle * 1.6; // revving at a standstill
+      S.rpm += (target - S.rpm) * Math.min(1, dt * (target > S.rpm ? 6 : 9));
+      const rate = S.rpm / 1800, load = thr > 0 ? 1 : thr < 0 ? 0.4 : 0.25;
+      set(S.eng.s1.playbackRate, rate, 0.03); set(S.eng.s2.playbackRate, rate * 0.5, 0.03);
+      set(S.eng.fl.frequency, E.cut[0] + (E.cut[1] - E.cut[0]) * (0.35 * load + 0.65 * (S.rpm - E.idle) / (E.red - E.idle)));
+      set(S.eng.g.gain, E.vol * (0.5 + 0.5 * load));
+      if (S.propLfo) set(S.propLfo.frequency, 8 + (S.rpm / E.red) * 28);
     }
-    if (S.splash) { lerp(S.splash.g.gain, Math.min(0.28, sp * 0.35)); }
-    if (S.thump) { lerp(S.blade.frequency, air || upK ? 6.5 : 4.5); lerp(S.thump.g.gain, air || upK ? 0.3 : 0.2); lerp(S.whine.gain, 0.025); lerp(S.whineO.frequency, 780 + sp * 200); }
-    if (S.roar) { lerp(S.roar.g.gain, upK ? 0.55 : 0.03); lerp(S.roar.f.frequency, upK ? 700 : 200); lerp(S.rumble.gain, upK ? 0.25 : 0); }
-    if (S.hum) { lerp(S.hum.gain, 0.07 + sp * 0.05); lerp(S.h1.frequency, 105 + sp * 150); lerp(S.h2.frequency, 106.5 + sp * 152); }
-    if (S.whine && !S.thump) { lerp(S.whine.gain, 0.02 + sp * 0.05); lerp(S.whineO.frequency, 260 + sp * 1100); }
-    if (S.rumbleN) lerp(S.rumbleN.g.gain, Math.min(0.3, sp * 0.4));
-    if (S.tick !== undefined && onGround) { S.tick += Math.abs(v) * dt / (tid === "tank" ? 700 : 900); if (S.tick > 1) { S.tick = 0; if (tid === "tank") tone("square", 180 + Math.random() * 40, 0.03, 0.05); else blipN("highpass", 5000, 0.04, 0.03); } }
+    if (S.whine) { set(S.whine.g.gain, 0.012 + sp * 0.03); set(S.whine.o.frequency, 220 + sp * 1300); set(S.tires.g.gain, onGround ? sp * 0.08 : 0); }
+    if (S.splash) set(S.splash.g.gain, Math.min(0.22, sp * 0.28));
+    if (S.rotor) { const bp = air || upK ? 21 : 15; set(S.rotor.src.playbackRate, bp / 20, 0.3); set(S.rotor.g.gain, 0.32); set(S.turbine.g.gain, 0.008); }
+    if (S.roar) { set(S.roar.g.gain, upK ? 0.5 : 0.02, 0.05); set(S.roar.f.frequency, upK ? 900 : 200); set(S.rumble.g.gain, upK ? 0.18 : 0); if (upK && Math.random() < dt * 25) blipN("highpass", 2500, 0.05, 0.03); }
+    if (S.pad) { const m = 1 + sp * 0.3; S.pad.forEach((x, i) => { set(x.g.gain, 0.022 + sp * 0.012); set(x.o.frequency, [110, 164.8, 220][i] * m, 0.2); }); set(S.air.g.gain, 0.03 + sp * 0.06); set(S.air.f.frequency, 400 + sp * 900); }
+    if (S.rollN) set(S.rollN.g.gain, onGround ? Math.min(0.25, sp * 0.3) : 0);
+    if (S.hiss) set(S.hiss.g.gain, onGround ? sp * 0.025 : 0);
+    if (S.screech) set(S.screech.g.gain, onGround ? Math.min(0.06, Math.max(0, Math.abs(steer) * sp - 0.45) * 0.25) : 0, 0.04);
+    if (S.tick !== undefined && onGround && Math.abs(v) > 300) { S.tick += Math.abs(v) * dt / (tid === "tank" ? 650 : 1100); if (S.tick > 1) { S.tick = 0; if (tid === "tank") blipN("bandpass", 380, 0.05, 0.05, 3); else blipN("highpass", 4500, 0.035, 0.02); } }
   };
-  S.setMuted = (m) => { S.muted = m; out.gain.setTargetAtTime(m ? 0 : 0.75, ac.currentTime, 0.05); };
+  S.setMuted = (m) => { S.muted = m; master.gain.setTargetAtTime(m ? 0 : 0.62, ac.currentTime, 0.05); };
   S.close = () => { try { ac.close(); } catch (e) {} };
   return S;
 }
@@ -237,14 +282,24 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   const land = new THREE.Mesh(new THREE.IcosahedronGeometry(60600, 2), new THREE.MeshStandardMaterial({ color: "#3d8a46", roughness: 0.9, flatShading: true, transparent: true, opacity: 0.85, fog: false }));
   earth.add(earthBall, land); earth.position.set(-500000, 420000, -700000); scene.add(earth);
   const sunBall = new THREE.Mesh(new THREE.SphereGeometry(30000, 24, 12), new THREE.MeshBasicMaterial({ color: "#fff6d8", fog: false })); scene.add(sunBall);
+  const jupiter = (() => { const c = document.createElement("canvas"); c.width = 16; c.height = 128; const x = c.getContext("2d"); const bands = ["#d9b38c", "#b8875c", "#efd9bc", "#a86b45", "#e6c8a0", "#c48f63", "#f1e0c8", "#9c5f3c"]; for (let i = 0; i < 128; i += 8) { x.fillStyle = bands[(i / 8) % bands.length]; x.fillRect(0, i, 16, 8); }
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.SphereGeometry(220000, 48, 32), new THREE.MeshStandardMaterial({ map: tx, roughness: 1, emissive: "#3a2410", emissiveIntensity: 0.5, fog: false })); m.rotation.z = 0.2; m.position.set(-450000, 380000, -900000); scene.add(m); return m; })();
+  const phobos = new THREE.Mesh(new THREE.DodecahedronGeometry(9000, 1), new THREE.MeshStandardMaterial({ color: "#8a7a6a", roughness: 1, flatShading: true, fog: false })); phobos.position.set(300000, 260000, -600000); scene.add(phobos);
 
   /* ---------- terrain ---------- */
   let terrain = null, water = null, scenery = [], obstacles = [];
-  function H(x, z) {
+  function rawH(x, z) {
     const s = 1 / 180000; let h;
     if (biome === "desert") h = (Math.sin(x / 26000 + Math.sin(z / 61000) * 2.2) * 0.5 + 0.5) * B.amp * 0.8 + fbm(x * s, z * s, 3) * B.amp * 0.9;
-    else if (biome === "moon") { h = fbm(x * s, z * s, 9) * B.amp; for (const c of craters) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.r * 1.35) h += d < c.r ? -c.d * (1 - (d / c.r) ** 2) : c.d * 0.35 * (1 - Math.abs(d - c.r * 1.15) / (c.r * 0.2)); } }
+    else if (biome === "moon" || biome === "mars") h = biome === "mars" ? (Math.sin(x / 34000 + Math.sin(z / 70000) * 2) * 0.5 + 0.5) * B.amp * 0.35 + fbm(x * s, z * s, 13) * B.amp : fbm(x * s, z * s, 9) * B.amp;
+    else if (biome === "europa") h = fbm(x * s, z * s, 17) * B.amp + (1 - Math.abs(fbm(x * s * 3, z * s * 3, 19, 3) * 2 - 1)) * B.amp * 0.7;
+    else if (biome === "neon") h = Math.sin(x / 70000) * Math.cos(z / 90000) * B.amp + fbm(x * s, z * s, 23, 2) * B.amp * 0.5;
     else h = fbm(x * s, z * s, biome === "forest" ? 5 : 7) * B.amp + fbm(x * s * 6, z * s * 6, 11, 2) * B.amp * 0.08;
+    for (const c of craters) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.r * 1.35) h += d < c.r ? -c.d * (1 - (d / c.r) ** 2) : c.d * 0.35 * (1 - Math.abs(d - c.r * 1.15) / (c.r * 0.2)); }
+    return h;
+  }
+  function H(x, z) {
+    let h = rawH(x, z);
     const d0 = Math.hypot(x, z); h -= (1 - Math.min(1, d0 / 28000)) * (h - H0) * 0.85; // a fairly flat start area
     if (lakeOn) { const t = Math.min(1, d0 / 420000); h = h * t * t - 9000 * (1 - t * t) + (t > 0.98 ? 4000 : 0); }
     return h;
@@ -255,8 +310,9 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     for (const o of [terrain, water, ...scenery]) if (o) { scene.remove(o); o.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); }
     scenery = []; obstacles = [];
     const R = rng(biome.length * 977 + 7);
-    craters = biome === "moon" ? Array.from({ length: 70 }, () => ({ x: (R() - 0.5) * WS, z: (R() - 0.5) * WS, r: 8000 + R() * 60000, d: 2500 + R() * 9000 })).filter((c) => Math.hypot(c.x, c.z) > c.r * 1.5 + 20000) : [];
-    H0 = 0; const save = lakeOn; lakeOn = false; H0 = (() => { const s = 1 / 180000; return biome === "desert" ? 0.5 * B.amp * 0.8 + fbm(0, 0, 3) * B.amp * 0.9 : biome === "moon" ? fbm(0, 0, 9) * B.amp : fbm(0, 0, biome === "forest" ? 5 : 7) * B.amp; })(); lakeOn = save;
+    craters = biome === "moon" || biome === "mars" ? Array.from({ length: biome === "moon" ? 70 : 30 }, () => ({ x: (R() - 0.5) * WS, z: (R() - 0.5) * WS, r: (biome === "moon" ? 8000 : 20000) + R() * 60000, d: 2500 + R() * 9000 })).filter((c) => Math.hypot(c.x, c.z) > c.r * 1.5 + 20000) : [];
+    H0 = rawH(0, 0);
+    buildTrack();
     const N = 220, geo = new THREE.PlaneGeometry(WS, WS, N, N); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c0 = new THREE.Color(B.ground[0]), c1 = new THREE.Color(B.ground[1]), c2 = new THREE.Color(B.ground[2]), tmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
@@ -269,9 +325,11 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
     terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true, envMapIntensity: 0.12 }));
     terrain.receiveShadow = true; scene.add(terrain);
+    if (biome === "neon") { const c = document.createElement("canvas"); c.width = c.height = 128; const x2 = c.getContext("2d"); x2.fillStyle = "#000"; x2.fillRect(0, 0, 128, 128); x2.strokeStyle = "#3df2ff"; x2.lineWidth = 5; x2.strokeRect(0, 0, 128, 128); x2.strokeStyle = "#ff3fd8"; x2.lineWidth = 2; x2.beginPath(); x2.moveTo(64, 0); x2.lineTo(64, 128); x2.moveTo(0, 64); x2.lineTo(128, 64); x2.stroke();
+      const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(WS / 24000, WS / 24000); tx.anisotropy = 4; tx.colorSpace = THREE.SRGBColorSpace; terrain.material.emissive.set("#ffffff"); terrain.material.emissiveMap = tx; terrain.material.emissiveIntensity = 0.9; terrain.material.needsUpdate = true; }
     if (lakeOn) { water = new THREE.Mesh(new THREE.PlaneGeometry(WS, WS, 1, 1), new THREE.MeshStandardMaterial({ color: biome === "moon" ? "#7fb6d9" : "#2f7fc4", roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.82 })); water.rotation.x = -Math.PI / 2; water.position.y = 0; water.receiveShadow = true; scene.add(water); }
     // scenery: trees, cacti, rocks
-    const place = (count, minD, fn) => { let n = 0, guard = 0; while (n < count && guard++ < count * 6) { const x = (R() - 0.5) * WS * 0.96, z = (R() - 0.5) * WS * 0.96; if (Math.hypot(x, z) < minD) continue; const y = H(x, z); if (lakeOn && y < 300) continue; fn(x, y, z, n++); } };
+    const place = (count, minD, fn) => { let n = 0, guard = 0; while (n < count && guard++ < count * 6) { const x = (R() - 0.5) * WS * 0.96, z = (R() - 0.5) * WS * 0.96; if (Math.hypot(x, z) < minD || nearTrack(x, z, 17000)) continue; const y = H(x, z); if (lakeOn && y < 300) continue; fn(x, y, z, n++); } };
     const inst = (geo2, mat, count) => { mat.envMapIntensity = 0.25; const m = new THREE.InstancedMesh(geo2, mat, count); m.castShadow = true; m.receiveShadow = true; m.count = 0; scene.add(m); scenery.push(m); return m; };
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
     const put = (mesh, x, y, z, sx, sy, sz2, ry, color) => { Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry || 0); M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz2)); mesh.setMatrixAt(mesh.count, M); if (color) mesh.setColorAt(mesh.count, C.set(color)); mesh.count++; };
@@ -292,21 +350,173 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
         const dx = Math.cos(ry) * 560 * s2, dz = -Math.sin(ry) * 560 * s2; put(arm, x + dx, y + 2600 * s2, z + dz, s2, s2, s2); put(arm, x - dx, y + 3200 * s2, z - dz, s2 * 0.8, s2 * 0.8, s2 * 0.8); obstacles.push({ x, z, r: 380 * s2 }); });
       [cac, arm].forEach((m) => (m.instanceMatrix.needsUpdate = true));
     }
-    const rockC = { desert: "#a0623a", forest: "#6d6a63", plains: "#8a8780", moon: "#77777e" }[biome];
-    const rocks = inst(new THREE.DodecahedronGeometry(900, 0), new THREE.MeshStandardMaterial({ color: rockC, roughness: 1, flatShading: true }), biome === "moon" ? 420 : 200);
-    place(biome === "moon" ? 420 : 200, 12000, (x, y, z) => { const s2 = 0.4 + R() * (biome === "moon" ? 2.4 : 1.6); put(rocks, x, y + 200 * s2, z, s2 * (0.8 + R() * 0.5), s2 * (0.5 + R() * 0.5), s2, R() * 6); if (s2 > 1.2) obstacles.push({ x, z, r: 800 * s2 }); });
+    if (biome === "europa") {
+      const spike = inst(new THREE.ConeGeometry(900, 5200, 6), new THREE.MeshStandardMaterial({ color: "#bfe3ff", roughness: 0.2, metalness: 0.1, flatShading: true, transparent: true, opacity: 0.92 }), 260);
+      place(260, 15000, (x, y, z) => { const s2 = 0.5 + R() * 1.3; put(spike, x, y + 2400 * s2, z, s2, s2, s2, R() * 6); obstacles.push({ x, z, r: 700 * s2 }); });
+      const crack = inst(new THREE.BoxGeometry(26000, 60, 500), new THREE.MeshStandardMaterial({ color: "#9a4b2a", roughness: 1 }), 200);
+      place(200, 9000, (x, y, z) => put(crack, x, y + 40, z, 0.5 + R(), 1, 1, R() * 6));
+      [spike, crack].forEach((m) => (m.instanceMatrix.needsUpdate = true));
+    }
+    if (biome === "neon") {
+      const pil = new THREE.InstancedMesh(new THREE.BoxGeometry(1600, 18000, 1600), new THREE.MeshBasicMaterial({ color: "#ffffff" }), 170); pil.count = 0; scene.add(pil); scenery.push(pil);
+      place(170, 16000, (x, y, z) => { const s2 = 0.5 + R() * 1.2; put(pil, x, y + 9000 * s2, z, 1, s2, 1, R() * 6, R() < 0.5 ? "#ff3fd8" : "#3df2ff"); obstacles.push({ x, z, r: 1200 }); });
+      pil.instanceMatrix.needsUpdate = true; if (pil.instanceColor) pil.instanceColor.needsUpdate = true;
+    }
+    const rockC = { desert: "#a0623a", forest: "#6d6a63", plains: "#8a8780", moon: "#77777e", mars: "#7a3520", europa: "#d6e9f5", neon: "#2a1d55" }[biome];
+    const rocks = inst(new THREE.DodecahedronGeometry(900, 0), new THREE.MeshStandardMaterial({ color: rockC, roughness: 1, flatShading: true }), biome === "moon" || biome === "mars" ? 420 : 200);
+    place(biome === "moon" || biome === "mars" ? 420 : biome === "neon" ? 0 : 200, 12000, (x, y, z) => { const s2 = 0.4 + R() * (biome === "moon" ? 2.4 : 1.6); put(rocks, x, y + 200 * s2, z, s2 * (0.8 + R() * 0.5), s2 * (0.5 + R() * 0.5), s2, R() * 6); if (s2 > 1.2) obstacles.push({ x, z, r: 800 * s2 }); });
     rocks.instanceMatrix.needsUpdate = true;
     // sky
-    scene.background = new THREE.Color(B.sky); scene.fog = new THREE.Fog(B.fog, biome === "moon" ? 200000 : 40000, biome === "moon" ? 900000 : 520000);
-    hemi.color.set(B.hemi[0]); hemi.groundColor.set(B.hemi[1]); hemi.intensity = biome === "moon" ? 0.35 : 0.75; sun.color.set(B.sun); sun.intensity = biome === "moon" ? 2.2 : 1.9;
-    stars.visible = earth.visible = biome === "moon"; sunBall.visible = biome !== "moon";
+    const dark = biome === "moon" || biome === "europa" || biome === "neon";
+    scene.background = new THREE.Color(B.sky); scene.fog = new THREE.Fog(B.fog, dark ? (biome === "neon" ? 60000 : 200000) : 40000, dark ? 900000 : 520000);
+    hemi.color.set(B.hemi[0]); hemi.groundColor.set(B.hemi[1]); hemi.intensity = { moon: 0.35, europa: 0.45, neon: 0.7, mars: 0.7 }[biome] || 0.75; sun.color.set(B.sun); sun.intensity = { moon: 2.2, europa: 2.2, neon: 1.1 }[biome] || 1.9;
+    stars.visible = dark; earth.visible = biome === "moon" || biome === "neon"; jupiter.visible = biome === "europa"; phobos.visible = biome === "mars";
+    sunBall.visible = biome !== "moon" && biome !== "europa"; sunBall.material.color.set(biome === "neon" ? "#ff4fa8" : biome === "mars" ? "#fff0dc" : "#fff6d8"); sunBall.scale.setScalar(biome === "neon" ? 4 : biome === "mars" ? 0.6 : 1);
+    stopRace(true);
     hud.querySelectorAll("[data-b]").forEach((b) => b.classList.toggle("on", b.dataset.b === biome));
     reset();
   }
 
+
+  /* ---------- race track: a closed loop with a road, checkpoint gates and a start/finish arch ---------- */
+  let track = null; const TRACK_N = 120, GATE_EVERY = 15, LAPS = 2, ROAD_W = 8000;
+  const AIR = kind === "plane" || kind === "heli" || kind === "rocket";
+  function buildTrack() {
+    if (track) for (const m of track.meshes) { scene.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+    const base = kind === "water" ? 150000 : AIR ? 260000 : 200000, pts = [];
+    for (let i = 0; i < TRACK_N; i++) { const a = (i / TRACK_N) * Math.PI * 2, r = base * (1 + 0.2 * Math.sin(2 * a + 0.6) + 0.1 * Math.sin(3 * a + 1.7)); pts.push({ x: r * Math.cos(a), z: -r * Math.sin(a), a }); }
+    for (const p of pts) p.y = AIR ? H(p.x, p.z) + 16000 + 5000 * Math.sin(3 * p.a) : kind === "water" ? 0 : H(p.x, p.z);
+    let sAcc = 0; pts.forEach((p, i) => { const n = pts[(i + 1) % TRACK_N], q = pts[(i - 1 + TRACK_N) % TRACK_N], dx = n.x - q.x, dz = n.z - q.z, l = Math.hypot(dx, dz); p.tx = dx / l; p.tz = dz / l; p.s = sAcc; sAcc += Math.hypot(n.x - p.x, n.z - p.z); });
+    track = { pts, L: sAcc, gates: [], meshes: [] };
+    const space = B.space, neon = biome === "neon";
+    if (!AIR && kind !== "water") { // the road: a ribbon that follows the ground, with glowing edge lines
+      const road = []; for (let i = 0; i < TRACK_N; i++) for (let k = 0; k < 4; k++) { const p = pts[i], n = pts[(i + 1) % TRACK_N], f = k / 4; road.push({ x: p.x + (n.x - p.x) * f, z: p.z + (n.z - p.z) * f, tx: p.tx + (n.tx - p.tx) * f, tz: p.tz + (n.tz - p.tz) * f }); }
+      const ribbon = (o0, o1, lift, mat) => { const pos = [], ind = []; road.forEach((r) => { const l = Math.hypot(r.tx, r.tz) || 1, nx = r.tz / l, nz = -r.tx / l; for (const off of [o0, o1]) { const x = r.x + nx * off, z = r.z + nz * off; pos.push(x, H(x, z) + lift, z); } });
+        for (let j = 0; j < road.length; j++) { const a = j * 2, b = ((j + 1) % road.length) * 2; ind.push(a, b, a + 1, a + 1, b, b + 1); }
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ind); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); track.meshes.push(m); };
+      ribbon(-ROAD_W, ROAD_W, 120, new THREE.MeshStandardMaterial({ color: neon ? "#140d33" : space ? "#3b3a44" : "#2a2c31", roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: 0.1 }));
+      const edge = new THREE.MeshBasicMaterial({ color: neon ? "#ff3fd8" : space ? "#6fe3ff" : "#f2f2f4", side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
+      ribbon(-ROAD_W - 500, -ROAD_W + 300, 150, edge); ribbon(ROAD_W - 300, ROAD_W + 500, 150, edge.clone());
+    }
+    const checker = (() => { const c = document.createElement("canvas"); c.width = 64; c.height = 16; const x = c.getContext("2d"); for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? "#111" : "#fff"; x.fillRect(i * 4, j * 4, 4, 4); } const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    for (let gi = 0; gi < TRACK_N / GATE_EVERY; gi++) {
+      const p = pts[gi * GATE_EVERY], gObj = new THREE.Group(), start = gi === 0, mat = new THREE.MeshBasicMaterial({ color: "#3df2ff" });
+      gObj.position.set(p.x, p.y, p.z); gObj.rotation.y = Math.atan2(-p.tz, p.tx);
+      if (AIR) { const ring = new THREE.Mesh(new THREE.TorusGeometry(9000, start ? 700 : 450, 10, 48), start ? new THREE.MeshBasicMaterial({ map: checker }) : mat); ring.rotation.y = Math.PI / 2; gObj.add(ring); }
+      else {
+        const span = ROAD_W + 1800, ph = kind === "water" ? 6000 : 7500;
+        for (const sz2 of [-span, span]) { const y0 = kind === "water" ? 0 : H(p.x - p.tz * sz2, p.z + p.tx * sz2) - p.y; const pil = new THREE.Mesh(new THREE.BoxGeometry(700, ph, 700), mat); pil.position.set(0, y0 + ph / 2, sz2); pil.castShadow = true; gObj.add(pil); if (kind === "water") { const buoy = new THREE.Mesh(new THREE.SphereGeometry(1200, 16, 10), new THREE.MeshStandardMaterial({ color: "#ff5a3c" })); buoy.position.set(0, 300, sz2); gObj.add(buoy); } }
+        const banner = new THREE.Mesh(new THREE.BoxGeometry(500, start ? 1800 : 900, span * 2 + 700), start ? new THREE.MeshBasicMaterial({ map: checker }) : mat); banner.position.y = ph - (start ? 900 : 450); gObj.add(banner);
+      }
+      scene.add(gObj); track.meshes.push(gObj); track.gates.push({ obj: gObj, mat, p, start });
+    }
+  }
+  function nearTrack(x, z, d) { if (!track || AIR) return false; const P = track.pts; for (let i = 0; i < TRACK_N; i++) { const a = P[i], b = P[(i + 1) % TRACK_N], vx = b.x - a.x, vz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz))), dx = x - (a.x + vx * t), dz = z - (a.z + vz * t); if (dx * dx + dz * dz < d * d) return true; } return false; }
+  function pathAt(u) { const P = track.pts, L = track.L, q = ((u % L) + L) % L; let lo = 0, hi = TRACK_N - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (P[m].s <= q) lo = m; else hi = m - 1; }
+    const p = P[lo], n = P[(lo + 1) % TRACK_N], seg = (lo + 1 < TRACK_N ? n.s : L) - p.s, f = seg ? (q - p.s) / seg : 0; return { x: p.x + (n.x - p.x) * f, y: p.y + (n.y - p.y) * f, z: p.z + (n.z - p.z) * f, tx: p.tx + (n.tx - p.tx) * f, tz: p.tz + (n.tz - p.tz) * f }; }
+
+  /* ---------- race mode: you against three AI racers driving copies of your build ---------- */
+  const AI_COLORS = ["#ff4f5e", "#45f0ff", "#ffd43b"], AI_NAMES = ["VOLT", "NOVA", "BLAZE"];
+  const race = { phase: "idle", t: 0, cd: 0, lap: 0, cp: 1, lapStart: 0, best: 0, ai: [], pIdx: 0, place: 0, finishT: 0, order: [] };
+  function nameTag(text, color) { const c = document.createElement("canvas"); c.width = 256; c.height = 64; const x = c.getContext("2d"); x.font = "bold 34px monospace"; x.textAlign = "center"; x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(48, 8, 160, 48); x.fillStyle = color; x.fillText(text, 128, 44);
+    const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); sp2.scale.set(Math.max(1600, size * 0.45), Math.max(400, size * 0.1125), 1); sp2.renderOrder = 5; return sp2; }
+  function makeAI(i) {
+    const g = new THREE.Group(), t2 = tilt.clone(true), spin = [];
+    t2.traverse((o) => { if (o.isMesh) { o.userData.shared = true; const m = o.material; if (m && m.color) { const hsl = {}; m.color.getHSL(hsl); if (hsl.s > 0.28 && hsl.l > 0.12 && hsl.l < 0.9) { o.material = m.clone(); o.material.userData.own = true; o.material.color.set(AI_COLORS[i]); } } } if (o.userData && o.userData.spin) spin.push(o); });
+    g.add(t2); g.updateMatrixWorld(true);
+    const spin2 = spin.map((o) => { const ax = new THREE.Vector3(0, 1, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())); return { o, sign: Math.sign(ax.z) || 1, r: new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y / 2 || 300 }; }); const tag = nameTag(AI_NAMES[i], AI_COLORS[i]); tag.position.y = sz.y + 900; g.add(tag); scene.add(g);
+    return { g, t2, tag, spin: spin2, u: 0, v: 0, lane: 0, mul: [1.13, 1.05, 0.97][i], done: false, ft: 0, name: AI_NAMES[i], color: AI_COLORS[i] };
+  }
+  function clearAI() { for (const a of race.ai) { scene.remove(a.g); a.g.traverse((o) => { if (o.material && o.material.userData && o.material.userData.own) o.material.dispose(); if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } }); } race.ai = []; }
+  function stopRace(silent) { clearAI(); race.phase = "idle"; if (typeof hud !== "undefined" && hud) { hud.classList.remove("racing"); hud.querySelector(".dRes").hidden = true; const rb = hud.querySelector(".dRaceBtn"); if (rb) rb.textContent = "RACE AI ▶"; } }
+  function startRace() {
+    clearAI(); race.ai = [0, 1, 2].map(makeAI);
+    const ln = Math.max(4000, wid * 0.75), gp = Math.max(7500, len * 1.6), grid = [[5000, -ln], [5000 + gp, -ln * 0.9], [5000 + gp, ln * 0.9], [5000, ln]], plane = kind === "plane";
+    race.ai.forEach((a, i) => { a.u = grid[i + 1][0]; a.lane = grid[i + 1][1]; a.v = plane ? 45000 : 0; });
+    const p = pathAt(grid[0][0]), nx = p.tz, nz = -p.tx; st.x = p.x + nx * grid[0][1]; st.z = p.z + nz * grid[0][1]; st.h = Math.atan2(-p.tz, p.tx);
+    st.y = AIR ? p.y : groundY(st.x, st.z); st.v = plane ? 45000 : 0; st.vy = 0; st.air = AIR; camSnap = true; st.camYaw = 0;
+    Object.assign(race, { phase: "count", cd: 3, t: 0, lap: 0, cp: 1, lapStart: 0, best: 0, pIdx: 0, place: 0, finishT: 0, order: [], lastBeep: 4, hold: { x: st.x, z: st.z, y: st.y, h: st.h } });
+    hud.classList.add("racing"); hud.querySelector(".dRes").hidden = true; hud.querySelector(".dRaceBtn").textContent = "QUIT RACE"; paintGates();
+  }
+  function paintGates() { if (!track) return; const next = race.phase === "idle" ? -1 : race.cp; track.gates.forEach((g, i) => { if (g.start) return; g.mat.color.set(i === next ? "#ffd43b" : race.phase === "idle" ? "#3df2ff" : "#2a6f86"); }); }
+  const fmt = (t) => { const m = Math.floor(t / 60), s2 = t - m * 60; return m + ":" + (s2 < 10 ? "0" : "") + s2.toFixed(1); };
+  const ord = (n) => n + (["TH", "ST", "ND", "RD"][n] || "TH");
+  function playerProgress() { const P = track.pts; let best = 1e18, bi = race.pIdx; for (let k = -10; k <= 10; k++) { const i = (race.pIdx + k + TRACK_N) % TRACK_N, d = (P[i].x - st.x) ** 2 + (P[i].z - st.z) ** 2; if (d < best) { best = d; bi = i; } }
+    race.pIdx = bi; const p = P[bi], proj = (st.x - p.x) * p.tx + (st.z - p.z) * p.tz; let sl = p.s + proj; if (sl < 0) sl += track.L; if (sl > track.L) sl -= track.L;
+    if (race.cp === 1 && sl > track.L * 0.8) sl -= track.L; // still just behind the line at the start
+    return race.lap * track.L + sl; }
+  function raceUpdate(dt) {
+    if (race.phase === "idle") return;
+    const big = hud.querySelector(".dBig");
+    if (race.phase === "count") {
+      race.cd -= dt; const n = Math.ceil(race.cd);
+      if (n !== race.lastBeep) { race.lastBeep = n; if (n > 0) { big.textContent = n; big.className = "dBig on"; snd && snd.beep(false); } }
+      st.x = race.hold.x; st.z = race.hold.z; st.y = race.hold.y; st.h = race.hold.h; if (kind !== "plane") st.v = 0; st.vy = 0;
+      if (race.cd <= 0) { race.phase = "run"; race.t = 0; big.textContent = "GO!"; big.className = "dBig on go"; snd && snd.beep(true); setTimeout(() => (big.className = "dBig"), 900); }
+    } else race.t += dt;
+    const prog = race.phase === "done" ? LAPS * track.L + 1 : playerProgress();
+    // gates
+    if (race.phase === "run") {
+      const g = track.gates[race.cp], gp = g.p, dx = st.x - gp.x, dz = st.z - gp.z, dy = st.y - gp.y;
+      const hit = AIR ? Math.hypot(dx, dy, dz) < 10500 : Math.hypot(dx, dz) < ROAD_W + 3500;
+      if (hit) {
+        if (race.cp === 0) { race.lap++; const lt = race.t - race.lapStart; race.lapStart = race.t; if (!race.best || lt < race.best) race.best = lt; snd && snd.ding();
+          if (race.lap >= LAPS) { race.phase = "done"; race.finishT = race.t; race.place = 1 + race.ai.filter((a) => a.done).length; race.order.push("YOU"); showResults(); } else { race.cp = 1; flash("LAP " + (race.lap + 1) + " / " + LAPS); } }
+        else { race.cp = (race.cp + 1) % track.gates.length; snd && snd.ding(); }
+        paintGates();
+      }
+    }
+    // AI racers
+    for (const a of race.ai) {
+      if (race.phase !== "count") {
+        const here = pathAt(a.u), ahead = pathAt(a.u + 26000), turn = Math.abs(Math.atan2(here.tx * ahead.tz - here.tz * ahead.tx, here.tx * ahead.tx + here.tz * ahead.tz));
+        const cruise = Math.min(T.vmax, T.acc / 0.35); // about the speed you reach flat out, without boost
+        let target = cruise * a.mul * (1 - Math.min(0.25, turn * 0.9)); const gap = prog - a.u;
+        if (gap > 30000) target *= 1.14; else if (gap < -60000) target *= 0.85; if (a.done) target *= 0.45;
+        a.v += Math.sign(target - a.v) * Math.min(Math.abs(target - a.v), T.acc * 0.85 * dt); a.u += a.v * dt;
+        if (!a.done && a.u >= LAPS * track.L) { a.done = true; a.ft = race.t; race.order.push(a.name); }
+      }
+      const p = pathAt(a.u), nx = p.tz, nz = -p.tx, x = p.x + nx * a.lane, z = p.z + nz * a.lane;
+      const y = AIR ? p.y + Math.sin(st.t * 1.3 + a.lane) * 400 : kind === "water" ? Math.sin(st.t * 1.6 + a.lane) * 60 : H(x, z) + (kind === "hover" ? 700 + Math.sin(st.t * 2.2 + a.lane) * 120 : 0);
+      a.g.position.set(x, y, z); a.g.rotation.y = Math.atan2(-p.tz, p.tx);
+      for (const w of a.spin) { if (w.o.userData.spin === "wheel") w.o.rotateY(-w.sign * a.v / w.r * dt); else w.o.rotateY(dt * 20); }
+      // bump into the player
+      const ddx = st.x - x, ddz = st.z - z, dd = Math.hypot(ddx, ddz), mind = Math.max(1200, Math.min(wid, len) * 0.75);
+      if (dd < mind && Math.abs(st.y - y) < sz.y + 500) { st.x = x + (ddx / (dd || 1)) * mind; st.z = z + (ddz / (dd || 1)) * mind; st.v *= 0.8; a.v *= 0.9; if (snd && st.t - (st.lastBump || 0) > 0.5) { snd.bump(); st.lastBump = st.t; } }
+    }
+    // standings
+    const field = [{ n: "YOU", p: prog, me: true }, ...race.ai.map((a) => ({ n: a.name, p: a.done ? LAPS * track.L + 1e6 - a.ft : a.u }))];
+    if (race.phase === "done") field[0].p = LAPS * track.L + 1e6 - race.finishT;
+    field.sort((a, b) => b.p - a.p); const pos = field.findIndex((f) => f.me) + 1;
+    hud.querySelector(".dLap").textContent = "LAP " + Math.min(LAPS, race.lap + 1) + "/" + LAPS; hud.querySelector(".dPos").textContent = ord(pos) + " / 4"; hud.querySelector(".dTime").textContent = fmt(race.phase === "done" ? race.finishT : race.t);
+    // arrow to the next gate
+    const ng = track.gates[race.cp].p, bx = ng.x - st.x, bz = ng.z - st.z, rel = Math.atan2(-(fwd.x * bz - fwd.z * bx), fwd.x * bx + fwd.z * bz);
+    hud.querySelector(".dArrow").style.transform = "rotate(" + (-rel) + "rad)";
+  }
+  function flash(t) { const big = hud.querySelector(".dBig"); big.textContent = t; big.className = "dBig on small"; setTimeout(() => (big.className = "dBig"), 1300); }
+  function showResults() {
+    const r = hud.querySelector(".dRes"), win = race.place === 1; snd && snd.fanfare(win);
+    r.innerHTML = "<h3>" + (win ? "YOU WIN!" : "YOU FINISHED " + ord(race.place)) + "</h3><p>Time " + fmt(race.finishT) + " · best lap " + fmt(race.best) + "</p><ol>" + race.order.concat(race.ai.filter((a) => !a.done).sort((a, b) => b.u - a.u).map((a) => a.name + " (still racing)")).map((n) => "<li" + (n === "YOU" ? ' class="me"' : "") + ">" + n + "</li>").join("") + '</ol><div><button class="dAgain">RACE AGAIN</button><button class="dFree">FREE RIDE</button></div>';
+    r.hidden = false; r.querySelector(".dAgain").onclick = () => startRace(); r.querySelector(".dFree").onclick = () => stopRace();
+  }
+  // minimap
+  let mm = null;
+  function drawMap() {
+    if (!track) return; if (!mm) { mm = hud.querySelector(".dMap").getContext("2d"); }
+    const c = mm.canvas, W2 = c.width, S2 = W2 / 2 / (track.pts.reduce((m, p) => Math.max(m, Math.abs(p.x), Math.abs(p.z)), 1) * 1.15), X = (x) => W2 / 2 + x * S2, Y = (z) => W2 / 2 + z * S2;
+    mm.clearRect(0, 0, W2, W2); mm.fillStyle = "rgba(8,7,20,.6)"; mm.beginPath(); mm.arc(W2 / 2, W2 / 2, W2 / 2 - 2, 0, 7); mm.fill();
+    mm.strokeStyle = "rgba(255,255,255,.75)"; mm.lineWidth = 3; mm.beginPath(); track.pts.forEach((p, i) => (i ? mm.lineTo(X(p.x), Y(p.z)) : mm.moveTo(X(p.x), Y(p.z)))); mm.closePath(); mm.stroke();
+    track.gates.forEach((g, i) => { mm.fillStyle = g.start ? "#fff" : race.phase !== "idle" && i === race.cp ? "#ffd43b" : "#3df2ff"; mm.fillRect(X(g.p.x) - 3, Y(g.p.z) - 3, 6, 6); });
+    for (const a of race.ai) { mm.fillStyle = a.color; mm.beginPath(); mm.arc(X(a.g.position.x), Y(a.g.position.z), 4.5, 0, 7); mm.fill(); }
+    const px = Math.max(6, Math.min(W2 - 6, X(st.x))), py = Math.max(6, Math.min(W2 - 6, Y(st.z)));
+    mm.save(); mm.translate(px, py); mm.rotate(-st.h); mm.fillStyle = "#ffd43b"; mm.strokeStyle = "#000"; mm.lineWidth = 1.5; mm.beginPath(); mm.moveTo(8, 0); mm.lineTo(-6, -5); mm.lineTo(-3, 0); mm.lineTo(-6, 5); mm.closePath(); mm.fill(); mm.stroke(); mm.restore();
+  }
+
   /* ---------- state and controls ---------- */
   const st = { x: 0, z: 0, y: 0, vy: 0, h: 0, v: 0, roll: 0, pitch: 0, air: false, spin: 0, camYaw: 0, camDist: 1, t: 0 };
-  function reset() { st.x = 0; st.z = 0; st.h = 0; st.v = 0; st.vy = 0; st.y = groundY(0, 0); st.air = false; camSnap = true; }
+  function reset() {
+    if (track && race.phase === "run") { const P = track.pts[race.pIdx], p = pathAt(P.s); st.x = p.x; st.z = p.z; st.h = Math.atan2(-p.tz, p.tx); st.y = AIR ? p.y : groundY(p.x, p.z); st.v = kind === "plane" ? 40000 : 0; st.vy = 0; camSnap = true; return; }
+    st.x = 0; st.z = 0; st.h = 0; st.v = 0; st.vy = 0; st.y = groundY(0, 0); st.air = false; camSnap = true; }
   const groundY = (x, z) => (kind === "water" ? 0 : H(x, z));
   const keys = new Set();
   const down = (e) => { if (e.target && e.target.tagName === "INPUT") return; if (e.code === "Escape") { exit(); return; } keys.add(e.code); if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); if (e.code === "KeyR") reset(); if (e.code === "KeyH" && snd) snd.horn(); if (e.code === "KeyM" && snd) sndBtn.click(); };
@@ -320,8 +530,9 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   /* ---------- HUD ---------- */
   const hud = document.createElement("div"); hud.className = "driveHud";
   hud.innerHTML = '<div class="dTop"><div class="dTitle"><small>' + driveVerb(kind) + '</small><b></b></div><div class="dBiomes">' +
-    Object.entries(BIOMES).map(([k, b]) => '<button data-b="' + k + '">' + b.name + "</button>").join("") + '</div><button class="dExit">EXIT <small>ESC</small></button></div>' +
-    '<div class="dRider">' + (riderSpec ? '<span>RIDER</span><button data-g="he">HE</button><button data-g="she">SHE</button><button data-look="skin">SKIN</button><button data-look="outfit">OUTFIT</button>' : "") + '<button class="dSnd">SOUND: ON</button><button class="dHorn">HORN (H)</button></div>' +
+    '<span class="dGrp">EARTH</span>' + ["desert", "forest", "plains"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '<span class="dGrp">SPACE</span>' + ["moon", "mars", "europa", "neon"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '</div><button class="dExit">EXIT <small>ESC</small></button></div>' +
+    '<div class="dRace"><span class="dLap">LAP 1/3</span><span class="dPos">1ST / 4</span><span class="dTime">0:00.0</span><span class="dNext">NEXT GATE <i class="dArrow">&#10148;</i></span></div><div class="dBig"></div><div class="dRes" hidden></div><canvas class="dMap" width="180" height="180"></canvas>' +
+    '<div class="dRider">' + (riderSpec ? '<span>RIDER</span><button data-g="he">HE</button><button data-g="she">SHE</button><button data-look="skin">SKIN</button><button data-look="outfit">OUTFIT</button>' : "") + '<button class="dRaceBtn">RACE AI &#9654;</button><button class="dSnd">SOUND: ON</button><button class="dHorn">HORN (H)</button></div>' +
     '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>H</b> horn · <b>R</b> reset · drag to look around</div>" +
     '<div class="dGauge"><b class="dSpd">0</b><small>KM/H</small><span class="dAlt"></span></div>' +
     '<div class="dPad"><button data-k="ArrowLeft">&#9664;</button><div><button data-k="ArrowUp">&#9650;</button><button data-k="ArrowDown">&#9660;</button></div><button data-k="ArrowRight">&#9654;</button><button class="dJump" data-k="Space">' + (kind === "plane" || kind === "heli" ? "UP" : kind === "rocket" ? "THRUST" : "JUMP") + "</button></div>";
@@ -337,18 +548,20 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   paintRiderBtns();
   const sndBtn = hud.querySelector(".dSnd"); sndBtn.onclick = () => { if (snd) { snd.setMuted(!snd.muted); sndBtn.textContent = snd.muted ? "SOUND: OFF" : "SOUND: ON"; } };
   hud.querySelector(".dHorn").onclick = () => snd && snd.horn();
+  hud.querySelector(".dRaceBtn").onclick = () => { if (race.phase === "idle" || race.phase === "done") startRace(); else stopRace(); };
 
   /* ---------- sound ---------- */
-  const snd = makeSound(kind, spec && spec.template);
+  const snd = makeSound(kind, spec && spec.template, spec && spec.params && spec.params.style);
   function blip() { if (snd) snd.whoosh(); }
 
   /* ---------- the update ---------- */
-  let camSnap = true; const camPos = new THREE.Vector3(), look = new THREE.Vector3(), fwd = new THREE.Vector3();
+  let camSnap = true, autoOn = false; const camPos = new THREE.Vector3(), look = new THREE.Vector3(), fwd = new THREE.Vector3();
   const air = kind === "plane" || kind === "heli" || kind === "rocket";
   function update(dt) {
     st.t += dt;
-    const k = (c) => keys.has(c), thr = (k("KeyW") || k("ArrowUp") ? 1 : 0) - (k("KeyS") || k("ArrowDown") ? 1 : 0), steer = (k("KeyA") || k("ArrowLeft") ? 1 : 0) - (k("KeyD") || k("ArrowRight") ? 1 : 0);
-    const boost = k("ShiftLeft") || k("ShiftRight") ? 1.7 : 1, upK = k("Space"), dnK = k("KeyC") || k("ControlLeft");
+    const k = (c) => keys.has(c); let thr = (k("KeyW") || k("ArrowUp") ? 1 : 0) - (k("KeyS") || k("ArrowDown") ? 1 : 0), steer = (k("KeyA") || k("ArrowLeft") ? 1 : 0) - (k("KeyD") || k("ArrowRight") ? 1 : 0);
+    if (autoOn && track) { const tp = pathAt(track.pts[race.pIdx].s + 24000), bx = tp.x - st.x, bz = tp.z - st.z, f0 = [Math.cos(st.h), -Math.sin(st.h)], rel = Math.atan2(f0[0] * bz - f0[1] * bx, f0[0] * bx + f0[1] * bz); steer = Math.max(-1, Math.min(1, -rel * 2.5)); thr = 1; }
+    const boost = k("ShiftLeft") || k("ShiftRight") ? 1.7 : 1, upK = k("Space") && race.phase !== "count", dnK = k("KeyC") || k("ControlLeft");
     const vmax = T.vmax * boost;
     // speed
     if (kind === "rocket") { st.v += (thr * T.acc - st.v * 0.8) * dt; }
@@ -411,7 +624,8 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     spdEl.textContent = Math.round(Math.abs(st.v) * 0.0036);
     altEl.textContent = air ? "ALT " + Math.max(0, Math.round((st.y - gy) / 1000)) + " m" : "";
     st.crank = (st.crank || 0) - st.v / Math.max(300, riderSpec && riderSpec.crank ? riderSpec.crank * 3.2 : 600) * dt; riderPose(st.t, st.crank, steer);
-    if (snd) snd.update(Math.abs(st.v) / T.vmax, thr, upK, st.air, !st.air, dt, st.v, T.vmax);
+    raceUpdate(dt); if ((st.frame = (st.frame || 0) + 1) % 2 === 0) drawMap();
+    if (snd) snd.update(Math.abs(st.v) / T.vmax, race.phase === "count" ? 0 : thr, upK, st.air, !st.air, dt, st.v, steer);
   }
   function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
   let gone = false;
@@ -419,9 +633,10 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     if (gone) return; gone = true;
     removeEventListener("keydown", down); removeEventListener("keyup", up); cv.removeEventListener("pointerdown", pd); removeEventListener("pointermove", pm); removeEventListener("pointerup", pu); cv.removeEventListener("wheel", wh);
     hud.remove(); if (snd) snd.close(); if (rider) rider.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-    scene.traverse((o) => { if (o === body || body.getObjectById(o.id)) return; if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) o.material.dispose(); });
+    clearAI();
+    scene.traverse((o) => { if (o === body || body.getObjectById(o.id) || o.userData.shared) return; if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) o.material.dispose(); });
     onExit && onExit();
   }
   buildWorld();
-  return { scene, camera, update, resize, exit };
+  return { scene, camera, update, resize, exit, setAuto: (b) => (autoOn = b) };
 }

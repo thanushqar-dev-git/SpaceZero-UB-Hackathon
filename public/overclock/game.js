@@ -1776,8 +1776,8 @@
   const tune = (n, gap) => n.forEach((f, i) => setTimeout(() => tone(f, .12, "square", .05), i * (gap || 100)));
   /* ===================== AUDIO SETTINGS: master, music, effects, voices, and how much the characters talk ===================== */
   const AKEY = "ssz.audio";
-  const AUD = { master: .8, music: .7, sfx: .8, voice: .9, talk: "less" };
-  try { const v = JSON.parse(localStorage.getItem(AKEY)); if (v) for (const k in AUD) if (v[k] !== undefined) AUD[k] = k === "talk" ? (["normal", "less", "off"].includes(v.talk) ? v.talk : "less") : Math.max(0, Math.min(1, +v[k] || 0)); } catch (e) {}
+  const AUD = { master: .8, music: .7, sfx: .8, voice: .9, talk: "less", style: "calm" };
+  try { const v = JSON.parse(localStorage.getItem(AKEY)); if (v) for (const k in AUD) if (v[k] !== undefined) AUD[k] = k === "talk" ? (["normal", "less", "off"].includes(v.talk) ? v.talk : "less") : k === "style" ? (["calm", "arcade", "cyber"].includes(v.style) ? v.style : "calm") : Math.max(0, Math.min(1, +v[k] || 0)); } catch (e) {}
   const saveAud = () => { try { localStorage.setItem(AKEY, JSON.stringify(AUD)); } catch (e) {} };
   let SFXG = null;
   let WAVES = null;
@@ -1796,6 +1796,7 @@
     const wasOv = !$("ov").hidden, lobbyOpen = !$("lobby").hidden; $("lobby").hidden = true;
     const row = (k, label) => '<label class="setRow"><span>' + label + '</span><input type="range" min="0" max="100" step="5" data-k="' + k + '" value="' + Math.round(AUD[k] * 100) + '"><b id="sv_' + k + '">' + Math.round(AUD[k] * 100) + "</b></label>";
     card('<h2>SETTINGS</h2><div class="setBox">' + row("master", "Master volume") + row("music", "Music") + row("sfx", "Sound effects") + row("voice", "Voices") +
+      '<div class="setRow"><span>Music style</span><div class="seg">' + [["calm", "CALM"], ["arcade", "8-BIT"], ["cyber", "CYBER"]].map(([k, n]) => '<button class="segB' + (AUD.style === k ? " on" : "") + '" data-style="' + k + '">' + n + "</button>").join("") + "</div></div>" +
       '<div class="setRow"><span>How much they talk</span><div class="seg">' + ["normal", "less", "off"].map((k) => '<button class="segB' + (AUD.talk === k ? " on" : "") + '" data-talk="' + k + '">' + k.toUpperCase() + "</button>").join("") + "</div></div></div>" +
       '<p class="small">Shortcuts: M mutes the music. Settings are saved on this device and shared with the space station.</p><div class="row"><button class="start px" id="setDone">' + (inFight ? "BACK TO THE FIGHT" : "DONE") + "</button></div>");
     $("ov").querySelectorAll("input[type=range]").forEach((r) => (r.oninput = () => {
@@ -1804,6 +1805,7 @@
       if (k === "music" || k === "master") { if (MUSIC.gain) MUSIC.gain.gain.value = musicLevel(); if (AUD.music > 0 && !MUSIC.on) setMusic(true); }
       if (k === "voice" && voiceAudio) voiceAudio.volume = voiceVol();
     }));
+    $("ov").querySelectorAll("[data-style]").forEach((b) => (b.onclick = () => { AUD.style = b.dataset.style; saveAud(); audio(); $("ov").querySelectorAll("[data-style]").forEach((x) => x.classList.toggle("on", x === b)); previewMusic(); }));
     $("ov").querySelectorAll("[data-talk]").forEach((b) => (b.onclick = () => { AUD.talk = b.dataset.talk; saveAud(); $("ov").querySelectorAll("[data-talk]").forEach((x) => x.classList.toggle("on", x === b)); tone(520, .05, "square", .04); if (AUD.talk === "off") stopVoice(); }));
     $("setDone").onclick = () => { $("ov").hidden = true; if (inFight) { S.mode = "play"; lastT = performance.now(); } else if (lobbyOpen || !wasOv) title(); };
   }
@@ -1852,6 +1854,29 @@
     g2.gain.setValueAtTime(vol, t); g2.gain.exponentialRampToValueAtTime(.0001, t + dur); src.connect(f).connect(g2).connect(mOut()); if (verb) { const s2 = ac.createGain(); s2.gain.value = verb; g2.connect(s2).connect(MUSIC.verb); } src.start(t); src.stop(t + dur + .02);
   }
   function mKick(t, v) { const o = ac.createOscillator(), g2 = ac.createGain(); o.type = "sine"; o.frequency.setValueAtTime(115, t); o.frequency.exponentialRampToValueAtTime(46, t + .14); g2.gain.setValueAtTime(v || .55, t); g2.gain.exponentialRampToValueAtTime(.0001, t + .32); o.connect(g2).connect(mOut()); o.start(t); o.stop(t + .34); }
+  // ARCADE 8-BIT: fast chiptune with square-wave arpeggios, a bouncy bass and noise drums
+  function musicStepArcade(t, step, sx) {
+    const song = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)], bar = Math.floor(step / 16) % 4, i = step % 16, [root, kind] = song.prog[bar], ch = CH[kind], ph = S ? S.phase : 1;
+    mVoice(t, root - 12 + (i % 4 === 2 ? 12 : 0) + (i % 8 === 6 ? 7 : 0), sx * 0.8, { wave: "sq", cut: 1400, att: .003, rel: .05, vol: .22 });
+    const n = ch[i % ch.length] + 12 + (i % 8 >= 4 ? 12 : 0); mVoice(t, root + n, sx * 0.7, { wave: "sq", cut: 3200, att: .002, rel: .06, vol: .055, pan: i % 2 ? .3 : -.3 });
+    if (i % 4 === 0) mKick(t, .5); if (i === 4 || i === 12) mNoise(t, .09, .2, "bandpass", 2400); if (i % 2 === 1) mNoise(t, .02, .05, "highpass", 9000);
+    if (ph >= 2) { const m = MEL[(i + bar * 4) % 16]; if (m[0] >= 0) mVoice(t, root + 24 + PENTA[(m[0] + bar) % PENTA.length], sx * m[1] * .9, { wave: "sq", cut: 4000, att: .004, rel: .08, vol: .07, vib: 14 }); }
+    if (ph === 3 && i % 8 === 0) mVoice(t, root + 36, sx * 2, { wave: "triangle", cut: 5000, att: .002, rel: .2, vol: .05 });
+  }
+  // CYBER BEAT: dark four-on-the-floor techno with a rolling saw bass, open hats and chord stabs
+  function musicStepCyber(t, step, sx) {
+    const song = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)], bar = Math.floor(step / 16) % 4, i = step % 16, [root, kind] = song.prog[bar], ch = CH[kind], ph = S ? S.phase : 1;
+    if (i % 4 === 0) mKick(t, .62);
+    if (i % 4 === 2) mNoise(t, .09, .07, "highpass", 7000, .2);
+    if (ph >= 2 && (i === 4 || i === 12)) mNoise(t, .14, .17, "bandpass", 1300, .5);
+    if (i % 4 !== 0) mVoice(t, root - 24 + (i % 8 === 7 ? 12 : 0), sx * 0.9, { wave: "saw", cut: 300 + (step % 64) * 22, cutTo: 160, q: 6, att: .003, rel: .06, vol: .2 });
+    if (i === 0) ch.forEach((x, k) => mVoice(t, root + x - 12, sx * 16 - .1, { wave: "saw", det: [-10, 10], cut: 500, att: .8, rel: 1, vol: .045, verb: .8, pan: (k - 1.5) * .3 }));
+    if (ph >= 2 && (i === 6 || i === 14)) ch.slice(0, 3).forEach((x) => mVoice(t, root + x, sx * 1.2, { wave: "saw", cut: 2200, cutTo: 600, att: .002, rel: .12, vol: .05, verb: .5 }));
+    if (ph === 3) { const m = MEL[i]; if (m[0] >= 0) mVoice(t, root + 12 + PENTA[(m[0] + 2) % PENTA.length], sx * m[1], { wave: "saw", cut: 2600, att: .01, rel: .25, vol: .06, verb: .6, vib: 6 }); }
+  }
+  function previewMusic() { // a short taste of the chosen style in the settings card
+    if (!ac) return; try { mOut(); const sx = 60 / ({ calm: 100, arcade: 140, cyber: 124 }[AUD.style]) / 4, t0 = ac.currentTime + .05; const fake = S; for (let k = 0; k < 16; k++) (AUD.style === "arcade" ? musicStepArcade : AUD.style === "cyber" ? musicStepCyber : musicStep)(t0 + k * sx, k, sx); } catch (e) {}
+  }
   function musicStep(t, step, sx) {
     const song = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)], bar = Math.floor(step / 16) % 4, i = step % 16, [root, kind] = song.prog[bar];
     const ch = CH[kind], ph = S.phase, hot = S.boss / MAXB < .25, beat = sx * 4;
@@ -1874,10 +1899,11 @@
     const playing = ac && ac.state === "running" && MUSIC.on && AUD.music > 0 && AUD.master > 0 && S && S.mode === "play" && document.visibilityState !== "hidden";
     if (!playing) { MUSIC.next = 0; return; }
     const now = ac.currentTime; if (MUSIC.next < now) MUSIC.next = now + .06;
-    const bpm = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)].bpm + (S.phase - 1) * 6 + (DF().startPhase > 1 ? 4 : 0);
+    const bpm = (AUD.style === "arcade" ? 140 : AUD.style === "cyber" ? 124 : SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)].bpm) + (S.phase - 1) * 6 + (DF().startPhase > 1 ? 4 : 0);
     if (MUSIC.gain) MUSIC.gain.gain.setTargetAtTime(musicLevel() * (talking ? .45 : 1), now, .1); // duck under the voices
     const sx = 60 / bpm / 4;
-    while (MUSIC.next < now + .14) { musicStep(MUSIC.next, MUSIC.step, sx); MUSIC.next += sx; MUSIC.step++; }
+    const stepFn = AUD.style === "arcade" ? musicStepArcade : AUD.style === "cyber" ? musicStepCyber : musicStep;
+    while (MUSIC.next < now + .14) { stepFn(MUSIC.next, MUSIC.step, sx); MUSIC.next += sx; MUSIC.step++; }
   }, 25);
   function setMusic(on) {
     MUSIC.on = on; try { localStorage.setItem("overclock.music", on ? "1" : "0"); } catch (e) {}

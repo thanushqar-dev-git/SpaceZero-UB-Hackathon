@@ -111,6 +111,20 @@ body.driving header,body.driving .sheet,body.driving .dock,body.driving .status,
 .dRider span{font-size:11px;color:var(--gold);letter-spacing:.1em;margin-right:2px}
 .dRider button{background:#0b0a16cc;color:#fff;border:2px solid #ffffff44;padding:6px 10px;font-size:11px;letter-spacing:.05em}
 .dRider button.on{background:var(--cyan);color:#041018;border-color:#000}
+.dGrp{font-size:10px;color:var(--gold);letter-spacing:.12em;align-self:center;margin:0 2px 0 6px}
+.dRace{position:absolute;left:50%;top:112px;transform:translateX(-50%);display:none;gap:14px;align-items:center;background:#0b0a16cc;border:2px solid #ffffff33;padding:8px 16px;font-size:clamp(13px,1.6vw,18px)}
+.driveHud.racing .dRace{display:flex}
+.dPos{color:var(--gold)}.dNext{font-size:11px;color:#ffffffaa;display:flex;align-items:center;gap:6px}
+.dArrow{display:inline-block;font-style:normal;color:var(--gold);font-size:22px;transform-origin:50% 50%}
+.dBig{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) scale(.6);font-size:clamp(70px,12vw,150px);color:#fff;opacity:0;transition:transform .25s,opacity .25s;text-shadow:5px 5px 0 #000}
+.dBig.on{opacity:1;transform:translate(-50%,-50%) scale(1)}.dBig.go{color:#63e08b}.dBig.small{font-size:clamp(28px,5vw,56px);color:var(--gold)}
+.dRes{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:auto;background:#0b0a16ee;border:3px solid #000;box-shadow:0 0 0 2px var(--gold),0 8px 0 #000;padding:20px 28px;min-width:300px;text-align:center}
+.dRes h3{margin:0 0 6px;font-size:clamp(22px,3vw,34px);color:var(--gold)}.dRes p{margin:0 0 10px;font-family:"JetBrains Mono",monospace;font-size:14px;text-shadow:none}
+.dRes ol{text-align:left;margin:0 auto 14px;padding-left:28px;font-size:15px;max-width:240px}.dRes li.me{color:var(--gold)}
+.dRes button{margin:0 5px;background:var(--gold);color:#120f02;border:3px solid #000;box-shadow:0 3px 0 #000;padding:8px 12px;font-size:13px}.dRes .dFree{background:#fff}
+.dRaceBtn{background:#ffd43b!important;color:#120f02!important;border-color:#000!important}
+.dMap{position:absolute;left:14px;bottom:56px;width:150px;height:150px}
+@media (pointer:coarse){.dMap{left:auto;right:14px;bottom:110px;width:120px;height:120px}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
