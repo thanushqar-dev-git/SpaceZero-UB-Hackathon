@@ -145,6 +145,7 @@ footer{display:none}
 
   <div class="hud" id="hud">
     <div class="lv"><span><i class="dot"></i>LIVE</span><span id="hudPlace">BUFFALO</span><span id="hudTime">--:--</span><span class="opt" id="hudMoon">MOON --</span><span class="opt" id="hudUp">--</span></div>
+    <button id="sndBtn" title="Sound on or off">SOUND: ON</button>
     <button id="fsBtn" title="Full screen (F)">FULL SCREEN</button>
   </div>
   <div class="scene px" id="scene">
@@ -484,7 +485,7 @@ for(const s of signs){const r=ROOMS[s.dataset.room];const at=s.classList.contain
 if(window.RealSky){const pl=String(window.RealSky.place().place||"").split(",")[0];const el=document.getElementById("skyPlace");const tg=window.RealSky.best&&window.RealSky.best();
   if(el)el.textContent=tg?"tracking "+tg.name+" now":"live above "+pl;const hb=el&&el.previousElementSibling;if(hb&&tg)hb.textContent="TELESCOPE"}
 function setHot(k){hot=k;for(const el of signs)el.classList.toggle("on",el.dataset.room===k);for(const el of cards)el.classList.toggle("on",el.dataset.room===k)}
-for(const el of spots.concat(cards)){el.addEventListener("pointerenter",()=>{if(!busy){setHot(el.dataset.room);blip(520)}});el.addEventListener("pointerleave",()=>{if(!busy)setHot(null)});
+for(const el of spots.concat(cards)){el.addEventListener("pointerenter",()=>{if(!busy){setHot(el.dataset.room);blip(520);if(el.dataset.room==="radio")SFX.static()}});el.addEventListener("pointerleave",()=>{if(!busy)setHot(null)});
   el.addEventListener("focus",()=>{if(!busy)setHot(el.dataset.room)});el.addEventListener("blur",()=>{if(!busy)setHot(null)});
   el.addEventListener("click",e=>{e.stopPropagation();go(el.dataset.room)})}
 scene.addEventListener("click",e=>{if(busy)return;const r=scene.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>120){astro.tx=Math.max(14,Math.min(306,x));astro.goal=null;astro.face="front";astro.peekWant=0;say(null)}});
@@ -502,7 +503,7 @@ function stepAstro(dt){
   if(astro.dance>0){astro.dance-=dt;astro.danceT+=dt;if(!reduced&&Math.random()<dt*5)astro.notes.push({x:astro.sx+(Math.random()*16-8),y:astro.sy-20,t:1.2,c:["#ffd43b","#6fe3ff","#ff7ad9","#63e08b"][Math.floor(Math.random()*4)]})}
   if(astro.dizzy>0){const was=astro.dizzy;astro.dizzy-=dt;if(was>0&&astro.dizzy<=0&&!busy)say("Okay... I'm okay.",1600)}
   if(!astro.held){ // float back down (it's a space station, so gently)
-    if(astro.lift>0||astro.lv){astro.lv+=170*dt;astro.lift-=astro.lv*dt;if(astro.lift<=0){astro.lift=0;if(astro.lv>70){astro.lv=-astro.lv*0.3;blip(220,0.05)}else astro.lv=0}}
+    if(astro.lift>0||astro.lv){astro.lv+=170*dt;astro.lift-=astro.lv*dt;if(astro.lift<=0){astro.lift=0;if(astro.lv>70){astro.lv=-astro.lv*0.3;SFX.thud()}else astro.lv=0}}
     const tgt=Math.round(astro.rot/(Math.PI*2))*Math.PI*2;astro.rot+=(tgt-astro.rot)*Math.min(1,dt*4);if(Math.abs(tgt-astro.rot)<0.01)astro.rot=0;
   }
   const show=!busy&&Math.abs(cam.z-1)<0.01;hitEl.style.display=show?"block":"none";
@@ -513,14 +514,14 @@ const artXY=e=>{const r=scene.getBoundingClientRect();return [(e.clientX-r.left)
 hitEl.addEventListener("pointerdown",e=>{if(busy)return;e.preventDefault();e.stopPropagation();try{hitEl.setPointerCapture(e.pointerId)}catch(err){}
   const [x,y]=artXY(e);grab={x0:x,y0:y,lx:x,ly:y,moved:0,head:null,spin:0,dx:astro.x-x,dy:(158-18-astro.lift)-y};astro.goal=null;astro.tx=astro.x;hitEl.classList.add("held")});
 hitEl.addEventListener("pointermove",e=>{if(!grab)return;const [x,y]=artXY(e),vx=x-grab.lx,vy=y-grab.ly,d=Math.hypot(vx,vy);grab.moved+=d;
-  if(grab.moved>5&&!astro.held){astro.held=true;astro.dance=0;astro.lv=0;say("Wheee!",900);blip(880,0.06)}
+  if(grab.moved>5&&!astro.held){astro.held=true;astro.dance=0;astro.lv=0;say("Wheee!",900);blip(880,0.06);SFX.boing()}
   if(astro.held){astro.x=astro.tx=Math.max(12,Math.min(308,x+grab.dx));astro.lift=Math.max(0,Math.min(118,(158-18)-(y+grab.dy)));
     if(d>0.7){const h=Math.atan2(vy,vx);if(grab.head!==null){let dd=h-grab.head;while(dd>Math.PI)dd-=Math.PI*2;while(dd<-Math.PI)dd+=Math.PI*2;grab.spin+=dd;astro.rot+=dd*0.9}grab.head=h}
     if(Math.abs(grab.spin)>Math.PI*2*2.5)makeDizzy()} // swing it around in circles 2.5 times and it gets dizzy
   grab.lx=x;grab.ly=y});
 function letGo(e){if(!grab)return;hitEl.classList.remove("held");const g0=grab;grab=null;
   if(!astro.held){const now=performance.now();astro.taps=astro.taps.filter(q=>now-q<2200);astro.taps.push(now);if(astro.taps.length>=5){astro.taps=[];makeDizzy()}else danceNow();return}
-  astro.held=false;astro.lv=-20;if(astro.dizzy<=0)say(astro.lift>40?"Floating down...":"Thanks for the lift.",1300)}
+  astro.held=false;astro.lv=-20;if(astro.lift>20)SFX.whee();if(astro.dizzy<=0)say(astro.lift>40?"Floating down...":"Thanks for the lift.",1300)}
 hitEl.addEventListener("pointerup",letGo);hitEl.addEventListener("pointercancel",letGo);
 hitEl.addEventListener("click",e=>e.stopPropagation());
 
@@ -547,14 +548,14 @@ function placeBubble(){if(bubble.hidden)return;bubble.style.left=pct(Math.max(56
 const store=(k,v)=>{try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}},take=k=>{try{const v=sessionStorage.getItem(k);sessionStorage.removeItem(k);return v?JSON.parse(v):null}catch(e){return null}};
 const later=(ms,fn)=>setTimeout(fn,reduced?Math.min(ms,60):ms);
 function go(k){if(busy)return;const r=ROOMS[k];setHot(k);blip(660);astro.tx=r.x;astro.goal=k;astro.face="front";astro.peekWant=0;say(null)}
-function arrive(k){const r=ROOMS[k];astro.face="back";busy=true;say(r.line,1600);blip(880,0.12);
+function arrive(k){const r=ROOMS[k];astro.face="back";busy=true;say(r.line,1600);blip(880,0.12);later(300,()=>SFX.whoosh(true));if(k==="radio")SFX.static();
   later(450,()=>scene.classList.add("zooming"));
   if(k==="window")return lookThroughScope(r);
-  if(k==="garage"){astro.face="front";hatchWant=1;blip(420,0.1);later(450,()=>{astro.sinkWant=48;blip(260,0.2)});later(350,()=>camTo(190,150,3.0,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
+  if(k==="garage"){astro.face="front";hatchWant=1;blip(420,0.1);SFX.hiss();later(450,()=>{astro.sinkWant=48;blip(260,0.2);SFX.thud()});later(350,()=>camTo(190,150,3.0,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
   if(k==="radio"){later(250,()=>camTo(241,52,4.2,1250));later(1150,()=>fade.classList.remove("off"));later(1800,()=>{location.href=r.href});return}
   // battle console: glide into the monitor, then an old-TV power-off
   later(300,()=>camTo(61,75,4.4,1250));
-  later(1350,()=>{crtFx={mode:"off",t:0};blip(1400,0.18)});
+  later(1350,()=>{crtFx={mode:"off",t:0};blip(1400,0.18);SFX.crtOff()});
   later(1900,()=>{store("ssz.crt",1);location.href=r.href})}
 /* telescope: lean into the eyepiece, the camera follows, and the screen becomes the telescope's view */
 const lens=document.getElementById("lens"),lensCv=document.getElementById("lensCv"),lg=lensCv.getContext("2d");
@@ -588,14 +589,40 @@ function openLens(mode,view){if(!window.RealSky)return false;const pl=String(win
   lensAnim={mode,t0:performance.now(),last:0,az0:v.az,view:{az:v.az,alt:v.alt,fov:v.fov,pan:mode==="in"?1.1:0,labels:true,starScale:1.7}};
   document.getElementById("lensLbl").style.opacity="";lens.classList.toggle("instant",mode==="out");lens.classList.add("on");requestAnimationFrame(lensFrame);return true}
 function lookThroughScope(r){ // the astronaut checks the telescope, then the camera glides into the porthole and its real sky
-  astro.peekWant=1;later(200,()=>{SCOPE.focus=0.03;blip(740,0.05)});later(480,()=>{SCOPE.focus=0});
+  astro.peekWant=1;later(200,()=>{SCOPE.focus=0.03;blip(740,0.05);SFX.servo()});later(480,()=>{SCOPE.focus=0});
   later(250,()=>camTo(WX,WY+2,3.7,1350));
   later(1200,()=>fade.classList.remove("off"));
   later(1850,()=>{const tg=window.RealSky&&window.RealSky.best&&window.RealSky.best();if(tg)store("ssz.target",tg.name);location.href=r.href})}
 
 /* ---------- sound (only after a click) ---------- */
-let ac=null;addEventListener("pointerdown",()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}},{once:true});
-function blip(f,len=0.06){if(!ac)return;try{const o=ac.createOscillator(),v=ac.createGain();o.type="square";o.frequency.value=f;v.gain.value=0.04;v.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+len);o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+/* ---------- station sound: ship hum, footsteps and effects, all made live with Web Audio ---------- */
+let ac=null;const SND={on:true,out:null,amb:null,noise:null};try{SND.on=localStorage.getItem("ssz.sound")!=="0"}catch(e){}
+function ensureAudio(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}}if(ac.state==="suspended")ac.resume().catch(()=>{});
+  if(!SND.out){SND.out=ac.createGain();SND.out.gain.value=SND.on?1:0;SND.out.connect(ac.destination)}if(SND.on&&!SND.amb)startAmbience()}
+addEventListener("pointerdown",ensureAudio);addEventListener("keydown",ensureAudio);
+const noiseBuf=()=>{if(!SND.noise){const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);let last=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;last=(last+0.02*w)/1.02;d[i]=i%2?w:last*3.5}SND.noise=b}return SND.noise};
+function snoise(dur,vol,type,freq,q,when,f2){if(!ac||!SND.out)return;try{const t=ac.currentTime+(when||0),src=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();src.buffer=noiseBuf();f.type=type;f.frequency.setValueAtTime(freq,t);if(f2)f.frequency.exponentialRampToValueAtTime(f2,t+dur);f.Q.value=q||1;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+Math.min(0.02,dur/4));g.gain.exponentialRampToValueAtTime(0.0001,t+dur);src.connect(f).connect(g).connect(SND.out);src.start(t,Math.random()*1.5);src.stop(t+dur+0.05)}catch(e){}}
+function stone(f,dur,type,vol,f2,when){if(!ac||!SND.out)return;try{const t=ac.currentTime+(when||0),o=ac.createOscillator(),g=ac.createGain();o.type=type||"sine";o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g).connect(SND.out);o.start(t);o.stop(t+dur+0.02)}catch(e){}}
+function blip(f,len=0.06){stone(f,len,"square",0.04)}
+const SFX={
+  step:(k)=>{snoise(0.07,0.22,"bandpass",k?1500:1250,4);stone(k?95:85,0.06,"sine",0.18,55)}, // boots on a metal deck
+  whoosh:(up)=>snoise(0.9,0.12,"bandpass",up?300:1800,0.8,0,up?2200:250),
+  static:()=>{snoise(0.35,0.08,"bandpass",2600,1.5);for(let i=0;i<4;i++)stone(1800+Math.random()*1600,0.02,"square",0.015,null,Math.random()*0.3)},
+  hiss:()=>{snoise(0.7,0.14,"highpass",2500,0.7);stone(70,0.25,"sine",0.25,40,0.05)},
+  servo:()=>{stone(160,0.45,"sawtooth",0.025,260)},
+  crtOff:()=>{stone(1200,0.45,"sine",0.06,60);snoise(0.15,0.05,"highpass",4000,1,0.35)},
+  boing:()=>stone(260,0.28,"sine",0.18,720),
+  whee:()=>stone(900,0.35,"triangle",0.06,300),
+  thud:()=>{stone(120,0.2,"sine",0.3,45);snoise(0.08,0.1,"lowpass",500,1)},
+};
+function startAmbience(){ // a very soft ship hum: filtered air noise, two quiet drones and the odd computer chirp
+  try{const src=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();src.buffer=noiseBuf();src.loop=true;f.type="lowpass";f.frequency.value=420;g.gain.value=0.045;src.connect(f).connect(g).connect(SND.out);src.start();
+    const d1=ac.createOscillator(),d2=ac.createOscillator(),dg=ac.createGain(),lfo=ac.createOscillator(),lg=ac.createGain();d1.type="triangle";d1.frequency.value=110;d2.type="triangle";d2.frequency.value=164.8;dg.gain.value=0.012;lfo.frequency.value=0.13;lg.gain.value=0.006;lfo.connect(lg).connect(dg.gain);
+    d1.connect(dg);d2.connect(dg);dg.connect(SND.out);d1.start();d2.start();lfo.start();SND.amb={src,d1,d2,lfo};
+    (function chirp(){setTimeout(()=>{if(SND.on&&!document.hidden){const n=2+Math.floor(Math.random()*3);for(let i=0;i<n;i++)stone(1400+Math.random()*900,0.04,"square",0.012,null,i*0.07)}chirp()},6000+Math.random()*7000)})()}catch(e){}}
+function setSound(on){SND.on=on;try{localStorage.setItem("ssz.sound",on?"1":"0")}catch(e){}ensureAudio();if(SND.out)SND.out.gain.setTargetAtTime(on?1:0,ac.currentTime,0.05);const b=document.getElementById("sndBtn");if(b)b.textContent=on?"SOUND: ON":"SOUND: OFF"}
 
 /* ---------- loop ---------- */
 let last=performance.now();const t0=last;
@@ -603,7 +630,8 @@ function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(no
   // walking: ease in, cruise, ease out
   const dx=astro.tx-astro.x;
   if(Math.abs(dx)>0.15){const want=Math.sign(dx)*Math.min(reduced?400:74,Math.abs(dx)*3+6);astro.v+=(want-astro.v)*Math.min(1,dt*(reduced?60:6));astro.x+=astro.v*dt;
-    if(Math.sign(astro.tx-astro.x)!==Math.sign(dx)){astro.x=astro.tx;astro.v=0}astro.walkT+=dt*Math.min(1.2,Math.abs(astro.v)/58)}
+    if(Math.sign(astro.tx-astro.x)!==Math.sign(dx)){astro.x=astro.tx;astro.v=0}astro.walkT+=dt*Math.min(1.2,Math.abs(astro.v)/58);
+    if(Math.abs(astro.v)>8&&astro.lift<1&&!astro.held){const st=Math.floor(astro.walkT*3.5);if(st!==astro.lastStep){astro.lastStep=st;SFX.step(st%2)}}}
   else{astro.v*=0.5;astro.x=astro.tx;if(astro.goal&&Math.abs(astro.v)<1){const k=astro.goal;astro.goal=null;arrive(k)}}
   astro.peek+=(astro.peekWant-astro.peek)*Math.min(1,dt*5);
   stepAstro(dt);
@@ -617,7 +645,7 @@ function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(no
   drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");drawRadio(t,hot==="radio");hatch+=(hatchWant-hatch)*Math.min(1,dt*4);drawHatch(t,hot==="garage");
   present(t,dt);placeBubble();requestAnimationFrame(frame)}
 function reset(){busy=false;scene.classList.remove("zooming");astro.face="front";astro.goal=null;astro.peekWant=0;SCOPE.focus=0;setHot(null);crtFx=null;fit();
-  const from=location.hash.replace("#","");if(from)history.replaceState(null,"",location.pathname+location.search);
+  const from=location.hash.replace("#","");if(from){history.replaceState(null,"",location.pathname+location.search);setTimeout(()=>SFX.whoosh(false),250)}
   if(from==="telescope"){ // coming back out of the telescope
     astro.x=astro.tx=ROOMS.window.x;astro.face="back";astro.peek=astro.peekWant=1;camTo(WX,WY+2,3.7,0);
     scene.classList.add("zooming");requestAnimationFrame(()=>fade.classList.add("off"));
@@ -642,7 +670,7 @@ function hudTick(){const d=new Date();document.getElementById("hudTime").textCon
 hudTick();setInterval(hudTick,20000);
 const fsBtn=document.getElementById("fsBtn");
 function toggleFS(){try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen()}catch(e){}}
-fsBtn.onclick=toggleFS;if(!document.documentElement.requestFullscreen)fsBtn.hidden=true;
+fsBtn.onclick=toggleFS;document.getElementById("sndBtn").onclick=()=>setSound(!SND.on);document.getElementById("sndBtn").textContent=SND.on?"SOUND: ON":"SOUND: OFF";if(!document.documentElement.requestFullscreen)fsBtn.hidden=true;
 document.addEventListener("fullscreenchange",()=>{fsBtn.textContent=document.fullscreenElement?"EXIT FULL SCREEN":"FULL SCREEN";setTimeout(fit,50)});
 addEventListener("keydown",e=>{if((e.key==="f"||e.key==="F")&&e.target.tagName!=="INPUT")toggleFS()});
 const h1=document.querySelector("header h1");setInterval(()=>{if(reduced)return;h1.classList.add("glitch");setTimeout(()=>h1.classList.remove("glitch"),300)},4200);

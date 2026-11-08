@@ -717,6 +717,7 @@
   function spawnPup() {
     const k = S.you < 45 && Math.random() < .45 ? "hp" : pick(PUP_KEYS), l = rand(3);
     S.pups.push({ k, x: BX - 34, y: LANES[l], t: 0 }); S.pupT = 10 + rand(7); burst(BX - 34, LANES[l], PUPS[k].col, 10);
+    [1047, 1319].forEach((f, i) => setTimeout(() => tone(f, .07, "triangle", .04), i * 70));
   }
   function grabPup(u) {
     const P = PUPS[u.k]; audio(); [660, 880, 1320].forEach((f, i) => setTimeout(() => tone(f, .08, "square", .05), i * 60));
@@ -1777,7 +1778,7 @@
   const LEAD = [0, -1, 7, -1, 12, -1, 10, 7, -1, 3, -1, 5, 7, -1, 3, 2]; // scale-ish offsets from the chord root, -1 = rest
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
   function mOut() {
-    if (!MUSIC.gain) { MUSIC.gain = ac.createGain(); MUSIC.gain.gain.value = .07; MUSIC.gain.connect(ac.destination); }
+    if (!MUSIC.gain) { MUSIC.gain = ac.createGain(); MUSIC.gain.gain.value = .22; const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200; MUSIC.gain.connect(lp).connect(ac.destination); }
     return MUSIC.gain;
   }
   function mNote(t, midi, dur, type, vol) {
@@ -1797,20 +1798,23 @@
     if (i % 8 === 0 || (ph >= 2 && i === 10) || (ph === 3 && i === 14)) mKick(t);
     if (i === 4 || i === 12) mNoise(t, .14, .5, 1800);
     if (ph === 3 || i % 2 === 0) mNoise(t, .035, i % 4 === 2 ? .28 : .16, 7000);
-    // bass
-    if ([0, 3, 6, 8, 11, 14].includes(i)) mNote(t, root - 12 + (i === 6 || i === 14 ? 12 : 0), .16, "triangle", .9);
-    if (i === 0) mNote(t, root - 24, .5, "square", .18);
+    // bass: in the range laptop speakers can actually play
+    if ([0, 3, 6, 8, 11, 14].includes(i)) mNote(t, root + (i === 6 || i === 14 ? 12 : 0), .17, "square", .34);
+    if (i === 0 || i === 8) mNote(t, root - 12, .3, "triangle", .7);
+    // chord stabs from the start, so phase 1 already has a tune
+    if (i === 0 || i === 6 || i === 12) tones.forEach((tt) => mNote(t, root + 12 + tt, .22, "triangle", .32));
     // arpeggio (phase 2+)
-    if (ph >= 2) mNote(t, root + 12 + tones[i % 3] + (i % 6 >= 3 ? 12 : 0), .09, "square", .16);
+    if (ph >= 2) mNote(t, root + 12 + tones[i % 3] + (i % 6 >= 3 ? 12 : 0), .1, "square", .2);
     // lead (phase 3, or when the boss is almost dead)
-    if ((ph === 3 || hot) && LEAD[i] >= 0) mNote(t, root + 12 + LEAD[i] + (bar === 3 ? 2 : 0), .2, "square", .2);
+    if ((ph === 3 || hot) && LEAD[i] >= 0) mNote(t, root + 24 + LEAD[i] + (bar === 3 ? 2 : 0), .22, "square", .22);
   }
   setInterval(() => { // schedule a little ahead so timing stays tight
-    const playing = ac && MUSIC.on && S && S.mode === "play" && document.visibilityState === "visible";
+    if (ac && ac.state === "suspended" && MUSIC.on && S && S.mode === "play") ac.resume().catch(() => {});
+    const playing = ac && ac.state === "running" && MUSIC.on && S && S.mode === "play" && document.visibilityState !== "hidden";
     if (!playing) { MUSIC.next = 0; return; }
     const now = ac.currentTime; if (MUSIC.next < now) MUSIC.next = now + .06;
     const bpm = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)].bpm + (S.phase - 1) * 8 + (DF().startPhase > 1 ? 6 : 0);
-    if (MUSIC.gain) MUSIC.gain.gain.setTargetAtTime(talking ? .035 : .07, now, .1); // duck under the voices
+    if (MUSIC.gain) MUSIC.gain.gain.setTargetAtTime(talking ? .1 : .22, now, .1); // duck under the voices
     while (MUSIC.next < now + .14) { musicStep(MUSIC.next, MUSIC.step); MUSIC.next += 60 / bpm / 4; MUSIC.step++; }
   }, 25);
   function setMusic(on) {
