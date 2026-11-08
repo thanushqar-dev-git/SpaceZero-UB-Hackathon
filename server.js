@@ -1,0 +1,383 @@
+// Space Station Zero server
+// Job 1: serve the station in /public: the hub (index.html), OVERCLOCK (/overclock), the star map (/sky)
+//        and the repair mission (/repair).
+// Job 2: keep API keys secret. The browser never sees them.
+//   POST /api/taunt  -> Gemini writes HEX-9's trash talk from the player's stats
+//   POST /api/voice  -> ElevenLabs turns a line into speech (mp3)
+//   POST /api/strategy -> Gemini picks the boss's next tactic
+//   POST /api/place  -> Gemini finds coordinates for any place name (star map)
+//   GET  /api/health -> tells the game which features are switched on
+// If a key is missing or an API is slow, the game falls back to built-in lines.
+
+import "dotenv/config";
+import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import * as RE from "./public/repair/engine.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+app.use(express.json({ limit: "8kb" }));
+app.use(express.static(path.join(__dirname, "public")));
+
+const GEMINI_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const EL_KEY = process.env.ELEVENLABS_API_KEY || "";
+const EL_VOICE = process.env.ELEVENLABS_VOICE_ID || "";
+// Optional: a different ElevenLabs voice for each boss. Falls back to ELEVENLABS_VOICE_ID.
+const BOSS_VOICES = {
+  "HEX-9": process.env.ELEVENLABS_VOICE_HEX9 || "",
+  VIRUX: process.env.ELEVENLABS_VOICE_VIRUX || "",
+  "KRAKEN.EXE": process.env.ELEVENLABS_VOICE_KRAKEN || "",
+  SKULLBYTE: process.env.ELEVENLABS_VOICE_SKULLBYTE || "",
+};
+// The player's drone pilot gets its own upbeat voice ("Will", an ElevenLabs default voice) unless you pick another.
+const PILOT_VOICE = process.env.ELEVENLABS_VOICE_PILOT || "bIHbv24MWmeRgasZH58o";
+// Mission Control in Space Station Panic ("George", an ElevenLabs default voice) unless you pick another.
+const CONTROL_VOICE = process.env.ELEVENLABS_VOICE_CONTROL || "JBFqnCBsd6RMkjVDRZzb";
+const voiceFor = (who) => (who === "PILOT" ? PILOT_VOICE : who === "CONTROL" ? CONTROL_VOICE : BOSS_VOICES[who] || EL_VOICE);
+const ANY_VOICE = Boolean(EL_VOICE || Object.values(BOSS_VOICES).some(Boolean));
+const EL_MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
+
+/* ---------- tiny rate limiter (yes, the same defense the game teaches) ---------- */
+const hits = new Map();
+function rateLimit(max, windowMs) {
+  return (req, res, next) => {
+    const key = req.ip + req.path;
+    const now = Date.now();
+    const list = (hits.get(key) || []).filter((t) => now - t < windowMs);
+    if (list.length >= max) return res.status(429).json({ error: "Too many requests. Slow down, pilot." });
+    list.push(now);
+    hits.set(key, list);
+    next();
+  };
+}
+
+/* ---------- helpers ---------- */
+async function withTimeout(promiseFn, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try { return await promiseFn(ctrl.signal); } finally { clearTimeout(timer); }
+}
+
+const BOSS_NAMES = ["HEX-9", "VIRUX", "KRAKEN.EXE", "SKULLBYTE"];
+const EVENTS = new Set(["start", "phase2", "phase3", "counter", "adapted", "combo", "hit", "playerHit", "summon", "shield", "win", "lose"]);
+function cleanStats(s = {}) {
+  const pick = (v, allowed) => (allowed.includes(v) ? v : undefined);
+  const num = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : undefined);
+  return {
+    event: EVENTS.has(s.event) ? s.event : "counter",
+    phase: num(s.phase, 1, 3),
+    favoriteAttack: pick(s.favoriteAttack, ["LASER", "MISSILE", "EMP"]),
+    favoritePercent: num(s.favoritePercent, 0, 100),
+    favoriteCombo: typeof s.favoriteCombo === "string" ? s.favoriteCombo.slice(0, 24) : undefined,
+    bossAccuracy: num(s.bossAccuracy, 0, 100),
+    favoriteDodge: pick(s.favoriteDodge, ["TOP", "MIDDLE", "BOTTOM"]),
+    combosLanded: num(s.combosLanded, 0, 99),
+    bossName: pick(s.bossName, BOSS_NAMES) || "HEX-9",
+  };
+}
+
+/* ---------- Gemini: boss trash talk ---------- */
+// Each boss has its own personality
+const PERSONAS = {
+  "HEX-9": "a smug, sarcastic robot who talks like a know-it-all computer and loves statistics",
+  VIRUX: "a hissing computer virus who loves the words spread, infect and copy, and speaks in quick excited bursts",
+  "KRAKEN.EXE": "a dramatic pirate squid program who makes tentacle and ocean puns",
+  SKULLBYTE: "a spooky, theatrical circuit skeleton who speaks slowly and loves the words bones, grave and memory",
+};
+const EVENT_HINTS = {
+  start: "the fight is starting; introduce yourself in a threatening, fun way",
+  phase2: "you just learned to predict the player's next attack from their last one",
+  phase3: "you now predict from the last two moves and know their combos",
+  counter: "you just blocked or out-waited the player",
+  adapted: "you read and blocked a combo the player keeps repeating; tell them to change it",
+  combo: "the player just landed a combo on you; be annoyed but promise to learn it",
+  hit: "the player hit you",
+  playerHit: "your beam just hit the player's drone",
+  summon: "you just summoned minions toward the lane the player camps in",
+  shield: "the player just turned on their shield",
+  win: "you lost the fight; be a sore loser",
+  lose: "you won the fight; gloat about how predictable the player was",
+};
+// Sample lines so Gemini matches each boss's voice instead of generic "AI villain" talk
+const EXAMPLES = {
+  "HEX-9": ["Top lane again. Consistent, at least.", "Nice sequence. I have it now.", "Three seconds. I can wait three seconds."],
+  VIRUX: ["You left the middle lane wide open.", "Seen it. Adapted. Next.", "Shields expire. I don't."],
+  "KRAKEN.EXE": ["Hooked you in the bottom lane, same as last time.", "Fancy sailing. It won't fool me twice.", "I'll wait by the hatch."],
+  SKULLBYTE: ["The top lane. Just like before.", "Every combo you show me goes in the vault.", "Everything ends. Your shield first."],
+};
+const STYLE = [
+  "Write like a character in a real game, not like a chatbot.",
+  "Plain, short words. One concrete detail from the data when it fits (a lane, a percent, an attack name).",
+  "Never use tech puns or memes (no Ctrl+Alt, 404, reboot, patch notes, uninstall, 'skill issue').",
+  "Never use: pathetic, puny, mere mortal, is that all you've got, resistance is futile.",
+  "No exclamation marks, no emojis, no hashtags, no dashes.",
+].join(" ");
+const SYSTEM = (name) => [
+  `You are ${name}, a boss in a family-friendly pixel arcade game about cybersecurity. You are ${PERSONAS[name] || PERSONAS["HEX-9"]}.`,
+  "You learn the player's habits and love pointing out how predictable they are.",
+  "Reply ONLY as JSON: {\"line\": \"...\"}.",
+  "One or two short sentences, at most 14 words total, written to be spoken out loud.",
+  STYLE,
+  "Examples of your voice: " + (EXAMPLES[name] || EXAMPLES["HEX-9"]).join(" | "),
+  "No swearing, no insults about real people or groups, no real-world threats.",
+].join(" ");
+
+app.post("/api/taunt", rateLimit(20, 60_000), async (req, res) => {
+  if (!GEMINI_KEY) return res.json({ line: null, source: "offline" });
+  const stats = cleanStats(req.body);
+  try {
+    const data = await withTimeout(async (signal) => {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+        method: "POST",
+        signal,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM(stats.bossName) }] },
+          contents: [{ role: "user", parts: [{ text: "What just happened: " + (EVENT_HINTS[stats.event] || "") + ". Game data: " + JSON.stringify(stats) }] }],
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 80, temperature: 1.0 },
+        }),
+      });
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status);
+      return r.json();
+    }, 2500);
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    let line = null;
+    try { line = JSON.parse(text).line; } catch { line = null; }
+    // validate: a short single line of plain text, or nothing
+    if (typeof line !== "string") line = null;
+    else {
+      line = line.replace(/\s+/g, " ").trim();
+      if (!line || line.length > 160) line = null;
+    }
+    res.json({ line, source: line ? "gemini" : "offline" });
+  } catch (err) {
+    console.warn("[taunt] fallback:", err.message);
+    res.json({ line: null, source: "offline" });
+  }
+});
+
+/* ---------- ElevenLabs: boss voice ---------- */
+const voiceCache = new Map();
+app.post("/api/voice", rateLimit(20, 60_000), async (req, res) => {
+  const voice = voiceFor(req.body?.boss);
+  if (!EL_KEY || !voice) return res.status(204).end();
+  const text = typeof req.body?.text === "string" ? req.body.text.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  if (!text) return res.status(400).json({ error: "No text to speak." });
+  try {
+    const ck = voice + "|" + text;
+    let audio = voiceCache.get(ck);
+    if (!audio) {
+      audio = await withTimeout(async (signal) => {
+        const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}`, {
+          method: "POST",
+          signal,
+          headers: { "Content-Type": "application/json", "xi-api-key": EL_KEY, Accept: "audio/mpeg" },
+          body: JSON.stringify({ text, model_id: EL_MODEL, voice_settings: { stability: 0.3, similarity_boost: 0.8, style: 0.6 } }), // low stability + high style = more dramatic boss
+        });
+        if (!r.ok) throw new Error("ElevenLabs HTTP " + r.status);
+        return Buffer.from(await r.arrayBuffer());
+      }, 6000);
+      voiceCache.set(ck, audio);
+      if (voiceCache.size > 60) voiceCache.delete(voiceCache.keys().next().value);
+    }
+    res.set("Content-Type", "audio/mpeg").send(audio);
+  } catch (err) {
+    console.warn("[voice] fallback:", err.message);
+    res.status(204).end();
+  }
+});
+
+/* ---------- Gemini: boss battle strategist ----------
+   Every few seconds the game sends a small summary of how you play. Gemini picks ONE tactic
+   from a fixed menu and explains its thinking. The game engine checks the choice and enforces
+   cooldowns and fairness; if Gemini is slow or off, the game uses its own built-in planner. */
+const TACTICS = ["FOCUS_LANE", "SWEEP", "FEINT", "MINION_RUSH", "SHIELD_TRAP"];
+const STRATEGY_SYSTEM = (name) => [
+  `You are the tactical brain of ${name}, a boss in a family-friendly arcade game about how predictable people are.`,
+  "You get a summary of the player's habits and choose ONE tactic to beat them over the next few seconds.",
+  "Tactics: FOCUS_LANE = fire beams at the lane they camp in (give lane 0 top, 1 middle, 2 bottom).",
+  "SWEEP = beam two lanes at once and leave only the lane they use least as the safe spot.",
+  "FEINT = fake a warning on their lane and really fire where they usually dodge to.",
+  "MINION_RUSH = send an extra wave of minions (good if they rarely kill minions).",
+  "SHIELD_TRAP = lock your shield on their favorite attack for a while (good if one attack is above 45%).",
+  "Do not repeat the same tactic three times in a row. Pick what exploits their strongest habit. bestPredictor tells you which of your pattern models reads them best; nextAttackGuess and guessConfidence are your model's current read; reactionMs is how fast they dodge.",
+  "Reply ONLY as JSON: {\"tactic\": one of the tactics, \"lane\": 0|1|2, \"thought\": your reasoning in at most 14 words, plain and specific, \"line\": a short in-character taunt, at most 12 words}.",
+  STYLE,
+  "Examples of the boss voice: " + (EXAMPLES[name] || EXAMPLES["HEX-9"]).join(" | "),
+  "Family friendly. No real-world threats.",
+].join(" ");
+function cleanSummary(b = {}) {
+  const num = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : 0);
+  const lanes = Array.isArray(b.laneShare) ? b.laneShare.slice(0, 3).map((v) => num(v, 0, 100)) : [33, 33, 33];
+  return {
+    bossName: BOSS_NAMES.includes(b.bossName) ? b.bossName : "HEX-9",
+    phase: num(b.phase, 1, 3), bossHp: num(b.bossHp, 0, 100), playerHp: num(b.playerHp, 0, 100),
+    favoriteAttack: ["LASER", "MISSILE", "EMP"].includes(b.favoriteAttack) ? b.favoriteAttack : "LASER",
+    favoritePercent: num(b.favoritePercent, 0, 100), laneShare: lanes, dodgesPerMinute: num(b.dodgesPerMinute, 0, 200),
+    favoriteDodgeTo: num(b.favoriteDodgeTo, 0, 2), minionKills: num(b.minionKills, 0, 999), minionsSent: num(b.minionsSent, 0, 999),
+    combosUsed: num(b.combosUsed, 0, 999), shieldUses: num(b.shieldUses, 0, 99), beamsUsed: num(b.beamsUsed, 0, 99),
+    bossAccuracy: num(b.bossAccuracy, 0, 100),
+    lastTactics: Array.isArray(b.lastTactics) ? b.lastTactics.filter((t) => TACTICS.includes(t)).slice(-3) : [],
+    bestPredictor: typeof b.bestPredictor === "string" ? b.bestPredictor.slice(0, 40) : "",
+    reactionMs: num(b.reactionMs, 0, 5000), guessConfidence: num(b.guessConfidence, 0, 100),
+    nextAttackGuess: ["LASER", "MISSILE", "EMP"].includes(b.nextAttackGuess) ? b.nextAttackGuess : "",
+  };
+}
+app.post("/api/strategy", rateLimit(12, 60_000), async (req, res) => {
+  if (!GEMINI_KEY) return res.json({ plan: null, source: "offline" });
+  const sum = cleanSummary(req.body);
+  try {
+    const data = await withTimeout(async (signal) => {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+        method: "POST", signal,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: STRATEGY_SYSTEM(sum.bossName) }] },
+          contents: [{ role: "user", parts: [{ text: "Player summary: " + JSON.stringify(sum) }] }],
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 160, temperature: 0.7 },
+        }),
+      });
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status);
+      return r.json();
+    }, 3000);
+    let plan = null;
+    try { plan = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || ""); } catch { plan = null; }
+    // validate everything: unknown tactics are rejected, text is trimmed
+    if (!plan || !TACTICS.includes(plan.tactic)) return res.json({ plan: null, source: "offline" });
+    const txt = (v, n) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+    res.json({ plan: { tactic: plan.tactic, lane: [0, 1, 2].includes(plan.lane) ? plan.lane : null, thought: txt(plan.thought, 120), line: txt(plan.line, 110) }, source: "gemini" });
+  } catch (err) {
+    console.warn("[strategy] fallback:", err.message);
+    res.json({ plan: null, source: "offline" });
+  }
+});
+
+/* ---------- Gemini: place finder for the star map ----------
+   The star map knows ~6,700 cities. For anything else ("Grand Canyon", "my school")
+   Gemini returns coordinates as JSON; the server checks they are real numbers. */
+app.post("/api/place", rateLimit(10, 60_000), async (req, res) => {
+  if (!GEMINI_KEY) return res.json({ place: null, source: "offline" });
+  const q = typeof req.body?.q === "string" ? req.body.q.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+  if (q.length < 2) return res.status(400).json({ place: null, error: "Type a place name." });
+  try {
+    const data = await withTimeout(async (signal) => {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+        method: "POST", signal,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: 'You find places on Earth. Reply ONLY as JSON: {"name": "short place name, region, country", "lat": number, "lon": number}. South and west are negative. If the text is not a real place you know, reply {"error": "unknown"}.' }] },
+          contents: [{ role: "user", parts: [{ text: "Place: " + q }] }],
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 80, temperature: 0 },
+        }),
+      });
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status);
+      return r.json();
+    }, 4000);
+    let p = null;
+    try { p = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || ""); } catch { p = null; }
+    const lat = Number(p?.lat), lon = Number(p?.lon);
+    if (!p || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return res.json({ place: null, source: "gemini" });
+    const name = typeof p.name === "string" && p.name.trim() ? p.name.replace(/\s+/g, " ").trim().slice(0, 80) : q;
+    res.json({ place: { name, lat, lon }, source: "gemini" });
+  } catch (err) {
+    console.warn("[place] fallback:", err.message);
+    res.json({ place: null, source: "offline" });
+  }
+});
+
+/* ---------- Space Station Panic: two players on two screens ----------
+   The server holds the game state (rules in public/repair/engine.js). Each player gets a secret
+   token, listens with Server-Sent Events and sends actions with POST. The astronaut never
+   receives the sequence; only Mission Control does. */
+const rrooms = new Map(); // code -> room
+const rplayers = new Map(); // token -> { code, role, res }
+function rsend(res, type, data) { try { res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); } catch {} }
+function rpush(r) {
+  for (const role of RE.ROLES) { const tok = r.p[role]; const pl = tok && rplayers.get(tok); if (pl?.res) rsend(pl.res, "state", RE.view(r, role, Date.now())); }
+}
+function rdeliver(r, events) {
+  for (const ev of events) for (const role of RE.ROLES) { const pl = r.p[role] && rplayers.get(r.p[role]); if (pl?.res) rsend(pl.res, ev.type, ev.data); }
+  rpush(r);
+}
+function rseat(r, role) {
+  const token = randomUUID();
+  r.p[role] = token; rplayers.set(token, { code: r.code, role, res: null });
+  return token;
+}
+app.post("/api/repair/create", rateLimit(20, 60_000), (req, res) => {
+  const role = req.body?.role;
+  if (!RE.ROLES.includes(role)) return res.status(400).json({ error: "Pick a role." });
+  let code;
+  do code = Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random() * 24)]).join(""); while (rrooms.has(code));
+  const r = RE.makeRoom(code); r.touched = Date.now(); rrooms.set(code, r);
+  res.json({ code, role, token: rseat(r, role) });
+});
+app.post("/api/repair/join", rateLimit(30, 60_000), (req, res) => {
+  const code = String(req.body?.code || "").toUpperCase().trim().slice(0, 4);
+  const r = rrooms.get(code);
+  if (!r) return res.status(404).json({ error: "No room with that code." });
+  const role = RE.ROLES.find((k) => !r.p[k] || !rplayers.get(r.p[k])?.res);
+  if (!role) return res.status(409).json({ error: "That room is full." });
+  if (r.p[role]) rplayers.delete(r.p[role]);
+  r.touched = Date.now();
+  res.json({ code, role, token: rseat(r, role) });
+});
+app.get("/api/repair/stream", (req, res) => {
+  const pl = rplayers.get(String(req.query.t || ""));
+  const r = pl && rrooms.get(pl.code);
+  if (!r) return res.status(404).end();
+  res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+  res.flushHeaders();
+  pl.res = res;
+  RE.resume(r, Date.now());
+  rpush(r);
+  const ping = setInterval(() => { try { res.write(": ping\n\n"); } catch {} }, 20000);
+  req.on("close", () => {
+    clearInterval(ping);
+    if (pl.res === res) pl.res = null;
+    RE.pause(r); r.touched = Date.now(); rpush(r);
+  });
+});
+app.post("/api/repair/act", rateLimit(240, 60_000), (req, res) => {
+  const pl = rplayers.get(String(req.body?.t || ""));
+  const r = pl && rrooms.get(pl.code);
+  if (!r) return res.status(404).json({ error: "Room closed." });
+  const act = req.body?.act, now = Date.now(), ast = pl.role === "astronaut", ctl = pl.role === "control";
+  const both = RE.ROLES.every((k) => r.p[k] && rplayers.get(r.p[k])?.res);
+  let ev = [];
+  if (act === "start" && both) ev = RE.start(r, now);
+  else if (act === "next" && both) ev = RE.next(r, now);
+  else if (act === "transmit" && ctl) ev = RE.transmit(r);
+  else if (act === "confirm" && ctl) ev = RE.confirm(r);
+  else if (act === "negative" && ctl) ev = RE.negative(r);
+  else if (act === "readback" && ast) ev = RE.readback(r, req.body?.text);
+  else if (act === "sayagain" && ast) ev = RE.sayAgain(r);
+  else if (act === "press" && ast) ev = RE.press(r, String(req.body?.c || ""), now);
+  else if (act === "chat") ev = [{ type: "chat", data: { role: pl.role, kind: "chat", text: String(req.body?.text || "").replace(/\s+/g, " ").slice(0, 160) } }];
+  r.touched = now;
+  rdeliver(r, ev);
+  res.json({ ok: true });
+});
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, r] of rrooms) {
+    const ev = RE.tick(r, now);
+    if (ev.length) rdeliver(r, ev);
+    const anyone = RE.ROLES.some((k) => r.p[k] && rplayers.get(r.p[k])?.res);
+    if (!anyone && now - r.touched > 15 * 60_000) { for (const k of RE.ROLES) rplayers.delete(r.p[k]); rrooms.delete(code); }
+  }
+}, 250);
+
+app.get("/api/health", (req, res) => {
+  res.json({ gemini: Boolean(GEMINI_KEY), voice: Boolean(EL_KEY && ANY_VOICE), controlVoice: Boolean(EL_KEY), repair: true });
+});
+
+const PORT = Number(process.env.PORT) || 3000;
+app.listen(PORT, () => {
+  console.log(`Space Station Zero running at http://localhost:${PORT}`);
+  console.log(`  Gemini trash talk: ${GEMINI_KEY ? "ON (" + GEMINI_MODEL + ")" : "OFF (double-click SET UP AI VOICE, or add GEMINI_API_KEY to .env)"}`);
+  console.log(`  ElevenLabs voice:  ${EL_KEY && ANY_VOICE ? "ON" : "OFF (double-click SET UP AI VOICE, or add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID to .env)"}`);
+});
