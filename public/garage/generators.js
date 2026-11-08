@@ -87,14 +87,17 @@ function nozzleProfile(rc, rt, re, len) { // chamber -> throat -> bell, throat a
 /* ---------- the catalog ---------- */
 export const TEMPLATES = [
   {
-    id: "car", title: "Car", keys: ["car", "sports car", "supercar", "sedan", "suv", "pickup", "truck", "vehicle", "automobile", "coupe", "hatchback", "jeep", "lamborghini", "ferrari", "porsche", "tesla", "mustang"],
-    about: "A road car with a shaped body, glass cabin, 4 wheels with tires and brakes, lights, mirrors. Styles: sports, sedan, suv, pickup.",
-    params: { style: [["sports", "sedan", "suv", "pickup"], "body style"], length: [4500, 2500, 7000, "overall length mm"], color: ["#d8262f", "paint colour hex"], spokes: [5, 0, 12, "wheel spokes (0 = solid disc)"] },
+    id: "car", title: "Car", keys: ["car", "sports car", "supercar", "sedan", "suv", "pickup", "truck", "vehicle", "automobile", "coupe", "hatchback", "jeep", "lamborghini", "ferrari", "porsche", "tesla", "mustang", "muscle car", "hellcat", "hell cat", "challenger", "charger", "camaro", "corvette", "dodge", "bmw", "audi", "mercedes", "toyota", "honda"],
+    about: "A road car with a shaped body, glass cabin, 4 wheels with tires and brakes, lights, mirrors. Styles: sports (supercar), muscle (Hellcat, Challenger, Mustang, Camaro: long hood with scoop, wide stance), sedan, suv, pickup.",
+    params: { style: [["sports", "muscle", "sedan", "suv", "pickup"], "body style"], length: [4500, 2500, 7000, "overall length mm"], color: ["#d8262f", "paint colour hex"], spokes: [5, 0, 12, "wheel spokes (0 = solid disc)"] },
     make(P) {
       const ST = {
         sports: { L: 4500, H: 1250, W: 1950, R: 340, Wt: 285, ovF: 0.2, ovR: 0.21, yb: 0.15, kg: 1450,
           top: [[0.5, 0.36], [0.485, 0.47], [0.44, 0.55], [0.32, 0.62], [0.12, 0.645], [-0.3, 0.655], [-0.44, 0.67], [-0.49, 0.63], [-0.5, 0.5]],
           gh: [[0.14, 0.6], [0.11, 0.645], [-0.04, 0.93], [-0.16, 0.96], [-0.27, 0.91], [-0.42, 0.68], [-0.42, 0.6]], ghW: 0.8, head: [0.48, 0.44], tail: [-0.495, 0.57] },
+        muscle: { L: 5000, H: 1450, W: 1950, R: 350, Wt: 275, ovF: 0.19, ovR: 0.22, yb: 0.15, kg: 2000,
+          top: [[0.5, 0.36], [0.495, 0.53], [0.46, 0.585], [0.3, 0.62], [0.08, 0.645], [-0.34, 0.655], [-0.48, 0.675], [-0.5, 0.62], [-0.5, 0.4]],
+          gh: [[0.1, 0.6], [0.07, 0.645], [-0.06, 0.93], [-0.24, 0.94], [-0.37, 0.68], [-0.37, 0.6]], ghW: 0.84, head: [0.49, 0.5], tail: [-0.495, 0.58] },
         sedan: { L: 4800, H: 1450, W: 1850, R: 330, Wt: 235, ovF: 0.2, ovR: 0.23, yb: 0.15, kg: 1550,
           top: [[0.5, 0.34], [0.49, 0.47], [0.44, 0.53], [0.3, 0.57], [0.17, 0.6], [-0.3, 0.62], [-0.34, 0.64], [-0.47, 0.64], [-0.5, 0.58], [-0.5, 0.4]],
           gh: [[0.19, 0.57], [0.16, 0.61], [0.03, 0.92], [-0.2, 0.935], [-0.33, 0.66], [-0.33, 0.57]], ghW: 0.84, head: [0.485, 0.45], tail: [-0.495, 0.55] },
@@ -133,10 +136,16 @@ export const TEMPLATES = [
         parts.push(box("Wing posts", 60 * k, 150 * k, 22 * k, [-0.46 * L, yT + 70 * k, W * 0.28], P0, { material: "carbon", mirror: "z" }));
         parts.push(rod("Exhaust tips", [-L / 2 - 50 * k, yb + 90 * k, W * 0.24], [-L / 2 + 120 * k, yb + 90 * k, W * 0.24], 42 * k, { material: "steel", mirror: "z" }));
       }
+      if (P.style === "muscle") {
+        parts.push(box("Hood scoop", 0.15 * L, 75 * k, W * 0.24, [0.24 * L, topAt(0.24) + 30 * k, 0], [0, 0, 2], { material: "paint", color: "#15171b" }));
+        parts.push(box("Rear spoiler lip", 120 * k, 45 * k, W * 0.8, [-0.47 * L, topAt(-0.47) + 18 * k, 0], P0, paint));
+        parts.push(rod("Dual exhaust tips", [-L / 2 - 50 * k, yb + 70 * k, W * 0.3], [-L / 2 + 120 * k, yb + 70 * k, W * 0.3], 45 * k, { material: "steel", mirror: "z" }));
+        parts.push(box("Wide grille", 40 * k, H * 0.1, W * 0.8, [L / 2 - 10 * k, H * 0.44, 0], P0, { material: "plastic", color: "#0e0f12" }));
+      }
       if (P.style === "sedan") parts.push(rod("Exhaust tip", [-L / 2 - 40 * k, yb + 60 * k, W * 0.3], [-L / 2 + 120 * k, yb + 60 * k, W * 0.3], 35 * k, { material: "steel" }));
       if (P.style === "pickup") parts.push(box("Bed cover", 0.33 * L, 30 * k, W * 0.9, [-0.325 * L, 0.58 * H + 10 * k, 0], P0, { material: "plastic", color: "#1d1f24" }));
       if (P.style === "suv") parts.push(box("Roof rails", 0.5 * L, 40 * k, 40 * k, [-0.18 * L, 0.955 * H + 20 * k, W * 0.33], P0, { material: "aluminum", color: "#2b2e34", mirror: "z" }));
-      return { name: { sports: "Sports Car", sedan: "Sedan", suv: "SUV", pickup: "Pickup Truck" }[P.style] || "Car", material: "paint", massKg: Math.round(s.kg * k ** 3), parts };
+      return { name: { sports: "Sports Car", muscle: "Muscle Car", sedan: "Sedan", suv: "SUV", pickup: "Pickup Truck" }[P.style] || "Car", material: "paint", massKg: Math.round(s.kg * k ** 3), parts };
     },
   },
   {
