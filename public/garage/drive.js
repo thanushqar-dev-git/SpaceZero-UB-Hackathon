@@ -36,34 +36,149 @@ function vnoise(x, y, seed) { const xi = Math.floor(x), yi = Math.floor(y), xf =
 function fbm(x, y, seed, oct = 4) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { s += a * vnoise(x * f, y * f, seed + i * 17); f *= 2.03; a *= 0.5; } return s; }
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
-export function createDrive({ renderer, source, name, kind, envTexture, onExit }) {
+/* ---------- the rider: a little low-poly person (he or she) who sits on bikes and karts or stands on boards ---------- */
+const LOOKS = { skin: ["#f1c9a5", "#c98e5f", "#7a4a2c"], outfit: ["#1f7ae0", "#d8262f", "#2a9d4a", "#f2b600", "#9b6bff"] };
+function loadLook() { const d = { g: "he", skin: 1, outfit: 0 }; try { return Object.assign(d, JSON.parse(localStorage.getItem("ssz.rider")) || {}); } catch (e) { return d; } }
+function saveLook(l) { try { localStorage.setItem("ssz.rider", JSON.stringify(l)); } catch (e) {} }
+const UP = new THREE.Vector3(0, 1, 0);
+function makeRider(look, helmet) {
+  const g = new THREE.Group(), she = look.g === "she";
+  const M = (c, r = 0.75, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, envMapIntensity: 0.4 });
+  const skin = M(LOOKS.skin[look.skin % 3]), cloth = M(LOOKS.outfit[look.outfit % 5], 0.8), pants = M("#23262e", 0.85), shoe = M("#f2f2f4", 0.6), hairM = M(she ? "#4a2a18" : "#2b1d14", 0.95);
+  const add = (m) => { m.castShadow = true; g.add(m); return m; };
+  const limb = (r, mat) => add(new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.88, 1, 10), mat));
+  const ball = (r, mat) => add(new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), mat));
+  const P = {
+    torso: limb(she ? 128 : 145, cloth), hips: ball(she ? 135 : 125, pants), chest: ball(she ? 140 : 155, cloth), neck: limb(42, skin), head: ball(100, skin),
+    ua: [limb(48, cloth), limb(48, cloth)], la: [limb(40, skin), limb(40, skin)], el: [ball(46, cloth), ball(46, cloth)], hand: [ball(42, skin), ball(42, skin)],
+    th: [limb(66, pants), limb(66, pants)], sh: [limb(54, pants), limb(54, pants)], kn: [ball(62, pants), ball(62, pants)], foot: [add(new THREE.Mesh(new THREE.BoxGeometry(250, 75, 105), shoe)), add(new THREE.Mesh(new THREE.BoxGeometry(250, 75, 105), shoe))],
+  };
+  const headGrp = new THREE.Group(); g.add(headGrp); P.headGrp = headGrp;
+  if (helmet) {
+    const hm = new THREE.Mesh(new THREE.SphereGeometry(helmet === "bike" ? 118 : 132, 20, 14, 0, Math.PI * 2, 0, Math.PI * (helmet === "bike" ? 0.55 : 0.72)), M(helmet === "bike" ? LOOKS.outfit[(look.outfit + 2) % 5] : "#f2f2f4", 0.35, 0.2)); hm.castShadow = true; headGrp.add(hm);
+    if (helmet === "moto") { const vis = new THREE.Mesh(new THREE.BoxGeometry(60, 80, 190), M("#151a22", 0.1, 0.6)); vis.position.set(115, -10, 0); headGrp.add(vis); const stripe = new THREE.Mesh(new THREE.BoxGeometry(260, 30, 40), cloth); stripe.position.y = 120; headGrp.add(stripe); }
+  } else {
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(108, 18, 12, 0, Math.PI * 2, 0, Math.PI * (she ? 0.62 : 0.5)), hairM); hair.position.set(-12, 6, 0); headGrp.add(hair);
+  }
+  if (she) { const tail = new THREE.Mesh(new THREE.CapsuleGeometry(42, 170, 4, 8), hairM); tail.position.set(-120, -40, 0); tail.rotation.z = -0.5; headGrp.add(tail); const tie = new THREE.Mesh(new THREE.TorusGeometry(40, 12, 6, 12), cloth); tie.position.set(-98, 20, 0); tie.rotation.y = Math.PI / 2; tie.rotation.x = -0.4; headGrp.add(tie); }
+  return { g, P };
+}
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
+function placeLimb(mesh, a, b) { _d.subVectors(b, a); const L = _d.length() || 1; mesh.position.copy(a).addScaledVector(_d, 0.5); mesh.scale.set(1, L, 1); mesh.quaternion.setFromUnitVectors(UP, _d.divideScalar(L)); }
+function ik(a, b, l1, l2, hint) { // two-bone joint (knee or elbow) bending toward the hint direction
+  const d = _a.subVectors(b, a), dist = Math.min(Math.max(d.length(), 1), l1 + l2 - 1), dir = d.clone().normalize();
+  const x = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  const perp = hint.clone().addScaledVector(dir, -hint.dot(dir)).normalize();
+  return a.clone().addScaledVector(dir, x).addScaledVector(perp, h);
+}
+function poseRider(R, J) { // J: hip, chest, hands[2], feet[2] in vehicle space; knee/elbow hints
+  const P = R.P, side = new THREE.Vector3(0, 0, 1), up = J.chest.clone().sub(J.hip).normalize();
+  placeLimb(P.torso, J.hip, J.chest); P.hips.position.copy(J.hip); P.chest.position.copy(J.chest).addScaledVector(up, -40);
+  const neckTop = J.chest.clone().addScaledVector(up, 150); placeLimb(P.neck, J.chest, neckTop);
+  const head = neckTop.clone().addScaledVector(up, 95); P.head.position.copy(head); P.headGrp.position.copy(head); P.headGrp.quaternion.setFromUnitVectors(UP, up);
+  for (let i = 0; i < 2; i++) {
+    const sg = i ? -1 : 1, sh = J.chest.clone().addScaledVector(side, sg * (J.she ? 170 : 195)).addScaledVector(up, 40), hp = J.hip.clone().addScaledVector(side, sg * 105);
+    const el = ik(sh, J.hands[i], 300, 280, J.elbow.clone().addScaledVector(side, sg * 0.8)); placeLimb(P.ua[i], sh, el); placeLimb(P.la[i], el, J.hands[i]); P.el[i].position.copy(el); P.hand[i].position.copy(J.hands[i]);
+    const ankle = J.feet[i].clone().add(new THREE.Vector3(-40, 70, 0)), kn = ik(hp, ankle, 450, 440, J.knee.clone().addScaledVector(side, sg * 0.25));
+    placeLimb(P.th[i], hp, kn); placeLimb(P.sh[i], kn, ankle); P.kn[i].position.copy(kn); P.foot[i].position.copy(J.feet[i]).add(new THREE.Vector3(30, 38, 0));
+  }
+}
+
+/* ---------- sounds: each kind of ride gets its own voice ---------- */
+function makeSound(kind, tid) {
+  let ac; try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+  const out = ac.createGain(); out.gain.value = 0.75; out.connect(ac.destination);
+  const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const noise = (type, f, q) => { const n = ac.createBufferSource(); n.buffer = nb; n.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 0.7; const gn = ac.createGain(); gn.gain.value = 0; n.connect(fl); fl.connect(gn); gn.connect(out); n.start(); return { f: fl, g: gn }; };
+  const osc = (type, f) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; };
+  // an engine: two oscillators through a low-pass, with a pulsing "firing" tremolo
+  const engine = (wave, f, cut) => { const o1 = osc(wave, f), o2 = osc(wave, f * 2.01), sub = osc("sine", f / 2), fl = ac.createBiquadFilter(), g = ac.createGain(), am = ac.createGain(), lfo = osc("square", f / 2), depth = ac.createGain();
+    fl.type = "lowpass"; fl.frequency.value = cut; am.gain.value = 0.6; depth.gain.value = 0.35; lfo.connect(depth); depth.connect(am.gain); g.gain.value = 0;
+    const m2 = ac.createGain(); m2.gain.value = 0.5; o1.connect(fl); o2.connect(m2); m2.connect(fl); sub.connect(fl); fl.connect(am); am.connect(g); g.connect(out); return { o1, o2, sub, lfo, fl, g }; };
+  const wind = noise("bandpass", 700, 0.4);
+  const S = { ac, out, muted: false, wind };
+  const ev = tid === "rover" || tid === "drone";
+  if (kind === "ground" && !ev) S.eng = engine("sawtooth", 40, 520);
+  if (kind === "bike" && tid !== "bicycle") S.eng = engine("square", 60, 900);
+  if (kind === "water") { S.eng = engine("square", 50, 600); S.splash = noise("bandpass", 1300, 0.6); }
+  if (kind === "plane") { S.eng = engine("sawtooth", 45, 700); }
+  if (kind === "heli") { S.thump = noise("lowpass", 260); S.blade = osc("square", 5); const d = ac.createGain(); d.gain.value = 0.2; S.blade.connect(d); d.connect(S.thump.g.gain); S.whine = ac.createGain(); S.whine.gain.value = 0; const w = osc("sine", 820); w.connect(S.whine); S.whine.connect(out); S.whineO = w; }
+  if (kind === "rocket") { S.roar = noise("lowpass", 300, 0.5); S.rumble = ac.createGain(); S.rumble.gain.value = 0; const r = osc("sawtooth", 38); const f2 = ac.createBiquadFilter(); f2.type = "lowpass"; f2.frequency.value = 120; r.connect(f2); f2.connect(S.rumble); S.rumble.connect(out); }
+  if (kind === "hover") { S.hum = ac.createGain(); S.hum.gain.value = 0; S.h1 = osc("sine", 110); S.h2 = osc("triangle", 111.5); const vib = osc("sine", 5.5), vd = ac.createGain(); vd.gain.value = 3; vib.connect(vd); vd.connect(S.h1.frequency); vd.connect(S.h2.frequency); S.h1.connect(S.hum); S.h2.connect(S.hum); S.hum.connect(out); }
+  if (ev) { S.whine = ac.createGain(); S.whine.gain.value = 0; S.whineO = osc("sine", 300); S.whineO.connect(S.whine); S.whine.connect(out); }
+  if (kind === "roll") S.rumbleN = noise("lowpass", 180);
+  if (tid === "tank" || tid === "bicycle") S.tick = 0;
+  const env = (node, v, t) => { node.gain.cancelScheduledValues(ac.currentTime); node.gain.setValueAtTime(v, ac.currentTime); node.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t); };
+  const blipN = (type, f, v, t, q) => { const n = ac.createBufferSource(); n.buffer = nb; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 1; const g = ac.createGain(); n.connect(fl); fl.connect(g); g.connect(out); env(g, v, t); n.start(); n.stop(ac.currentTime + t + 0.05); };
+  const tone = (type, f, v, t, f2) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, ac.currentTime); if (f2) o.frequency.exponentialRampToValueAtTime(f2, ac.currentTime + t); o.connect(g); g.connect(out); env(g, v, t); o.start(); o.stop(ac.currentTime + t + 0.05); };
+  S.thud = (v) => { tone("sine", 140, 0.25 * v, 0.35, 40); blipN("lowpass", 300, 0.25 * v, 0.25); };
+  S.bump = () => { tone("sine", 90, 0.22, 0.25, 45); blipN("lowpass", 500, 0.18, 0.15); };
+  S.whoosh = () => blipN("bandpass", 900, 0.15, 0.4, 0.8);
+  S.horn = () => {
+    if (tid === "bicycle") { tone("sine", 2600, 0.12, 0.6); tone("sine", 3150, 0.08, 0.5); }
+    else if (kind === "water") { tone("sawtooth", 110, 0.18, 1.2); tone("sawtooth", 165, 0.1, 1.2); }
+    else if (tid === "truck") { tone("sawtooth", 220, 0.16, 0.9); tone("sawtooth", 277, 0.12, 0.9); }
+    else if (kind === "hover" || tid === "rocket") tone("square", 1400, 0.1, 0.35, 300);
+    else if (kind === "bike") tone("square", 520, 0.12, 0.35);
+    else { tone("square", 440, 0.1, 0.45); tone("square", 554, 0.08, 0.45); }
+  };
+  S.update = (sp, thr, upK, air, onGround, dt, v, vmax) => {
+    const t = ac.currentTime, lerp = (p, x) => p.setTargetAtTime(x, t, 0.08);
+    lerp(wind.g.gain, Math.min(0.3, sp * sp * 0.25 + (air ? 0.05 : 0))); lerp(wind.f.frequency, 400 + sp * 1600);
+    if (S.eng) {
+      const gears = kind === "plane" ? 1 : 5, span = 1 / gears, gear = Math.min(gears - 1, Math.floor(sp / span)), frac = (sp - gear * span) / span;
+      const idle = kind === "bike" ? 55 : kind === "water" ? 48 : kind === "plane" ? 42 : tid === "tank" ? 26 : tid === "truck" ? 30 : 36;
+      const range = kind === "bike" ? 150 : kind === "plane" ? 70 : tid === "tank" ? 34 : 75;
+      const f = idle + (gears > 1 ? frac * range + gear * 6 : sp * range) + (thr > 0 ? 6 : 0);
+      for (const [o, m] of [[S.eng.o1, 1], [S.eng.o2, 2.01], [S.eng.sub, 0.5]]) lerp(o.frequency, f * m);
+      lerp(S.eng.lfo.frequency, kind === "plane" ? 12 + sp * 30 : f / 2); lerp(S.eng.fl.frequency, 350 + sp * 1300 + (thr > 0 ? 250 : 0)); lerp(S.eng.g.gain, (thr !== 0 ? 0.16 : 0.09) * (kind === "plane" ? 1.2 : 1));
+    }
+    if (S.splash) { lerp(S.splash.g.gain, Math.min(0.28, sp * 0.35)); }
+    if (S.thump) { lerp(S.blade.frequency, air || upK ? 6.5 : 4.5); lerp(S.thump.g.gain, air || upK ? 0.3 : 0.2); lerp(S.whine.gain, 0.025); lerp(S.whineO.frequency, 780 + sp * 200); }
+    if (S.roar) { lerp(S.roar.g.gain, upK ? 0.55 : 0.03); lerp(S.roar.f.frequency, upK ? 700 : 200); lerp(S.rumble.gain, upK ? 0.25 : 0); }
+    if (S.hum) { lerp(S.hum.gain, 0.07 + sp * 0.05); lerp(S.h1.frequency, 105 + sp * 150); lerp(S.h2.frequency, 106.5 + sp * 152); }
+    if (S.whine && !S.thump) { lerp(S.whine.gain, 0.02 + sp * 0.05); lerp(S.whineO.frequency, 260 + sp * 1100); }
+    if (S.rumbleN) lerp(S.rumbleN.g.gain, Math.min(0.3, sp * 0.4));
+    if (S.tick !== undefined && onGround) { S.tick += Math.abs(v) * dt / (tid === "tank" ? 700 : 900); if (S.tick > 1) { S.tick = 0; if (tid === "tank") tone("square", 180 + Math.random() * 40, 0.03, 0.05); else blipN("highpass", 5000, 0.04, 0.03); } }
+  };
+  S.setMuted = (m) => { S.muted = m; out.gain.setTargetAtTime(m ? 0 : 0.75, ac.currentTime, 0.05); };
+  S.close = () => { try { ac.close(); } catch (e) {} };
+  return S;
+}
+
+export function createDrive({ renderer, source, name, kind, envTexture, onExit, spec }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 60, 1400000);
   scene.environment = envTexture || null;
   const T = TUNE[kind] || TUNE.hover;
   let biome = kind === "water" ? "forest" : "plains", B = BIOMES[biome], craters = [], lakeOn = kind === "water";
 
   /* ---------- the vehicle: a copy of what's on the bench ---------- */
-  const veh = new THREE.Group(), tilt = new THREE.Group(), roller = new THREE.Group(), body = source.clone(true);
-  veh.add(tilt); tilt.add(roller); roller.add(body);
+  const veh = new THREE.Group(), tilt = new THREE.Group(), roller = new THREE.Group(), fit = new THREE.Group(), body = source.clone(true);
+  veh.add(tilt); tilt.add(roller); roller.add(fit); fit.add(body);
   body.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material && "emissiveIntensity" in o.material) o.material.emissiveIntensity = 0; } });
-  let bb = new THREE.Box3().setFromObject(body), sz = bb.getSize(new THREE.Vector3());
+  let bb = new THREE.Box3().setFromObject(fit), sz = bb.getSize(new THREE.Vector3());
+  // long thin things (a katana, a broom, a skateboard) become a board you stand on
+  const dims = [sz.x, sz.y, sz.z], sorted = [...dims].sort((a, b) => b - a), board = kind === "hover" && sorted[0] > sorted[1] * 2.3;
+  if (board) { const ax = dims.indexOf(sorted[0]); if (ax === 1) fit.rotation.z = -Math.PI / 2; else if (ax === 2) fit.rotation.y = Math.PI / 2; fit.updateMatrixWorld(true); bb = new THREE.Box3().setFromObject(fit); sz = bb.getSize(new THREE.Vector3()); }
   let scale = 1;
-  if (kind === "hover") scale = 1800 / Math.max(sz.x, sz.y, sz.z, 1);
+  if (board) scale = 2200 / Math.max(sz.x, 1);
+  else if (kind === "hover") scale = 1800 / Math.max(sz.x, sz.y, sz.z, 1);
   else if (kind === "heli" && Math.max(sz.x, sz.z) < 1200) scale = 1200 / Math.max(sz.x, sz.z, 1); // tiny drones get scaled up so you can see them
-  body.scale.setScalar(scale); body.updateMatrixWorld(true);
-  bb = new THREE.Box3().setFromObject(body); sz = bb.getSize(new THREE.Vector3());
+  fit.scale.setScalar(scale); fit.updateMatrixWorld(true);
+  bb = new THREE.Box3().setFromObject(fit); sz = bb.getSize(new THREE.Vector3());
   const ctr = bb.getCenter(new THREE.Vector3());
-  body.position.x -= ctr.x; body.position.z -= ctr.z; body.position.y -= bb.min.y;
-  if (kind === "roll") { body.position.y -= sz.y / 2; roller.position.y = sz.y / 2; } // a lone wheel rolls about its middle
-  let pad = null;
-  if (kind === "hover") { // a glowing hover pad to ride on
-    const pr = Math.max(sz.x, sz.z) * 0.75 + 400;
+  fit.position.x -= ctr.x; fit.position.z -= ctr.z; fit.position.y -= bb.min.y;
+  if (kind === "roll") { fit.position.y -= sz.y / 2; roller.position.y = sz.y / 2; } // a lone wheel rolls about its middle
+  let pad = null, deckY = sz.y;
+  if (board) { const glow = new THREE.Mesh(new THREE.CircleGeometry(Math.max(sz.z, 200) * 1.6, 32), new THREE.MeshBasicMaterial({ color: "#6fe3ff", transparent: true, opacity: 0.5 })); glow.rotation.x = Math.PI / 2; glow.position.y = -40; glow.scale.x = 3.2; pad = { userData: { glow } }; roller.add(glow); }
+  if (kind === "hover" && !board) { // a glowing hover pad to ride on
+    const pr = Math.max(sz.x, sz.z) * 0.5 + 900;
     pad = new THREE.Group();
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr * 0.85, 220, 48), new THREE.MeshStandardMaterial({ color: "#1b1934", metalness: 0.8, roughness: 0.3 }));
     const ring = new THREE.Mesh(new THREE.TorusGeometry(pr, 45, 8, 64), new THREE.MeshBasicMaterial({ color: "#6fe3ff" })); ring.rotation.x = Math.PI / 2; ring.position.y = 110;
     const glow = new THREE.Mesh(new THREE.CircleGeometry(pr * 0.9, 48), new THREE.MeshBasicMaterial({ color: "#6fe3ff", transparent: true, opacity: 0.55 })); glow.rotation.x = Math.PI / 2; glow.position.y = -115;
-    disc.castShadow = true; pad.add(disc, ring, glow); pad.position.y = -110; roller.add(pad); body.position.y += 0;
-    pad.userData.glow = glow;
+    disc.castShadow = true; pad.add(disc, ring, glow); pad.position.y = -110; roller.add(pad);
+    pad.userData.glow = glow; pad.userData.r = pr; deckY = 0;
   }
   const size = Math.max(sz.x, sz.z, sz.y), len = Math.max(sz.x, 400), wid = Math.max(sz.z, 300);
   // spinning bits: wheels roll with speed, rotors and propellers whirl
@@ -71,6 +186,42 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit }
   veh.updateMatrixWorld(true);
   body.traverse((o) => { if (o.userData && o.userData.spin) { const q = o.getWorldQuaternion(new THREE.Quaternion()), ax = new THREE.Vector3(0, 1, 0).applyQuaternion(q); const r = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y / 2 || 300; spinners.push({ o, kind: o.userData.spin, sign: Math.sign(ax.z) || 1, r }); } });
   scene.add(veh);
+  // the rider
+  let riderLook = loadLook(), rider = null, riderSpec = null;
+  const riderable = (spec && spec.rider && (kind === "bike" || kind === "ground")) || kind === "hover";
+  if (spec && spec.rider) { const r = spec.rider; const map = (a) => body.localToWorld(new THREE.Vector3(a[0], a[1], a[2] || 0)); riderSpec = { pose: r.pose, helmet: r.helmet, seat: map(r.seat), bars: map([r.bars[0], r.bars[1], 0]), barZ: Math.abs(r.bars[2] || 250) * scale, feet: map([r.feet[0], r.feet[1], 0]), footZ: Math.abs(r.feet[2] || 150) * scale, crank: (r.crank || 165) * scale }; }
+  else if (kind === "hover") {
+    let deck = deckY;
+    if (board) { // find the real top surface under each foot
+      veh.updateMatrixWorld(true); const rc = new THREE.Raycaster(), hits = [];
+      for (const fx of [-230, 0, 230]) { rc.set(new THREE.Vector3(fx, sz.y + 5000, 0), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObject(fit, true)[0]; if (h) hits.push(h.point.y); }
+      if (hits.length) deck = hits.reduce((a2, b2) => a2 + b2, 0) / hits.length;
+    }
+    riderSpec = { pose: "stand", helmet: null, deck, x: board ? 0 : -(Math.max(sz.x, sz.z) / 2 + 380) };
+  }
+  function buildRider() { if (rider) { roller.remove(rider.g); rider.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); } rider = riderSpec ? makeRider(riderLook, riderSpec.helmet) : null; if (rider) roller.add(rider.g); }
+  function riderPose(t, crankA, steer) {
+    if (!rider) return; const R = riderSpec, V = (x, y, z) => new THREE.Vector3(x, y, z), J = { she: riderLook.g === "she" };
+    if (R.pose === "stand") {
+      const y0 = R.deck, x0 = R.x, bob = Math.sin(t * 2.4) * 25;
+      J.hip = V(x0, y0 + 820 + bob, 0); J.chest = V(x0 + 70, y0 + 1300 + bob, steer * 60);
+      J.hands = [V(x0 + 380, y0 + 1060 + bob, 560), V(x0 - 340, y0 + 1110 + bob, -540)]; J.feet = [V(x0 + 230, y0, 110), V(x0 - 230, y0, -110)];
+      J.knee = V(1, 0.15, 0); J.elbow = V(0, -1, 0);
+    } else if (R.pose === "kart") {
+      J.hip = R.seat.clone().add(V(0, 80, 0)); J.chest = J.hip.clone().add(V(-150, 450, 0));
+      J.hands = [V(R.bars.x, R.bars.y, R.barZ), V(R.bars.x, R.bars.y, -R.barZ)]; J.feet = [V(R.feet.x, R.feet.y, R.footZ), V(R.feet.x, R.feet.y, -R.footZ)];
+      J.knee = V(0.3, 1, 0); J.elbow = V(0, -1, 0);
+    } else {
+      J.hip = R.seat.clone().add(V(0, 95, 0)); const lean = Math.atan2(R.bars.x - J.hip.x, Math.max(200, R.bars.y + 380 - J.hip.y));
+      J.chest = J.hip.clone().add(V(Math.sin(lean) * 470, Math.cos(lean) * 470, 0));
+      J.hands = [V(R.bars.x, R.bars.y, R.barZ), V(R.bars.x, R.bars.y, -R.barZ)];
+      if (R.pose === "pedal") J.feet = [V(R.feet.x + Math.cos(crankA) * R.crank, R.feet.y + Math.sin(crankA) * R.crank, R.footZ), V(R.feet.x - Math.cos(crankA) * R.crank, R.feet.y - Math.sin(crankA) * R.crank, -R.footZ)];
+      else J.feet = [V(R.feet.x, R.feet.y, R.footZ), V(R.feet.x, R.feet.y, -R.footZ)];
+      J.knee = V(1, 0.6, 0); J.elbow = V(-0.3, -1, 0);
+    }
+    poseRider(rider, J);
+  }
+  buildRider();
 
   /* ---------- lights, sky ---------- */
   const hemi = new THREE.HemisphereLight("#ffffff", "#444444", 1.2); scene.add(hemi);
@@ -158,7 +309,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit }
   function reset() { st.x = 0; st.z = 0; st.h = 0; st.v = 0; st.vy = 0; st.y = groundY(0, 0); st.air = false; camSnap = true; }
   const groundY = (x, z) => (kind === "water" ? 0 : H(x, z));
   const keys = new Set();
-  const down = (e) => { if (e.target && e.target.tagName === "INPUT") return; if (e.code === "Escape") { exit(); return; } keys.add(e.code); if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); if (e.code === "KeyR") reset(); };
+  const down = (e) => { if (e.target && e.target.tagName === "INPUT") return; if (e.code === "Escape") { exit(); return; } keys.add(e.code); if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); if (e.code === "KeyR") reset(); if (e.code === "KeyH" && snd) snd.horn(); if (e.code === "KeyM" && snd) sndBtn.click(); };
   const up = (e) => keys.delete(e.code);
   addEventListener("keydown", down); addEventListener("keyup", up);
   let drag = null; const cv = renderer.domElement;
@@ -170,7 +321,8 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit }
   const hud = document.createElement("div"); hud.className = "driveHud";
   hud.innerHTML = '<div class="dTop"><div class="dTitle"><small>' + driveVerb(kind) + '</small><b></b></div><div class="dBiomes">' +
     Object.entries(BIOMES).map(([k, b]) => '<button data-b="' + k + '">' + b.name + "</button>").join("") + '</div><button class="dExit">EXIT <small>ESC</small></button></div>' +
-    '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>R</b> reset · drag to look around</div>" +
+    '<div class="dRider">' + (riderSpec ? '<span>RIDER</span><button data-g="he">HE</button><button data-g="she">SHE</button><button data-look="skin">SKIN</button><button data-look="outfit">OUTFIT</button>' : "") + '<button class="dSnd">SOUND: ON</button><button class="dHorn">HORN (H)</button></div>' +
+    '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>H</b> horn · <b>R</b> reset · drag to look around</div>" +
     '<div class="dGauge"><b class="dSpd">0</b><small>KM/H</small><span class="dAlt"></span></div>' +
     '<div class="dPad"><button data-k="ArrowLeft">&#9664;</button><div><button data-k="ArrowUp">&#9650;</button><button data-k="ArrowDown">&#9660;</button></div><button data-k="ArrowRight">&#9654;</button><button class="dJump" data-k="Space">' + (kind === "plane" || kind === "heli" ? "UP" : kind === "rocket" ? "THRUST" : "JUMP") + "</button></div>";
   hud.querySelector(".dTitle b").textContent = name || "Your build";
@@ -179,12 +331,16 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit }
   hud.querySelector(".dExit").onclick = () => exit();
   hud.querySelectorAll("[data-k]").forEach((b) => { const k = b.dataset.k; b.onpointerdown = (e) => { e.preventDefault(); keys.add(k); b.setPointerCapture(e.pointerId); }; b.onpointerup = b.onpointercancel = () => keys.delete(k); });
   const spdEl = hud.querySelector(".dSpd"), altEl = hud.querySelector(".dAlt");
+  const paintRiderBtns = () => hud.querySelectorAll("[data-g]").forEach((b) => b.classList.toggle("on", b.dataset.g === riderLook.g));
+  hud.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { riderLook.g = b.dataset.g; saveLook(riderLook); buildRider(); paintRiderBtns(); blip(); }));
+  hud.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { riderLook[b.dataset.look]++; saveLook(riderLook); buildRider(); blip(); }));
+  paintRiderBtns();
+  const sndBtn = hud.querySelector(".dSnd"); sndBtn.onclick = () => { if (snd) { snd.setMuted(!snd.muted); sndBtn.textContent = snd.muted ? "SOUND: OFF" : "SOUND: ON"; } };
+  hud.querySelector(".dHorn").onclick = () => snd && snd.horn();
 
-  /* ---------- sound: an engine note that rises with speed ---------- */
-  let ac = null, osc = null, osc2 = null, gain = null, filt = null;
-  try { ac = new (window.AudioContext || window.webkitAudioContext)(); osc = ac.createOscillator(); osc2 = ac.createOscillator(); gain = ac.createGain(); filt = ac.createBiquadFilter();
-    osc.type = "sawtooth"; osc2.type = "square"; filt.type = "lowpass"; filt.frequency.value = 500; gain.gain.value = 0; osc.connect(filt); osc2.connect(filt); filt.connect(gain); gain.connect(ac.destination); osc.start(); osc2.start(); } catch (e) { ac = null; }
-  function blip() { if (!ac) return; try { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 660; g.gain.value = 0.05; g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.12); o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.13); } catch (e) {} }
+  /* ---------- sound ---------- */
+  const snd = makeSound(kind, spec && spec.template);
+  function blip() { if (snd) snd.whoosh(); }
 
   /* ---------- the update ---------- */
   let camSnap = true; const camPos = new THREE.Vector3(), look = new THREE.Vector3(), fwd = new THREE.Vector3();
@@ -205,7 +361,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit }
     let nx = st.x + fwd.x * st.v * dt, nz = st.z + fwd.z * st.v * dt;
     // bumping into trees, rocks and the shoreline
     const rad = Math.min(len, wid) * 0.45;
-    if (!air || st.y - groundY(nx, nz) < 4000) for (const o of obstacles) { const dx = nx - o.x, dz = nz - o.z, d = Math.hypot(dx, dz), m = o.r + rad; if (d < m) { nx = o.x + (dx / (d || 1)) * m; nz = o.z + (dz / (d || 1)) * m; st.v *= 0.5; } }
+    if (!air || st.y - groundY(nx, nz) < 4000) for (const o of obstacles) { const dx = nx - o.x, dz = nz - o.z, d = Math.hypot(dx, dz), m = o.r + rad; if (d < m) { nx = o.x + (dx / (d || 1)) * m; nz = o.z + (dz / (d || 1)) * m; if (Math.abs(st.v) > 3000 && snd && st.t - (st.lastBump || 0) > 0.4) { snd.bump(); st.lastBump = st.t; } st.v *= 0.5; } }
     if (kind === "water" && H(nx, nz) > -400) { nx = st.x; nz = st.z; st.v *= -0.3; }
     const lim = WS * 0.47; if (Math.abs(nx) > lim || Math.abs(nz) > lim) { nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz)); st.v *= 0.5; }
     st.x = nx; st.z = nz;
@@ -228,8 +384,8 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit }
       st.y = Math.sin(st.t * 1.6) * 60 + Math.min(300, Math.abs(st.v) / T.vmax * 300); targetPitch = Math.abs(st.v) / T.vmax * 0.12 + Math.sin(st.t * 1.3) * 0.02; targetRoll = -steer * Math.abs(st.v) / T.vmax * 0.2 + Math.sin(st.t * 1.1) * 0.02;
     } else {
       const hoverH = kind === "hover" ? 700 + Math.sin(st.t * 2.2) * 120 : 0;
-      if (upK && !st.air) { st.vy = kind === "roll" ? 5200 : 4200; st.air = true; }
-      if (st.air) { st.vy -= 9810 * dt; st.y += st.vy * dt; if (st.y <= gy + hoverH) { st.y = gy + hoverH; st.air = false; st.vy = 0; } }
+      if (upK && !st.air) { st.vy = kind === "roll" ? 5200 : 4200; st.air = true; if (snd) snd.whoosh(); }
+      if (st.air) { st.vy -= 9810 * dt; st.y += st.vy * dt; if (st.y <= gy + hoverH) { if (snd) snd.thud(Math.min(1, -st.vy / 6000)); st.y = gy + hoverH; st.air = false; st.vy = 0; } }
       else st.y += (gy + hoverH - st.y) * Math.min(1, dt * 12);
       // follow the slope of the ground
       const fx = fwd.x * len * 0.45, fz = fwd.z * len * 0.45, rx = -fwd.z * wid * 0.45, rz = fwd.x * wid * 0.45;
@@ -254,14 +410,15 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit }
     if (water) water.position.set(st.x - (st.x % 1000), 0, st.z - (st.z % 1000));
     spdEl.textContent = Math.round(Math.abs(st.v) * 0.0036);
     altEl.textContent = air ? "ALT " + Math.max(0, Math.round((st.y - gy) / 1000)) + " m" : "";
-    if (ac && gain) { const sp2 = Math.abs(st.v) / T.vmax, base = air ? (kind === "heli" ? 38 : 70) : kind === "hover" ? 120 : 45; osc.frequency.value = base + sp2 * 140 + (thr ? 10 : 0); osc2.frequency.value = (base + sp2 * 140) * 0.502; filt.frequency.value = 300 + sp2 * 1400; gain.gain.value += (((thr || upK || kind === "heli" || kind === "hover") ? 0.05 : 0.02) - gain.gain.value) * Math.min(1, dt * 5); }
+    st.crank = (st.crank || 0) - st.v / Math.max(300, riderSpec && riderSpec.crank ? riderSpec.crank * 3.2 : 600) * dt; riderPose(st.t, st.crank, steer);
+    if (snd) snd.update(Math.abs(st.v) / T.vmax, thr, upK, st.air, !st.air, dt, st.v, T.vmax);
   }
   function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
   let gone = false;
   function exit() {
     if (gone) return; gone = true;
     removeEventListener("keydown", down); removeEventListener("keyup", up); cv.removeEventListener("pointerdown", pd); removeEventListener("pointermove", pm); removeEventListener("pointerup", pu); cv.removeEventListener("wheel", wh);
-    hud.remove(); try { if (ac) ac.close(); } catch (e) {}
+    hud.remove(); if (snd) snd.close(); if (rider) rider.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     scene.traverse((o) => { if (o === body || body.getObjectById(o.id)) return; if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) o.material.dispose(); });
     onExit && onExit();
   }

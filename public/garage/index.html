@@ -107,6 +107,10 @@ body.driving header,body.driving .sheet,body.driving .dock,body.driving .status,
 .emptyHint small{font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:0;color:#ffffff77}
 .emptyHint.off{opacity:0}
 @media (min-width:821px){.emptyHint{--sheetHalf:180px}}
+.dRider{position:absolute;left:14px;top:72px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:60vw}
+.dRider span{font-size:11px;color:var(--gold);letter-spacing:.1em;margin-right:2px}
+.dRider button{background:#0b0a16cc;color:#fff;border:2px solid #ffffff44;padding:6px 10px;font-size:11px;letter-spacing:.05em}
+.dRider button.on{background:var(--cyan);color:#041018;border-color:#000}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
@@ -484,7 +488,7 @@ document.getElementById("driveBtn").addEventListener("click", async () => {
   model.userData.inner.children.forEach((pc) => { pc.visible = true; pc.traverse((o) => { if (o.material && !blueprint) { o.material.transparent = o.isLineSegments; o.material.opacity = o.isLineSegments ? .55 : 1; } }); });
   const { createDrive } = await import("./drive.js");
   document.body.classList.add("driving"); controls.enabled = false; try { document.activeElement && document.activeElement.blur(); } catch (e) {}
-  DRIVE = createDrive({ renderer, source: model.userData.inner, name: SPEC.name, kind: kindOf(SPEC.template), envTexture: scene.environment,
+  DRIVE = createDrive({ renderer, source: model.userData.inner, name: SPEC.name, kind: kindOf(SPEC.template), envTexture: scene.environment, spec: SPEC,
     onExit: () => { DRIVE = null; document.body.classList.remove("driving"); controls.enabled = true; resize(); } });
 });
 function toast(t, ok) { const el = $("toast"); el.textContent = t; el.className = "toast on" + (ok ? " ok" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => (el.className = "toast"), 3200); }

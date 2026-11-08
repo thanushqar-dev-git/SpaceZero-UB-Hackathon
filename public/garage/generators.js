@@ -194,7 +194,7 @@ export const TEMPLATES = [
     make(P) {
       const k = P.length / 1800, s = (v) => v * k, body = { material: "plastic", color: P.color }, tubeM = { material: "steel", color: "#c9ced6" };
       const Rf = s(135), Rr = s(140), xf = s(520), xr = s(-540), zf = s(560), zr = s(580);
-      return { name: "Racing Go-Kart", material: "steel", massKg: Math.round(75 * k ** 3), parts: [
+      return { name: "Racing Go-Kart", material: "steel", rider: { pose: "kart", helmet: "moto", seat: [s(-150), s(165), 0], bars: [s(190), s(400), s(115)], feet: [s(560), s(115), s(110)] }, massKg: Math.round(75 * k ** 3), parts: [
         strut("Main frame rails", [s(-620), s(70), s(260)], [s(615), s(70), s(260)], s(14), { ...tubeM, mirror: "z" }),
         strut("Front cross tube", [xf, s(70), s(-260)], [xf, s(70), s(260)], s(12), tubeM),
         strut("Middle cross tube", [s(120), s(70), s(-260)], [s(120), s(70), s(260)], s(12), tubeM),
@@ -758,7 +758,9 @@ export const TEMPLATES = [
           parts.push(side("Front fender (high)", [[hx - s(120), hy - s(160)], [xf + s(330), hy - s(240)], [xf + s(330), hy - s(200)], [hx - s(120), hy - s(120)]], s(150), s(20), P0, P0, paint));
         }
       }
-      return { name: { sport: "Sport Motorcycle", cruiser: "Cruiser Motorcycle", dirt: "Dirt Bike" }[st], material: "aluminum", massKg: Math.round({ sport: 200, cruiser: 300, dirt: 110 }[st] * k ** 3), parts };
+      const RID = { sport: { seat: [-230, 860], bars: [hx / k - 45, hy / k + 5, 300], feet: [-120, 430, 170] }, cruiser: { seat: [-250, 775], bars: [hx / k - 40, hy / k + 160, 390], feet: [330, 400, 230] }, dirt: { seat: [-120, 990], bars: [hx / k - 20, hy / k + 110, 350], feet: [-60, 520, 175] } }[st];
+      const rider = { pose: "sit", helmet: "moto", seat: [s(RID.seat[0]), s(RID.seat[1]), 0], bars: RID.bars.map(s), feet: RID.feet.map(s) };
+      return { name: { sport: "Sport Motorcycle", cruiser: "Cruiser Motorcycle", dirt: "Dirt Bike" }[st], material: "aluminum", rider, massKg: Math.round({ sport: 200, cruiser: 300, dirt: 110 }[st] * k ** 3), parts };
     },
   },
   {
@@ -799,7 +801,8 @@ export const TEMPLATES = [
       ];
       if (mtb) parts.push(cyl("Grips", s(16), s(110), [HT[0] + s(70), HT[1] + s(60), s(330)], [90, 0, 0], { material: "rubber", mirror: "z" }));
       else parts.push(rod("Drop bars", [HT[0] + s(70), HT[1] + s(60), s(210)], [HT[0] + s(150), HT[1] - s(40), s(210)], s(13), { material: "aluminum", color: "#2b2e34", mirror: "z" }));
-      return { name: mtb ? "Mountain Bike" : "Road Bike", material: "aluminum", massKg: +(mtb ? 13 : 8).toFixed(1), parts };
+      const rider = { pose: "pedal", helmet: "bike", seat: [ST[0] - s(20), ST[1] + s(125), 0], bars: mtb ? [HT[0] + s(70), HT[1] + s(60), s(330)] : [HT[0] + s(130), HT[1] + s(20), s(210)], feet: [BB[0], BB[1], s(130)], crank: s(165) };
+      return { name: mtb ? "Mountain Bike" : "Road Bike", material: "aluminum", rider, massKg: +(mtb ? 13 : 8).toFixed(1), parts };
     },
   },
   {
@@ -1315,6 +1318,30 @@ export const TEMPLATES = [
         tor("Energy coils", s(130), s(30), [s(1100), s(1810), s(220)], [0, 0, -70], { ...glow, mirror: "z", array: { count: 4, step: [s(220) * Math.cos(20 * Math.PI / 180), s(220) * Math.sin(20 * Math.PI / 180), 0] } }),
         sph("Muzzle glow", s(110), [s(2120), s(2178), s(220)], { ...glow, mirror: "z" }),
         sph("Sensor dome", s(200), [s(-300), s(1820), 0], { material: "glass", color: "#1d2a36" }),
+      ] };
+    },
+  },
+  {
+    id: "broom", title: "Broom", keys: ["broom", "broomstick", "witch broom", "flying broom", "mop", "skateboard", "hoverboard", "surfboard", "snowboard"],
+    about: "A long object you can stand on and ride in test-drive mode. Styles: broom (wooden handle, binding, straw bristles), skateboard (deck, trucks, wheels) or surfboard.",
+    params: { style: [["broom", "skateboard", "surfboard"], "what it is"], length: [1500, 500, 3000, "length mm"], color: ["#c9a26a", "main colour hex"] },
+    make(P) {
+      const L = P.length;
+      if (P.style === "skateboard") return { name: "Skateboard", material: "plastic", massKg: 3.5, parts: [
+        side("Deck", [[-L / 2, 0], [-L / 2 + 120, -20], [L / 2 - 120, -20], [L / 2, 0], [L / 2 - 110, 18], [-L / 2 + 110, 18]].map(([x, y]) => [x, y + 120]), L * 0.27, 10, P0, P0, { material: "plastic", color: P.color }),
+        box("Trucks", 70, 45, L * 0.24, [L * 0.3, 80, 0], P0, { material: "aluminum", mirror: "x" }),
+        cyl("Wheels", 30, 40, [L * 0.3, 30, L * 0.12], [90, 0, 0], { material: "plastic", color: "#f2e6c8", mirror: "xz" }),
+      ] };
+      if (P.style === "surfboard") return { name: "Surfboard", material: "plastic", massKg: 4, parts: [
+        plate("Board", Array.from({ length: 40 }, (_, i) => { const a = (i / 40) * Math.PI * 2; return [L / 2 * Math.cos(a), L * 0.13 * Math.sin(a) * (Math.cos(a) > 0 ? 1 - Math.cos(a) * 0.35 : 1)]; }), 60, [], [0, 30, 0], P0, { material: "plastic", color: P.color }),
+        box("Stripe", L * 0.8, 62, 30, [0, 30, 0], P0, { material: "plastic", color: "#f2f2f4" }),
+        side("Fin", [[0, 0], [140, 0], [40, -150]], 12, 3, [-L * 0.42, 0, 0], P0, { material: "plastic", color: "#17181c" }),
+      ] };
+      const hl = L * 0.72;
+      return { name: "Flying Broom", material: "plastic", massKg: 1.2, parts: [
+        rod("Handle", [-L / 2, 60, 0], [-L / 2 + hl, 60, 0], 22, { material: "plastic", color: "#7a4a24" }),
+        cone("Bristles", 70, 170, L - hl, [L / 2 - (L - hl) / 2, 60, 0], [0, 0, 90], { material: "plastic", color: P.color }),
+        tor("Binding", 75, 14, [L / 2 - (L - hl) + 30, 60, 0], [0, 0, 90], { material: "plastic", color: "#5a3a22", array: { count: 2, step: [40, 0, 0] } }),
       ] };
     },
   },
