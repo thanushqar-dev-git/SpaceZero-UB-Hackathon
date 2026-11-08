@@ -130,6 +130,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { STLExporter } from "three/addons/exporters/STLExporter.js";
 import { LIBRARY, findInLibrary } from "./parts.js";
+import { makeFromTemplate, pickTemplate } from "./generators.js";
 
 const $ = (id) => document.getElementById(id);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -198,33 +199,36 @@ const MATS = {
   gold: { color: "#e2b53a", metalness: 1, roughness: .25, density: 19.3 },
   plastic: { color: "#e8e8ee", metalness: .05, roughness: .55, density: 1.24 },
   glass: { color: "#9fd8ff", metalness: 0, roughness: .05, density: 2.5 },
+  paint: { color: "#d8262f", metalness: .45, roughness: .28, density: 7.85 },
 };
-const NICE = { steel: "Steel", aluminum: "Aluminum", titanium: "Titanium", carbon: "Carbon fiber", rubber: "Rubber", copper: "Copper", gold: "Gold", plastic: "Plastic (PLA)", glass: "Glass" };
+const NICE = { steel: "Steel", aluminum: "Aluminum", titanium: "Titanium", carbon: "Carbon fiber", rubber: "Rubber", copper: "Copper", gold: "Gold", plastic: "Plastic (PLA)", glass: "Glass", paint: "Painted steel" };
 
 /* ---------- shapes -> geometry (all with Y as the axis) ---------- */
-function gearShape(r, teeth, depth, hole) {
+class Helix extends THREE.Curve { constructor(R, h, n) { super(); this.R = R; this.h = h; this.n = n; } getPoint(t, o = new THREE.Vector3()) { const a = t * this.n * Math.PI * 2; return o.set(this.R * Math.cos(a), -this.h / 2 + this.h * t, this.R * Math.sin(a)); } }
+function gearShape(r, teeth, depth, hole, holes) {
   const s = new THREE.Shape(), ro = r, ri = r - depth, n = teeth * 4;
   for (let i = 0; i <= n; i++) {
     const a = (i / n) * Math.PI * 2, ph = i % 4, rr = ph === 1 || ph === 2 ? ro : ri;
     const x = Math.cos(a) * rr, y = Math.sin(a) * rr; if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
   }
   if (hole > 0) { const h = new THREE.Path(); h.absarc(0, 0, hole, 0, Math.PI * 2, true); s.holes.push(h); }
+  (holes || []).forEach((h) => { const hp = new THREE.Path(); hp.absarc(h.x, -h.z, h.r, 0, Math.PI * 2, true); s.holes.push(hp); });
   return s;
 }
 function geometryFor(p) {
   const d = p.dims || {};
   switch (p.shape) {
     case "box": return new THREE.BoxGeometry(d.width, d.height, d.depth);
-    case "cylinder": return new THREE.CylinderGeometry(d.radiusTop, d.radiusBottom, d.height, 48);
+    case "cylinder": return new THREE.CylinderGeometry(d.radiusTop, d.radiusBottom, d.height, d.sides || 48);
     case "sphere": return new THREE.SphereGeometry(d.radius, 40, 24);
-    case "torus": { const g = new THREE.TorusGeometry(d.radius, d.tube, 18, 72); g.rotateX(Math.PI / 2); return g; }
+    case "torus": { const g = new THREE.TorusGeometry(d.radius, d.tube, 18, 72, ((d.arc || 360) * Math.PI) / 180); g.rotateX(Math.PI / 2); return g; }
     case "tube": {
       const s = new THREE.Shape(); s.absarc(0, 0, d.outerRadius, 0, Math.PI * 2, false);
       if (d.innerRadius > 0) { const h = new THREE.Path(); h.absarc(0, 0, d.innerRadius, 0, Math.PI * 2, true); s.holes.push(h); }
       const g = new THREE.ExtrudeGeometry(s, { depth: d.height, bevelEnabled: false, curveSegments: 64 }); g.rotateX(-Math.PI / 2); g.translate(0, -d.height / 2, 0); return g;
     }
     case "gear": {
-      const g = new THREE.ExtrudeGeometry(gearShape(d.radius, d.teeth, d.toothDepth, d.hole), { depth: d.thickness, bevelEnabled: false, curveSegments: 32 });
+      const g = new THREE.ExtrudeGeometry(gearShape(d.radius, d.teeth, d.toothDepth, d.hole, d.holes), { depth: d.thickness, bevelEnabled: false, curveSegments: 32 });
       g.rotateX(-Math.PI / 2); g.translate(0, -d.thickness / 2, 0); return g;
     }
     case "lathe": {
@@ -232,6 +236,14 @@ function geometryFor(p) {
       return new THREE.LatheGeometry(pts, 72);
     }
     case "capsule": return new THREE.CapsuleGeometry(d.radius, Math.max(0, d.length), 8, 32);
+    case "profile": { // a side outline in the XY plane, given thickness along Z, with rounded edges
+      const sh = new THREE.Shape(); d.points.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y))); sh.closePath();
+      (d.holes || []).forEach((h) => { const hp = new THREE.Path(); hp.absarc(h.x, h.y, h.r, 0, Math.PI * 2, true); sh.holes.push(hp); });
+      const b = Math.max(0, Math.min(d.round || 0, d.depth * .45)), core = Math.max(.1, d.depth - 2 * b);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: core, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 4, curveSegments: 24 });
+      g.translate(0, 0, -core / 2); g.computeVertexNormals(); return g;
+    }
+    case "coil": return new THREE.TubeGeometry(new Helix(d.radius, d.height, d.turns), Math.ceil(d.turns * 40), d.wire, 10, false);
     case "extrude": { // a flat outline in the XZ plane, pushed up along Y
       const sh = new THREE.Shape(); d.points.forEach(([x, z], i) => (i ? sh.lineTo(x, -z) : sh.moveTo(x, -z))); sh.closePath();
       (d.holes || []).forEach((h) => { const hp = new THREE.Path(); hp.absarc(h.x, -h.z, h.r, 0, Math.PI * 2, true); sh.holes.push(hp); });
@@ -252,6 +264,8 @@ function volumeOf(p) { // rough solid volume in mm3, for the mass estimate
   else if (p.shape === "gear") v = PI * (d.radius - d.toothDepth / 2) ** 2 * d.thickness - PI * d.hole ** 2 * d.thickness;
   else if (p.shape === "capsule") v = PI * d.radius ** 2 * d.length + 4 / 3 * PI * d.radius ** 3;
   else if (p.shape === "extrude") { let a = 0; const q = d.points; for (let i = 0; i < q.length; i++) { const [x1, z1] = q[i], [x2, z2] = q[(i + 1) % q.length]; a += x1 * z2 - x2 * z1; } v = Math.max(0, Math.abs(a) / 2 - (d.holes || []).reduce((s2, h) => s2 + PI * h.r * h.r, 0)) * d.height; }
+  else if (p.shape === "profile") { let a = 0; const q = d.points; for (let i = 0; i < q.length; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % q.length]; a += x1 * y2 - x2 * y1; } v = Math.abs(a) / 2 * d.depth; }
+  else if (p.shape === "coil") v = PI * d.wire * d.wire * Math.hypot(2 * PI * d.radius * d.turns, d.height);
   else if (p.shape === "lathe") { // treat it as a thin shell (3% of the solid it encloses), since lathe parts are usually bells and domes
     let s = 0; for (let i = 1; i < d.profile.length; i++) { const [r0, y0] = d.profile[i - 1], [r1, y1] = d.profile[i]; s += PI * Math.abs(y1 - y0) * (r0 * r0 + r0 * r1 + r1 * r1) / 3; } v = s * .08;
   }
@@ -261,11 +275,11 @@ function materialFor(p, spec, blueprint) {
   if (blueprint) return new THREE.MeshBasicMaterial({ color: "#1d4f9c", transparent: true, opacity: .35, depthWrite: false, side: THREE.DoubleSide });
   const m = MATS[p.material] || MATS[spec.material] || MATS.aluminum;
   return new THREE.MeshPhysicalMaterial({ color: p.color || m.color, metalness: m.metalness, roughness: m.roughness, side: p.shape === "lathe" ? THREE.DoubleSide : THREE.FrontSide,
-    clearcoat: (p.material || spec.material) === "carbon" ? .8 : 0, transmission: (p.material || spec.material) === "glass" ? .8 : 0, emissive: new THREE.Color("#6fe3ff"), emissiveIntensity: 0 });
+    clearcoat: (p.material || spec.material) === "carbon" ? .8 : (p.material || spec.material) === "paint" ? 1 : 0, clearcoatRoughness: .12, transmission: (p.material || spec.material) === "glass" ? .8 : 0, emissive: new THREE.Color("#6fe3ff"), emissiveIntensity: 0 });
 }
 
 /* ---------- build a part from a spec ---------- */
-let SPEC = null, blueprint = false, explode = 0, explodeWant = 0, spin = !reduced, buildT = -1, hoverIdx = -1;
+let GROUP = [], SPEC = null, blueprint = false, explode = 0, explodeWant = 0, spin = !reduced, buildT = -1, hoverIdx = -1;
 const TABLE_H = 14;
 function copiesOf(p) { // every placement of a part: radial repeat x straight array x mirror
   const out = [], rc = (p.repeat && p.repeat.count) || 1, rad = (p.repeat && p.repeat.radius) || 0, ac = (p.array && p.array.count) || 1, st = (p.array && p.array.step) || [0, 0, 0];
@@ -281,6 +295,8 @@ function buildModel(spec) {
   spec.parts.forEach((p, i) => {
     const geo = geometryFor(p), edges = new THREE.EdgesGeometry(geo, blueprint ? 25 : 32);
     const piece = new THREE.Group(); piece.userData = { i, dir: new THREE.Vector3() };
+    let holder = piece; // a part can sit in its own frame (e.g. a wheel turned onto a car's axle)
+    if (p.frame) { holder = new THREE.Group(); holder.position.fromArray(p.frame.position || [0, 0, 0]); const fr = p.frame.rotation || [0, 0, 0]; holder.rotation.set(fr[0] * DEG, fr[1] * DEG, fr[2] * DEG); piece.add(holder); }
     for (const cp of copiesOf(p)) {
       const pivot = new THREE.Group(); pivot.rotation.y = cp.yaw;
       const mesh = new THREE.Mesh(geo, materialFor(p, spec, blueprint));
@@ -289,7 +305,7 @@ function buildModel(spec) {
       if (cp.mx < 0 || cp.mz < 0) { mesh.scale.set(cp.mx, 1, cp.mz); mesh.material.side = THREE.DoubleSide; }
       mesh.castShadow = !blueprint; mesh.receiveShadow = !blueprint; mesh.userData.part = i;
       mesh.add(new THREE.LineSegments(edges, edgeMat)); // crisp CAD-style outlines
-      pivot.add(mesh); piece.add(pivot);
+      pivot.add(mesh); holder.add(pivot);
     }
     inner.add(piece);
   });
@@ -305,8 +321,10 @@ function buildModel(spec) {
   model.updateMatrixWorld(true);
   const box2 = new THREE.Box3().setFromObject(model), size = box2.getSize(new THREE.Vector3()), center = box2.getCenter(new THREE.Vector3());
   const iq = new THREE.Quaternion(); inner.getWorldQuaternion(iq); iq.invert();
-  inner.children.forEach((piece) => { const b = new THREE.Box3().setFromObject(piece), pc = b.getCenter(new THREE.Vector3()); const dir = pc.sub(center); if (dir.length() < 1) dir.set(0, 1, 0); dir.y += .35 * dir.length(); piece.userData.dir = dir.applyQuaternion(iq).normalize(); });
   const R = Math.max(size.x, size.y, size.z);
+  // explode: outer pieces fly out the most, the central body barely moves, and nothing dives under the turntable
+  const many = inner.children.length > 3;
+  inner.children.forEach((piece) => { const b = new THREE.Box3().setFromObject(piece), pc = b.getCenter(new THREE.Vector3()); const dir = pc.sub(center); const L = dir.length(); if (L < 1) dir.set(0, 1, 0); dir.normalize(); dir.y = Math.max(0, dir.y) + .35; dir.normalize().multiplyScalar(many ? Math.min(1, Math.max(.08, L / (R * .3))) : 1); piece.userData.dir = dir.applyQuaternion(iq); });
   model.userData = { size, center, inner, radius: R, up: new THREE.Vector3(0, 1, 0).applyQuaternion(iq), box: box2 };
   // floor grid and fog scaled to the part, so small and big parts both look right
   scene.remove(grid); grid.geometry.dispose(); grid = new THREE.GridHelper(Math.max(400, R * 9), 36, blueprint ? "#3d7fd6" : "#3a3470", blueprint ? "#1d4f9c" : "#1c1a38"); grid.position.y = .3; grid.material.transparent = true; grid.material.opacity = .5; scene.add(grid);
@@ -352,8 +370,12 @@ function snapFloating(inner) {
 let lastFrame = null;
 function frame(spec, size, center, instant, zoomOut) { // move the camera so the whole part fits (with the side panel and prompt bar accounted for)
   lastFrame = { spec, size, center };
-  const r = Math.sqrt(size.x * size.x + size.y * size.y + size.z * size.z) / 2, vf = camera.fov * DEG, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
-  const dist = Math.max(r / Math.sin(vf / 2), r / Math.sin(hf / 2)) * 1.08 * (zoomOut ? 1.6 : 1);
+  // fit inside the open area only: below the title, above the prompt bar, left of the part sheet
+  const W = innerWidth, Hh = innerHeight, sheet = document.getElementById("sheet"), wide = W > 820;
+  const useW = Math.max(200, W - (wide && sheet ? sheet.offsetWidth + 40 : 24)), useH = Math.max(200, Hh - (wide ? 250 : 300));
+  const r = Math.sqrt(size.x * size.x + size.y * size.y + size.z * size.z) / 2, t0 = Math.tan((camera.fov * DEG) / 2);
+  const vf = 2 * Math.atan(t0 * useH / Hh), hf = 2 * Math.atan(t0 * (W / Hh) * useW / W);
+  const dist = Math.max(r / Math.sin(vf / 2), r / Math.sin(hf / 2)) * 1.0 * (zoomOut ? 1.6 : 1);
   const dir = new THREE.Vector3(.72, .48, .95).normalize();
   camTween = { t: instant || reduced ? 1 : 0, from: camera.position.clone(), to: center.clone().add(dir.multiplyScalar(dist)), tf: controls.target.clone(), tt: center.clone() };
 }
@@ -382,13 +404,17 @@ const fmt = (v) => (v >= 1000 ? (v / 1000).toFixed(2) + " m" : Math.round(v) + "
 function showSheet(spec, source, size) {
   $("pName").textContent = spec.name; $("pDesc").textContent = spec.description || "";
   const src = $("src"); src.className = "src " + (source === "gemini" ? "gem" : source === "library" ? "lib" : "off");
-  src.textContent = source === "gemini" ? "DESIGNED BY GEMINI" : source === "library" ? "PARTS LIBRARY" : "OFFLINE COPY";
+  src.textContent = source === "gemini" ? "DESIGNED BY GEMINI" : source === "library" ? "PARTS LIBRARY" : source === "template" ? "GARAGE TEMPLATE" : "OFFLINE COPY";
   $("sSize").textContent = Math.round(size.x) + " × " + Math.round(size.y) + " × " + Math.round(size.z);
   let grams = 0; spec.parts.forEach((p) => { const m = MATS[p.material] || MATS[spec.material] || MATS.aluminum; grams += volumeOf(p) / 1000 * m.density; });
-  $("sMass").textContent = grams >= 1000 ? (grams / 1000).toFixed(2) + " kg" : Math.round(grams) + " g";
+  if (spec.massKg > 0) grams = spec.massKg * 1000; // templates know a realistic mass (solid shapes would overestimate hollow bodies)
+  $("sMass").textContent = grams >= 1e6 ? (grams / 1e6).toFixed(1) + " t" : grams >= 1e5 ? Math.round(grams / 1000).toLocaleString() + " kg" : grams >= 1000 ? (grams / 1000).toFixed(2) + " kg" : Math.round(grams) + " g";
   $("sMat").textContent = NICE[spec.material] || spec.material;
-  const pcs = spec.parts.reduce((a, p) => a + ((p.repeat && p.repeat.count) || 1), 0); $("sPcs").textContent = pcs;
-  $("plist").innerHTML = spec.parts.map((p, i) => '<li data-i="' + i + '"><span>' + esc(p.name) + ((p.repeat && p.repeat.count > 1) ? " ×" + p.repeat.count : "") + "</span><small>" + esc(NICE[p.material || spec.material] || "") + "</small></li>").join("");
+  const pcs = spec.parts.reduce((a, p) => a + copiesOf(p).length, 0); $("sPcs").textContent = pcs;
+  // group matching pieces (the 4 tires of a car, both valve covers of a V8...) into one row
+  const gname = (n) => { const g = String(n).replace(/^(front|rear|middle)[ -](right|left)[ -](wheel )?/i, "").replace(/ \((left|right)( bank)?\)/i, ""); return g.charAt(0).toUpperCase() + g.slice(1); };
+  const groups = []; GROUP = spec.parts.map((p) => { const nm = gname(p.name); let gi = groups.findIndex((g) => g.name === nm); if (gi < 0) { gi = groups.length; groups.push({ name: nm, count: 0, mat: p.material || spec.material, first: groups.length }); } groups[gi].count += copiesOf(p).length; return gi; });
+  $("plist").innerHTML = groups.map((g, i) => '<li data-i="' + spec.parts.findIndex((_, j) => GROUP[j] === i) + '"><span>' + esc(g.name) + (g.count > 1 ? " ×" + g.count : "") + "</span><small>" + esc(NICE[g.mat] || "") + "</small></li>").join("");
   $("plist").querySelectorAll("li").forEach((li) => { li.onmouseenter = () => (hoverIdx = +li.dataset.i); li.onmouseleave = () => (hoverIdx = -1); });
   $("dlStl").disabled = false; $("dlJson").disabled = false;
 }
@@ -412,8 +438,10 @@ async function build(prompt) {
     clearTimeout(to);
     const d = await r.json().catch(() => ({}));
     if (r.status === 429) toast("Too many builds in a minute. Using the parts library.");
-    if (d && d.part && Array.isArray(d.part.parts)) { spec = d.part; reviewed = !!d.reviewed; }
+    if (d && d.template) { spec = makeFromTemplate(d.template, d.params, d); reviewed = true; }
+    else if (d && d.part && Array.isArray(d.part.parts)) { spec = d.part; reviewed = !!d.reviewed; }
   } catch (e) { /* offline or slow */ }
+  if (!spec && pickTemplate(prompt)) { spec = makeFromTemplate(pickTemplate(prompt), {}); source = "template"; toast("Gemini is busy, so the Garage built it from its own template."); }
   if (!spec && lib) { spec = JSON.parse(JSON.stringify(lib)); source = "library"; }
   if (!spec) { spec = JSON.parse(JSON.stringify(LIBRARY[Math.floor(Math.random() * LIBRARY.length)])); source = "offline"; toast("Gemini is offline right now, so here's a part from the library instead."); }
   clearInterval(tick); $("status").classList.remove("on");
@@ -426,13 +454,13 @@ async function build(prompt) {
   try { const u = new URL(location.href); u.searchParams.set("part", prompt); history.replaceState(null, "", u); } catch (e) {}
 }
 $("form").addEventListener("submit", (e) => { e.preventDefault(); audio(); build($("prompt").value); });
-const EXAMPLES = ["rocket nozzle", "car wheel", "spur gear", "drone propeller", "landing leg", "fuel tank", "piston", "satellite dish", "nose cone", "brake disc"];
+const EXAMPLES = ["sports car", "F1 car", "mars rover", "rocket", "drone", "jet engine", "rocket engine", "V8 engine", "robot arm", "car wheel", "piston", "satellite"];
 $("chips").innerHTML = EXAMPLES.map((e) => '<button class="chip" type="button" data-e="' + e + '">' + e + "</button>").join("");
 $("chips").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { audio(); quick(b.dataset.e); }));
-function quick(name) { // examples load instantly from the library (no waiting during a demo)
-  const lib = findInLibrary(name); if (!lib || busy) return build(name);
-  const spec = JSON.parse(JSON.stringify(lib)); SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false"); $("prompt").value = name;
-  const { size, center } = buildModel(spec); frame(spec, size, center); showSheet(spec, "library", size); buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
+function quick(name) { // examples load instantly from the templates (no waiting during a demo)
+  const tid = pickTemplate(name), lib = tid ? null : findInLibrary(name); if ((!tid && !lib) || busy) return build(name);
+  const spec = tid ? makeFromTemplate(tid, name === "V8 engine" ? { layout: "v8" } : name === "F1 car" ? {} : {}) : JSON.parse(JSON.stringify(lib)); SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false"); $("prompt").value = name;
+  const { size, center } = buildModel(spec); frame(spec, size, center); showSheet(spec, tid ? "template" : "library", size); buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
 }
 
 /* ---------- tools ---------- */
@@ -499,8 +527,8 @@ function loop() {
   rayHit = -1;
   if (model && pointerIn && !grabbing) { ray.setFromCamera(mouse, camera); const hit = ray.intersectObject(model, true).find((h) => h.object.userData.part !== undefined); if (hit) rayHit = hit.object.userData.part; }
   const hi = hoverIdx >= 0 ? hoverIdx : rayHit;
-  if (model && buildT >= 99) model.traverse((o) => { if (o.isMesh && o.material && "emissiveIntensity" in o.material) o.material.emissiveIntensity = o.userData.part === hi ? .35 + .15 * Math.sin(t * 6) : 0; });
-  document.querySelectorAll("#plist li").forEach((li) => li.classList.toggle("on", +li.dataset.i === hi));
+  if (model && buildT >= 99) model.traverse((o) => { if (o.isMesh && o.material && "emissiveIntensity" in o.material) o.material.emissiveIntensity = hi >= 0 && GROUP[o.userData.part] === GROUP[hi] ? .35 + .15 * Math.sin(t * 6) : 0; });
+  document.querySelectorAll("#plist li").forEach((li) => li.classList.toggle("on", hi >= 0 && GROUP[+li.dataset.i] === GROUP[hi]));
   canvas.style.cursor = rayHit >= 0 ? "pointer" : grabbing ? "grabbing" : "grab";
   // dust drifts slowly
   const pos = dust.geometry.attributes.position; for (let i = 0; i < dustN; i++) { let y = pos.getY(i) + dt * 6; if (y > 900) y = 0; pos.setY(i, y); } pos.needsUpdate = true;
@@ -518,7 +546,7 @@ $("back").addEventListener("click", (e) => { if (e.metaKey || e.ctrlKey) return;
 const first = new URLSearchParams(location.search).get("part");
 if (first) build(first); else quick("rocket nozzle");
 requestAnimationFrame(loop);
-window.__garage = { build, quick, spec: () => SPEC, cam: () => ({ d: Math.round(camera.position.distanceTo(controls.target)), tween: !!camTween }) };
+window.__garage = { build, quick, tpl: (id, params) => { const spec = makeFromTemplate(id, params || {}); SPEC = spec; explode = explodeWant = 0; const { size, center } = buildModel(spec); frame(spec, size, center, true); showSheet(spec, "template", size); buildT = 99; return { size: [size.x, size.y, size.z].map(Math.round), n: spec.parts.length }; }, spec: () => SPEC, cam: () => ({ d: Math.round(camera.position.distanceTo(controls.target)), tween: !!camTween }) };
 </script>
 </body>
 </html>

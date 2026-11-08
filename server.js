@@ -12,6 +12,7 @@
 
 import "dotenv/config";
 import express from "express";
+import { TEMPLATES, catalogText, cleanParams } from "./public/garage/generators.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -496,21 +497,35 @@ function cleanPart(spec) {
   for (const q of parts) if (q.shape === "box" && q.repeat && rimR > 0 && q.repeat.radius >= rimR * .8 && q.dims.width > q.dims.height && q.dims.width > q.dims.depth) { const w = q.dims.width; q.dims.width = q.dims.height; q.dims.height = w; }
   return { name: str(spec.name, 40) || "Custom part", description: str(spec.description, 200), material: mat(spec.material) || "aluminum", assemblyRotation: vec3(spec.assemblyRotation, 360), parts };
 }
-async function askGeminiJSON(system, user, signal) {
+async function askGeminiJSON(system, user, signal, opt = {}) {
   const r = await geminiFetch({
     method: "POST", signal, headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 12000, temperature: 0.35 } }),
-  }, 24000, PART_MODELS);
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: opt.tokens || 12000, temperature: opt.temp ?? 0.35 } }),
+  }, opt.ms || 24000, PART_MODELS);
   if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
   const data = await r.json(), text = data?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || "";
   try { return JSON.parse(text); } catch { const m = text.match(/\{[\s\S]*\}/); if (m) try { return JSON.parse(m[0]); } catch {} }
   return null;
 }
+// Step 1 of a build: Gemini picks one of the Garage's hand-tuned design templates and sets its sizes and options.
+// Templates give clean, correctly scaled models every time. Only requests no template fits go to free-form design.
+const TEMPLATE_RULES = `You are the design brain of "the Garage", an app that turns a typed request into a 3D model. Choose the design template from the catalog that best matches what the user typed, and set its parameters to match the request: real-world sizes in millimetres, colours they mention (as hex), counts and options they mention. Use what you know about the real object. Examples: "Falcon 9" -> rocket with height 70000, stages 2, engines 9, legs true, boosters 0, fins 0; "Saturn V" -> rocket height 110000, stages 3, engines 5, legs false; "model rocket" -> rocket height 600, stages 1, engines 1, fins 3; "Lamborghini" -> car style sports; "F1 car" -> f1; "hexacopter" -> drone arms 6; "V12" -> engine layout v12; "off-road wheel" -> wheel offroad true; "Mars rover" -> rover. Pick the closest template even for a variation (a "race car" is f1, a "monster truck" is car style pickup, an "airplane engine" is jet).
+Only if the request is clearly something no template can represent at all (for example a chair, a teapot, a house, a sword) return {"template":null}.
+Return ONLY JSON: {"template":"<id or null>","params":{...},"name":"short display name for what they asked (Title Case)","description":"one plain sentence about what it is"}.
+Catalog (id: what it is. Params):
+${catalogText()}`;
+const TEMPLATE_BY_ID = Object.fromEntries(TEMPLATES.map((t) => [t.id, t]));
+
 app.post("/api/part", rateLimit(12, 60_000), async (req, res) => {
   const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.replace(/\s+/g, " ").trim().slice(0, 140) : "";
   const review = req.body?.review !== false;
   if (!prompt) return res.status(400).json({ error: "Type a part name." });
   if (!GEMINI_KEY) return res.json({ part: null, source: "offline" });
+  if (req.body?.freeform !== true) try {
+    const pick = await withTimeout((signal) => askGeminiJSON(TEMPLATE_RULES, "User request: " + prompt, signal, { ms: 12000, tokens: 1200, temp: 0.2 }), 20000);
+    const t = pick && TEMPLATE_BY_ID[pick.template];
+    if (t) return res.json({ template: t.id, params: cleanParams(t, pick.params), name: String(pick.name || "").slice(0, 60) || undefined, description: String(pick.description || "").slice(0, 200) || undefined, source: "gemini" });
+  } catch (err) { console.warn("[part] template pick failed:", err.message); return res.json({ part: null, source: "offline", why: String(err.message || err).slice(0, 220) }); }
   try {
     const out = await withTimeout(async (signal) => {
       const draft = cleanPart(await askGeminiJSON(PART_RULES + "\n" + PART_EXAMPLE, "Design this part: " + prompt, signal));
