@@ -54,6 +54,12 @@ button{cursor:pointer}
 .suggest li small{color:var(--ink-3);font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .suggest li.msg{padding:8px 10px;color:var(--ink-2)}
 .suggest li.ask button{color:var(--lamp)}
+.answer{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto}
+.answer .tag{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--lamp)}
+.answer p{margin:0;font-size:14.5px;line-height:1.4;color:var(--ink)}
+.answer p.wait{color:var(--ink-2)}
+.answer .chips:empty{display:none}
+.answer .chip{font-size:12px;padding:4px 10px}
 .where{font-family:var(--mono);font-size:11px;color:var(--ink-2);padding:7px 12px;font-variant-numeric:tabular-nums;background:var(--glass);border:1px solid var(--edge);border-radius:10px;align-self:flex-start;max-width:100%}
 .where b{font-family:var(--body);font-size:13px;font-weight:700;color:var(--ink);letter-spacing:0}
 
@@ -144,11 +150,12 @@ button{cursor:pointer}
     <div class="where" id="where"></div>
     <form class="search" id="findForm" autocomplete="off">
       <div class="field glass">
-        <label class="tag" for="find">Find</label>
-        <input id="find" type="search" placeholder="Mars, Sirius, Orion, the Moon…" enterkeyhint="search" spellcheck="false">
+        <label class="tag" for="find">Ask</label>
+        <input id="find" type="search" placeholder="Where is Mars? What’s overhead?" enterkeyhint="search" spellcheck="false">
       </div>
       <ul class="suggest glass" id="findList" hidden></ul>
     </form>
+    <div class="answer glass" id="answer" hidden><span class="tag">Sky guide</span><p id="answerText"></p><div class="chips" id="answerChips"></div></div>
   </div>
 
   <div class="timebar glass" role="group" aria-label="Time">
@@ -370,11 +377,14 @@ const PROF=new Float32Array(1440);
 (function(){for(let i=0;i<1440;i++){const a=i*0.25*DEG;PROF[i]=0.7+0.45*Math.sin(a*2+1)+0.3*Math.sin(a*5+2)+0.12*Math.sin(a*13+.5)}
   let k=0;for(let c=0;c<14;c++){const center=hash(c+1)*360,n=2+Math.floor(hash(c+50)*6);for(let j=0;j<n;j++){k++;const az=center+(hash(k*3)-.5)*9,w=0.45+hash(k*5)*0.9,h=1.6+hash(k*7)*3.2,conifer=hash(k*11)>.45;
     for(let d=-w;d<=w;d+=0.25){const i=((Math.round((az+d)/0.25)%1440)+1440)%1440;const q=Math.abs(d)/w;const th=conifer?h*(1-q)+0.3:h*Math.sqrt(Math.max(0,1-q*q))*0.85+0.2;if(th+PROF[i]*0.4>PROF[i])PROF[i]=Math.max(PROF[i],th+0.5)}}}})();
+const MOUNT=new Float32Array(1440);
+for(let i=0;i<1440;i++){const a=i*0.25*DEG;MOUNT[i]=0.6+1.5*Math.max(0,Math.sin(a*2+0.7))+1.1*Math.pow(Math.sin(a*5.3+1.1),2)+0.45*Math.sin(a*11+2)*Math.sin(a*3)+0.25*Math.sin(a*23+0.4)}
+const FLIES=Array.from({length:12},(_,i)=>({a:hash(i*31+5)*6.28,b:hash(i*7+2)*6.28,s:0.2+hash(i*11)*0.3}));
 const GRASS=Array.from({length:150},(_,i)=>({x:hash(i*13+3),h:0.35+hash(i*17)*0.65,l:hash(i*19)}));
 
 /* ---------- drawing ---------- */
-let lim=6,night=1,dayF=0,t0=performance.now(),pickN=0;const PICK_I=new Int32Array(NS),PICK_X=new Float32Array(NS),PICK_Y=new Float32Array(NS);
-const bodyScreen={};let dsoScreen=[],personBox=null,handX=0,handY=0,armAng=1.9,selScreen=null;
+let HORC=[9,14,30],lim=6,night=1,dayF=0,t0=performance.now(),pickN=0;const PICK_I=new Int32Array(NS),PICK_X=new Float32Array(NS),PICK_Y=new Float32Array(NS);
+const bodyScreen={};let dsoScreen=[],personBox=null,handX=0,handY=0,armAng=1.9,scopeAng=-0.62,selScreen=null;
 const mix=(a,b,t)=>a.map((v,i)=>Math.round(lerp(v,b[i],t)));
 const rgb=(c,a=1)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
 function draw(ts){
@@ -383,7 +393,7 @@ function draw(ts){
   lim=6.2-7.4*smooth(-18,1,sa)-2.6*dayF;
   g.setTransform(DPR,0,0,DPR,0,0);setView();
   // sky gradient: zenith to horizon
-  const top=mix(mix([3,5,13],[18,30,70],twi),[55,118,196],dayF),hor=mix(mix([9,14,30],[78,72,108],twi),[168,204,236],dayF);
+  const top=mix(mix([3,5,13],[18,30,70],twi),[55,118,196],dayF),hor=mix(mix([9,14,30],[78,72,108],twi),[168,204,236],dayF);HORC=hor;
   P(0,0,1);const zy=py;const hy=CY+SC*2*Math.tan(state.alt0/2);
   const gr=g.createLinearGradient(0,Math.min(zy,hy-10),0,hy);gr.addColorStop(0,rgb(top));gr.addColorStop(1,rgb(hor));
   g.fillStyle=gr;g.fillRect(0,0,W,H);
@@ -455,14 +465,15 @@ function drawGround(ts){
   const gy=CY+SC*2*Math.tan(a0/2);
   const gr=g.createLinearGradient(0,gy,0,H);gr.addColorStop(0,rgb(gTop));gr.addColorStop(1,rgb(gBot));
   g.fillStyle=gr;g.beginPath();g.rect(0,0,W,H);g.arc(CX,hcy,hr,0,6.2832,true);g.fill("evenodd");
-  // hills and trees along the horizon
-  const ridge=rgb(mix(gTop,[0,0,0],0.35));g.fillStyle=ridge;
-  let run=[];const flush=()=>{if(run.length<4){run=[];return}g.beginPath();g.moveTo(run[0],run[1]);for(let k=2;k<run.length;k+=2)g.lineTo(run[k],run[k+1]);
-    const azA=run.azA,azB=run.azB;
-    // close along the horizon
-    for(let az=azB;az>=azA;az-=1){const ar=az*DEG;if(P(Math.cos(ar),Math.sin(ar),-0.004))g.lineTo(px,py)}g.closePath();g.fill();run=[]};
-  for(let i=0;i<=1440;i++){const az=i*0.25,ar=az*DEG,h=PROF[i%1440]*DEG,ch=Math.cos(h);const ok=P(ch*Math.cos(ar),ch*Math.sin(ar),Math.sin(h))&&pk<SC*12&&px>-200&&px<W+200;
-    if(ok){if(!run.length)run.azA=az;run.push(px,py);run.azB=az}else flush()}flush();
+  // far mountains (hazy), then hills and trees along the horizon
+  const layer=(prof,color)=>{g.fillStyle=color;
+    let run=[];const flush=()=>{if(run.length<4){run=[];return}g.beginPath();g.moveTo(run[0],run[1]);for(let k=2;k<run.length;k+=2)g.lineTo(run[k],run[k+1]);
+      const azA=run.azA,azB=run.azB;
+      for(let az=azB;az>=azA;az-=1){const ar=az*DEG;if(P(Math.cos(ar),Math.sin(ar),-0.004))g.lineTo(px,py)}g.closePath();g.fill();run=[]};
+    for(let i=0;i<=1440;i++){const az=i*0.25,ar=az*DEG,h=prof[i%1440]*DEG,ch=Math.cos(h);const ok=P(ch*Math.cos(ar),ch*Math.sin(ar),Math.sin(h))&&pk<SC*12&&px>-200&&px<W+200;
+      if(ok){if(!run.length)run.azA=az;run.push(px,py);run.azB=az}else flush()}flush()};
+  layer(MOUNT,rgb(mix(mix(gTop,HORC,0.5),[44,52,80],0.5*(1-dayF))));
+  layer(PROF,rgb(mix(gTop,[0,0,0],0.35)));
   // compass points
   g.textAlign="center";g.textBaseline="middle";
   const names=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
@@ -497,13 +508,34 @@ function drawPerson(ts){
   g.lineWidth=5*s;g.beginPath();g.moveTo(shLX+1*s,shY+2*s);g.quadraticCurveTo(shLX-3.5*s,shY+16*s,shLX-1.5*s,shY+30*s);g.stroke();
   g.beginPath();g.moveTo(shRX-1*s,shY+2*s);g.lineTo(handX,handY);g.stroke();g.beginPath();g.arc(handX,handY,2.9*s,0,6.2832);g.fill();
   g.restore();
+  // telescope on a tripod, aimed where the person points
+  {const mx=x+34*s,my=base-36*s;g.save();g.shadowColor=rgb(rim,0.25);g.shadowBlur=5*s;g.strokeStyle=ink;g.fillStyle=ink;g.lineCap="round";g.lineWidth=2.6*s;
+    g.beginPath();g.moveTo(mx,my);g.lineTo(mx-9*s,base-1*s);g.moveTo(mx,my);g.lineTo(mx+10*s,base-1*s);g.moveTo(mx,my);g.lineTo(mx+1*s,base-2*s);g.stroke();
+    let ta=target?Math.atan2(target.y-my,target.x-mx):-0.62;ta=clamp(ta,-2.7,-0.25);scopeAng+= (ta-scopeAng)*0.1;
+    g.translate(mx,my);g.rotate(scopeAng);g.fillRect(-9*s,-3.4*s,30*s,6.8*s);g.fillRect(21*s,-4.4*s,4*s,8.8*s);g.fillRect(-13*s,-2*s,4*s,4*s);g.restore()}
   personBox={x0:x-18*s,x1:x+18*s,y0:base-101*s,y1:base};
-  if(target){g.setLineDash([2,6]);g.strokeStyle="rgba(243,196,107,.35)";g.lineWidth=1.2;g.beginPath();g.moveTo(handX,handY);g.lineTo(target.x,target.y);g.stroke();g.setLineDash([])}
+  if(night>0.45&&!reduced){for(const f of FLIES){const fx=x+Math.sin(tw*f.s+f.a)*W*0.32,fy=base-h*0.05-Math.abs(Math.sin(tw*f.s*1.3+f.b))*h*0.55,al=Math.max(0,Math.sin(tw*1.7+f.a*3));if(al<0.05)continue;
+    g.fillStyle=`rgba(214,255,150,${al*0.85*night})`;g.fillRect(fx,fy,2,2);g.globalAlpha=al*0.25*night;g.drawImage(SP_WHITE,fx-6,fy-6,14,14);g.globalAlpha=1}}
+  if(target){g.save();g.lineCap="round";
+    if(state.guide){g.shadowColor="rgba(243,196,107,.95)";g.shadowBlur=12;g.strokeStyle="rgba(250,206,120,.9)";g.lineWidth=2.4;g.setLineDash([12,9]);g.lineDashOffset=reduced?0:-((ts/35)%21)}
+    else{g.setLineDash([2,6]);g.strokeStyle="rgba(243,196,107,.35)";g.lineWidth=1.2}
+    g.beginPath();g.moveTo(handX,handY);g.lineTo(target.x,target.y);g.stroke();g.restore()}
 }
 function selPos(){const s=state.sel;if(!s)return null;let h=null;
   if(s.type==="star")h=[HN[s.i],HE[s.i],HU[s.i]];else if(s.type==="body")h=bodies[s.name].h;else if(s.type==="dso")h=s.o.h;else if(s.type==="con")h=conByAb[s.ab].h;else return null;
   if(!P(h[0],h[1],h[2]))return null;return {x:px,y:py,below:h[2]<0}}
-function drawSelection(ts){selScreen=null;const p=selPos();if(!p||!onScreen(30))return;selScreen=p;if(state.sel.type==="con")return;
+function guideTarget(){const s=state.sel;if(!s)return null;const h=hOf(s);if(!h)return null;const ok=P(h[0],h[1],h[2]);
+  if(ok&&onScreen(-24))return {x:px,y:py,on:true,below:h[2]<0};
+  let dx,dy;if(ok){dx=px-CX;dy=py-CY}else{const {az}=altAz(h);let d=az-state.az0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;dx=d>0?1:-1;dy=h[2]<0?0.35:-0.15}
+  const m=70,hw=CX-m,hh=CY-m,t=Math.min(Math.abs(hw/(dx||1e-6)),Math.abs(hh/(dy||1e-6)));
+  return {x:CX+dx*t,y:CY+dy*t,on:false,below:h[2]<0,ang:Math.atan2(dy,dx),side:dx>0?"right":"left"}}
+function drawArrow(gt,ts){const bob=reduced?0:Math.sin(ts/250)*4;g.save();g.translate(gt.x+Math.cos(gt.ang)*bob,gt.y+Math.sin(gt.ang)*bob);g.rotate(gt.ang);
+  g.shadowColor="rgba(243,196,107,.9)";g.shadowBlur=14;g.fillStyle="rgba(250,206,120,.95)";g.beginPath();g.moveTo(16,0);g.lineTo(-10,-12);g.lineTo(-4,0);g.lineTo(-10,12);g.closePath();g.fill();g.restore();
+  const lbl=selName(state.sel)+(gt.below?" · below the horizon":" · turn "+gt.side);g.font='500 12px "JetBrains Mono",monospace';const w=g.measureText(lbl).width;
+  const lx=clamp(gt.x-Math.cos(gt.ang)*40-w/2,12,W-w-12),ly=clamp(gt.y-Math.sin(gt.ang)*34,90,H-40);g.fillStyle="rgba(8,11,21,.8)";g.fillRect(lx-8,ly-11,w+16,22);g.fillStyle="rgba(243,196,107,.95)";g.textAlign="left";g.textBaseline="middle";g.fillText(lbl,lx,ly)}
+function drawSelection(ts){selScreen=null;if(!state.sel)return;const gt=guideTarget();if(!gt)return;
+  if(!gt.on){if(state.guide){selScreen=gt;drawArrow(gt,ts)}return}
+  const p=gt;selScreen=p;if(state.sel.type==="con")return;
   const pulse=reduced?0:Math.sin((ts-t0)/400)*1.5;const r=(state.sel.type==="body"&&bodyScreen[state.sel.name]?bodyScreen[state.sel.name].r:3)+11+pulse;
   g.strokeStyle="rgba(243,196,107,.9)";g.lineWidth=1.5;if(p.below)g.setLineDash([4,4]);g.beginPath();g.arc(p.x,p.y,r,0,6.2832);g.stroke();g.setLineDash([]);
   if(p.below){g.font='500 11px "JetBrains Mono",monospace';g.textAlign="center";g.fillStyle="rgba(243,196,107,.9)";g.fillText("below the horizon",p.x,p.y+r+12)}}
@@ -578,7 +610,8 @@ function shortPlace(){return state.place.split(",")[0]}
 let tween=null;
 function hOf(sel){if(sel.type==="star")return [HN[sel.i],HE[sel.i],HU[sel.i]];if(sel.type==="body")return bodies[sel.name].h;if(sel.type==="dso")return sel.o.h;if(sel.type==="con")return conByAb[sel.ab].h;return null}
 function goTo(sel,fly=true){if(!sel)return;state.sel=sel;renderCard();if(!fly)return;const h=hOf(sel);if(!h)return;const {alt,az}=altAz(h);
-  const tAlt=alt<0.05?Math.min(state.alt0,25*DEG):clamp(alt-(W<720?0.12:0.06),4*DEG,75*DEG);let tAz=az;if(W>=720&&!card.hidden)tAz=az+0.12*state.fov*DEG/Math.max(Math.cos(tAlt),.4);
+  setView();const lowAlt=clamp(2*Math.atan(((W<720?0.70:0.76)*H-CY)/(2*SC)),3*DEG,60*DEG);
+  const tAlt=alt<0.05?lowAlt:clamp(Math.max(alt-(W<720?0.12:0.06),lowAlt),3*DEG,75*DEG);let tAz=az;if(W>=720&&!card.hidden)tAz=az+0.12*state.fov*DEG/Math.max(Math.cos(tAlt),.4);
   const tFov=sel.type==="con"?Math.max(state.fov,70):state.fov;startTween(tAz,tAlt,tFov)}
 function startTween(az,alt,fov){let d=az-state.az0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;tween={a0:state.az0,a1:state.az0+d,b0:state.alt0,b1:alt,f0:state.fov,f1:fov,t:0,dur:reduced?1:900};state.userMoved=true}
 function pick(x,y){
@@ -606,7 +639,7 @@ cv.addEventListener("pointermove",e=>{if(!pointers.has(e.pointerId))return;point
   if(!drag.moved&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>6){drag.moved=true;cv.classList.add("dragging");hideHint()}
   if(drag.moved){setView();state.az0-=dx/SC/Math.max(Math.cos(state.alt0),0.35);state.alt0=clamp(state.alt0+dy/SC,2*DEG,88*DEG);state.userMoved=true}});
 function endPtr(e){if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);cv.classList.remove("dragging");
-  if(drag&&!drag.moved&&e.type==="pointerup"){const r=cv.getBoundingClientRect();const s=pick(e.clientX-r.left,e.clientY-r.top);if(s){state.sel=s;renderCard();hideHint()}else closeCard()}
+  if(drag&&!drag.moved&&e.type==="pointerup"){const r=cv.getBoundingClientRect();const s=pick(e.clientX-r.left,e.clientY-r.top);state.guide=false;if(s){state.sel=s;renderCard();hideHint()}else closeCard()}
   drag=null;if(pointers.size<2)pinch=null}
 cv.addEventListener("pointerup",endPtr);cv.addEventListener("pointercancel",endPtr);
 cv.addEventListener("wheel",e=>{e.preventDefault();state.fov=clamp(state.fov*Math.exp(e.deltaY*0.0012),12,150);state.userMoved=true;tween=null;hideHint()},{passive:false});
@@ -673,14 +706,71 @@ for(let i=0;i<NS;i++){const n=D.N[SHIP[i]];if(n&&n[0]&&(SMAG[i]<3.6||STAR_INFO[S
 FIND.push({label:"Big Dipper",k:"big dipper plough",kind:"Star pattern",sel:{type:"con",ab:"UMa"}},{label:"North Star",k:"north star pole star",kind:"Star",sel:{type:"star",i:hipIndex.get(11767)}},{label:"Southern Cross",k:"southern cross",kind:"Constellation",sel:{type:"con",ab:"Cru"}},{label:"Orion's Belt",k:"orions belt",kind:"Star pattern",sel:{type:"star",i:hipIndex.get(26311)}});
 function showFind(){const q=norm(findIn.value);if(!q){findList.hidden=true;return}
   const ex=FIND.filter(f=>norm(f.label)===q||norm(f.label.replace(/^The /,""))===q),a=FIND.filter(f=>!ex.includes(f)&&f.k.startsWith(q)),b=FIND.filter(f=>!ex.includes(f)&&!f.k.startsWith(q)&&f.k.includes(q));findHits=ex.concat(a,b).slice(0,8);findOn=findHits.length?0:-1;
-  findList.innerHTML=findHits.length?findHits.map((f,i)=>{let v="";const h=hOf(f.sel);if(h)v=h[2]<0?" · below horizon":"";return `<li><button type="button" data-i="${i}" class="${i===findOn?"on":""}"><span>${esc(f.label)}</span><small>${esc(f.kind+v)}</small></button></li>`}).join(""):`<li class="msg">Nothing by that name. Try a planet, a bright star or a constellation.</li>`;findList.hidden=false}
+  findList.innerHTML=findHits.length?findHits.map((f,i)=>{let v="";const h=hOf(f.sel);if(h)v=h[2]<0?" · below horizon":"";return `<li><button type="button" data-i="${i}" class="${i===findOn?"on":""}"><span>${esc(f.label)}</span><small>${esc(f.kind+v)}</small></button></li>`}).join(""):`<li class="msg">Press Enter to ask the sky guide.</li>`;findList.hidden=false}
 findIn.addEventListener("input",showFind);
 findIn.addEventListener("keydown",e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(!findHits.length)return;findOn=(findOn+(e.key==="ArrowDown"?1:-1)+findHits.length)%findHits.length;[...findList.querySelectorAll("[data-i]")].forEach((b,i)=>b.classList.toggle("on",i===findOn));e.preventDefault()}else if(e.key==="Escape"){findList.hidden=true;findIn.blur()}});
-$("#findForm").addEventListener("submit",e=>{e.preventDefault();if(findOn>=0)pickFind(findHits[findOn])});
+const QWORDS=/\b(where|what|whats|which|how|show|find|brightest|biggest|overhead|above|tonight|visible|see|point|can|is|are|up)\b/;
+$("#findForm").addEventListener("submit",e=>{e.preventDefault();const q=findIn.value.trim();if(!q)return;
+  if(findOn>=0&&!QWORDS.test(norm(q)))return pickFind(findHits[findOn]);ask(q)});
 findList.addEventListener("pointerdown",e=>e.preventDefault());
 findList.addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b)pickFind(findHits[+b.dataset.i])});
 findIn.addEventListener("blur",()=>setTimeout(()=>{findList.hidden=true},150));
-function pickFind(f){if(!f)return;findIn.value="";findList.hidden=true;findIn.blur();goTo(f.sel);hideHint()}
+function pickFind(f){if(!f)return;findIn.value="";findList.hidden=true;findIn.blur();state.guide=true;goTo(f.sel);hideHint();answer(describe(f.sel,f.label))}
+
+/* ---------- ask the sky ---------- */
+const ansBox=$("#answer"),ansText=$("#answerText"),ansChips=$("#answerChips");
+function answer(text,sel,chips){ansBox.hidden=false;ansText.className="";ansText.textContent=text;
+  ansChips.innerHTML=(chips||[]).map(c=>`<button class="chip" data-ask="${esc(c)}">${esc(c)}</button>`).join("");
+  if(sel){state.guide=true;goTo(sel)}}
+ansChips.addEventListener("click",e=>{const b=e.target.closest("[data-ask]");if(b)ask(b.dataset.ask)});
+function selName(sel){if(sel.type==="star")return starTitle(sel.i).name;if(sel.type==="body")return sel.name==="Sun"?"The Sun":sel.name==="Moon"?"The Moon":sel.name;if(sel.type==="dso")return sel.o.name;if(sel.type==="con")return conByAb[sel.ab].name;return ""}
+function nextRise(sel){let rs=null;if(sel.type==="star")rs=starRiseSet(sel.i);else if(sel.type==="body")rs=riseSetText(sel.name,null,null);
+  if(Array.isArray(rs)){const r=rs.find(x=>x[0]==="Next rises");return r?` It rises ${r[1].replace(/^Today /,"today at ").replace(/^Tomorrow /,"tomorrow at ")}.`:""}
+  return typeof rs==="string"?" "+rs:""}
+function describe(sel,label){const h=hOf(sel);const name=label||selName(sel);if(!h)return name;const {alt,az}=altAz(h);
+  if(alt<0)return `${name} is below the horizon right now. The gold arrow shows which way it is.${nextRise(sel)}`;
+  return `${name} is ${altWords(alt)}, toward the ${dirName(az)} (${fmtN(alt*RAD,0)}° up). Follow the gold line from the person's hand.`}
+function upList(){const out=[];for(const b of ["Mercury","Venus","Mars","Jupiter","Saturn"]){const o=bodies[b];if(o.alt>0.02&&o.mag!=null&&o.mag<lim+1)out.push(b)}return out.sort((a,b)=>bodies[a].mag-bodies[b].mag)}
+function brightestStarUp(minAlt=0.05){for(let i=0;i<NS;i++){if(HU[i]>Math.sin(minAlt)&&D.N[SHIP[i]]&&D.N[SHIP[i]][0])return i}return -1}
+function localAnswer(q){const qn=" "+norm(q).replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," ")+" ";
+  const planets=upList();
+  if(/ planets? (are )?(up|out|visible)|what planets|which planets|brightest planet/.test(qn)){
+    if(!planets.length)return {text:"No bright planets are above the horizon right now. Try the time-lapse to see when they rise.",chips:["What's overhead?","Brightest star"]};
+    const b=planets[0];return {text:`Planets up right now: ${planets.join(", ")}. The brightest is ${b}. `+describe({type:"body",name:b}),sel:{type:"body",name:b},chips:planets.slice(1).map(p=>"Where is "+p+"?")}}
+  if(/brightest star/.test(qn)){const i=brightestStarUp();if(i<0)return {text:"No bright stars are up right now."};const sel={type:"star",i};return {text:`The brightest star you can see right now is ${starTitle(i).name}. `+describe(sel),sel}}
+  if(/ (overhead|above me|straight up|zenith|right above) /.test(qn)){let best=null,ba=0;
+    for(const b of ["Moon","Venus","Jupiter","Mars","Saturn"]){const o=bodies[b];if(o.alt>ba&&o.alt>0.6){ba=o.alt;best={type:"body",name:b}}}
+    for(let i=0;i<NS&&SMAG[i]<2.6;i++){const a=Math.asin(HU[i]);if(a>ba+0.1&&D.N[SHIP[i]]&&D.N[SHIP[i]][0]){ba=a;best={type:"star",i}}}
+    let con=null;try{setView();const v=[0,0,1];const qq=horToEqj(v[0],v[1],v[2]);const c=A.Constellation((Math.atan2(qq[1],qq[0])*RAD/15+24)%24,Math.asin(qq[2])*RAD);con=conByAb[c.symbol]}catch(e){}
+    const head=con?`Straight overhead is ${con.name}. `:"";
+    if(best)return {text:head+describe(best),sel:best};return {text:head||"Nothing bright is overhead right now.",sel:con?{type:"con",ab:con.ab}:null}}
+  if(/what can i see|what s up|whats up|what is up|tonight|visible|what should i look/.test(qn)){
+    const i=brightestStarUp();const parts=[];if(planets.length)parts.push(`planets: ${planets.join(", ")}`);if(bodies.Moon.alt>0)parts.push("the Moon");if(i>=0)parts.push(`the bright star ${starTitle(i).name}`);
+    const sel=planets.length?{type:"body",name:planets[0]}:i>=0?{type:"star",i}:null;
+    return {text:parts.length?`Up right now from ${shortPlace()}: ${parts.join("; ")}. I'm pointing at the best one.`:"The sky here is mostly empty of bright objects right now. Try the time-lapse.",sel,chips:planets.map(p=>"Where is "+p+"?").slice(0,3)}}
+  const strip=qn.replace(/ (where|is|are|the|show|me|find|point|to|at|can|i|see|whats|what|s|please|look|for|in|sky|tonight|now|right|located|a|an|of|tell|about) /g," ").replace(/ (where|is|are|the|show|me|find|point|to|at|can|i|see|whats|what|s|please|look|for|in|sky|tonight|now|right|located|a|an|of|tell|about) /g," ").trim();
+  if(!strip)return null;
+  const hit=FIND.find(f=>norm(f.label)===strip||norm(f.label.replace(/^The /,""))===strip)||FIND.find(f=>f.k.startsWith(strip))||FIND.find(f=>strip.length>3&&f.k.includes(strip));
+  if(hit)return {text:describe(hit.sel,hit.label),sel:hit.sel};
+  return null}
+function skyContext(){const objs=[];
+  for(const b of BODIES){const o=bodies[b];objs.push({name:b==="Sun"?"The Sun":b==="Moon"?"The Moon":b,kind:BODY_INFO[b].kind,alt:Math.round(o.alt*RAD),dir:dirName(o.az),mag:o.mag!=null?+o.mag.toFixed(1):null})}
+  for(let i=0;i<NS&&objs.length<40&&SMAG[i]<2.2;i++){const n=D.N[SHIP[i]];if(!n||!n[0])continue;const a=Math.asin(HU[i]);objs.push({name:n[0],kind:"Star",alt:Math.round(a*RAD),dir:dirName(Math.atan2(HE[i],HN[i])),mag:SMAG[i]})}
+  for(const c of CONS){if(c.rank===1&&c.h[2]>0.1&&objs.length<60)objs.push({name:c.name,kind:"Constellation",alt:Math.round(Math.asin(c.h[2])*RAD),dir:dirName(Math.atan2(c.h[1],c.h[0]))})}
+  return objs}
+async function aiAnswer(q){ansBox.hidden=false;ansText.className="wait";ansText.textContent="Checking the sky…";ansChips.innerHTML="";
+  const ctx={q,place:state.place,time:simDate().toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}),sunUp:sunAlt>0,objects:skyContext()};
+  try{let r;
+    if(sampleFn){r=await sampleFn.json(`You are a friendly sky guide inside a star map app. The viewer stands in ${ctx.place} at ${ctx.time}. ${ctx.sunUp?"It is daytime.":"It is night."} Objects with their altitude in degrees (negative = below the horizon), compass direction and magnitude: ${JSON.stringify(ctx.objects)}. Question: "${q.replace(/"/g,"'")}". Answer in at most 45 plain, friendly words using only these objects and general astronomy knowledge. Reply ONLY as JSON: {"reply": string, "target": exact name from the list to point at, or null}.`,{modelTier:"quick"})}
+    else{const res=await fetch("/api/sky-chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ctx)});r=await res.json();if(res.status===429){ansText.className="";ansText.textContent="Too many questions at once. Wait a moment and ask again.";return}}
+    const reply=r&&typeof r.reply==="string"?r.reply.slice(0,400):"";const t=r&&typeof r.target==="string"?norm(r.target):"";
+    const hit=t?FIND.find(f=>norm(f.label)===t||norm(f.label.replace(/^The /,""))===t):null;
+    if(!reply&&!hit){ansText.className="";ansText.textContent="I couldn't work that out. Try a name like Mars, Sirius or Orion.";return}
+    answer(reply||describe(hit.sel,hit.label),hit?hit.sel:null)}
+  catch(e){ansText.className="";ansText.textContent=e&&e.code==="not_granted"?"AI answers are turned off for this page. Try a name like Mars, Sirius or Orion.":"I couldn't reach the AI right now. Try a name like Mars, Sirius or Orion."}}
+function ask(q){findIn.value="";findList.hidden=true;findIn.blur();hideHint();
+  const r=localAnswer(q);if(r){answer(r.text,r.sel,r.chips);return}
+  if(canAsk())aiAnswer(q);else answer("I don't know that one yet. Try a planet, a bright star or a constellation, like Mars, Sirius or Orion.",null,["What can I see?","Brightest star","Where is the Moon?"])}
 
 /* ---------- daylight note ---------- */
 const note=$("#note"),noteText=$("#noteText"),noteBtn=$("#noteBtn");let noteKey="";
