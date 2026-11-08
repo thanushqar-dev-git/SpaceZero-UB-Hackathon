@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Space Station Zero</title>
+<meta name="description" content="A pixel space station with three rooms: a boss fight against an AI that learns you, a live star map of any place on Earth, and a station repair mission.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=VT323&display=swap">
+<style>
+/* Layout: one pixel-art station room (16:9 canvas) with three clickable objects; the same three rooms repeat as big cards underneath. */
+:root{
+  --night:#0f0e1c; --deck:#1c1a33; --deck-2:#262448; --edge:#050410;
+  --text:#f1ecdc; --dim:#8f8ab0;
+  --laser:#6fe3ff; --emp:#ffd43b; --hurt:#ff4f5e; --heal:#63e08b; --boss:#9b6bff;
+  --pix:"Pixelify Sans","Courier New",monospace; --crt:"VT323","Courier New",monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--night);color:var(--text)}
+body{margin:0;font-family:var(--pix);font-size:16px;line-height:1.3;min-height:100%;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 28px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--emp);outline-offset:2px}
+.px{border:4px solid var(--edge);box-shadow:inset -4px -4px 0 #0006,inset 4px 4px 0 #ffffff14,0 6px 0 var(--edge)}
+main{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:6px 20px}
+.eyebrow{margin:0 0 4px;font-family:var(--crt);font-size:18px;letter-spacing:.08em;color:var(--dim)}
+.eyebrow span{color:var(--boss)}
+h1{margin:0;font-size:clamp(28px,5vw,46px);line-height:.95;font-weight:700;color:var(--emp);text-shadow:4px 4px 0 var(--edge);letter-spacing:.02em}
+h1 em{font-style:normal;color:var(--text)}
+.how{margin:0;font-family:var(--crt);font-size:22px;color:var(--text);max-width:42ch}
+.how b{color:var(--emp);font-weight:400}
+
+.scene{position:relative;width:min(100%,calc((100svh - 300px) * 16 / 9));min-width:min(100%,560px);margin:0 auto;aspect-ratio:16/9;background:#000;overflow:hidden}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;transform-origin:50% 50%;transition:transform .9s cubic-bezier(.6,0,.9,.4)}
+.spot{position:absolute;background:transparent;border:0;padding:0;border-radius:6px}
+.spot:focus-visible{outline:3px dashed var(--emp);outline-offset:-3px}
+.sign{position:absolute;transform:translate(-50%,-100%);pointer-events:none;text-align:center;white-space:nowrap;
+  background:var(--deck);border:3px solid var(--edge);box-shadow:0 3px 0 var(--edge);padding:3px 8px 4px;font-size:clamp(10px,1.35vw,15px);font-weight:700;letter-spacing:.04em;line-height:1.05;transition:transform .15s,background-color .15s}
+.sign small{display:block;font-family:var(--crt);font-weight:400;font-size:clamp(12px,1.5vw,18px);letter-spacing:0;color:var(--dim)}
+.sign.on{background:var(--emp);color:var(--edge);transform:translate(-50%,-100%) translateY(-3px)}
+.sign.on small{color:#3a2f00}
+.sign.c b{color:var(--boss)} .sign.w b{color:var(--laser)} .sign.r b{color:var(--heal)}
+.sign.on b{color:var(--edge)}
+.bubble{position:absolute;transform:translate(-50%,-100%);max-width:42%;background:var(--text);color:var(--edge);border:3px solid var(--edge);padding:5px 9px;font-family:var(--crt);font-size:clamp(14px,1.9vw,22px);line-height:1;pointer-events:none}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--edge)}
+.fade{position:absolute;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .6s}
+.fade.off{opacity:0}
+
+.rooms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.room{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start;text-align:left;background:var(--deck);padding:12px 14px 14px;min-width:0}
+.room:hover,.room.on{background:var(--deck-2)}
+.room:active{transform:translateY(4px);box-shadow:inset -4px -4px 0 #0006,inset 4px 4px 0 #ffffff14,0 2px 0 var(--edge)}
+.room .k{grid-row:span 2;width:34px;height:34px;display:grid;place-items:center;background:var(--edge);color:var(--emp);font-weight:700;font-size:18px}
+.room b{font-size:19px;line-height:1.1}
+.room span{font-family:var(--crt);font-size:19px;line-height:1.05;color:var(--dim)}
+.room.c b{color:var(--boss)} .room.w b{color:var(--laser)} .room.r b{color:var(--heal)}
+footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
+@media (max-width:760px){
+  .rooms{grid-template-columns:minmax(0,1fr)}
+  .scene{min-width:0;width:100%}
+  .sign small,.sign .long{display:none}
+  .sign{font-size:10px;padding:2px 5px;border-width:2px}
+  .how{font-size:20px}
+}
+@media (prefers-reduced-motion:reduce){.scene canvas{transition:none}.fade{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">UB HACKING 2026 <span>·</span> INTO THE HACKOSMOS</p>
+      <h1>SPACE STATION <em>ZERO</em></h1>
+    </div>
+    <p class="how">Click something in the station: the <b>console</b>, the <b>window</b> or the <b>radio</b>.</p>
+  </header>
+
+  <div class="scene px" id="scene">
+    <canvas id="c" width="320" height="180" aria-label="Inside the space station: a battle console on the left, a big window in the middle and a comms radio on the right" role="img"></canvas>
+    <button class="spot" data-room="console" aria-label="Battle console: play OVERCLOCK"></button>
+    <button class="spot" data-room="window" aria-label="Observation window: open the star map"></button>
+    <button class="spot" data-room="radio" aria-label="Comms radio: repair mission"></button>
+    <div class="sign c" data-room="console"><b><span class="long">BATTLE </span>CONSOLE</b><small>fight the AI boss</small></div>
+    <div class="sign w" data-room="window"><b><span class="long">OBSERVATION </span>WINDOW</b><small>see the stars from anywhere</small></div>
+    <div class="sign r" data-room="radio"><b><span class="long">COMMS </span>RADIO</b><small>fix the station</small></div>
+    <div class="bubble" id="bubble" hidden></div>
+    <div class="fade" id="fade"></div>
+  </div>
+
+  <div class="rooms">
+    <button class="room px c" data-room="console"><span class="k">1</span><b>OVERCLOCK</b><span>Boss fight against an AI that learns your habits.</span></button>
+    <button class="room px w" data-room="window"><span class="k">2</span><b>STAR MAP</b><span>Stand anywhere on Earth and tap the real stars above you.</span></button>
+    <button class="room px r" data-room="radio"><span class="k">3</span><b>REPAIR MISSION</b><span>Ground control sends messages. You fix the station.</span></button>
+  </div>
+  <footer>Made at UB Hacking 2026 · press 1, 2 or 3</footer>
+</main>
+
+<script>
+(function(){
+"use strict";
+/* ---------- rooms ---------- */
+const ROOMS={
+  console:{href:"overclock/index.html",ready:true,x:62,cx:61,cy:80,box:[14,48,108,138],sign:[61,46],line:"Booting the battle console..."},
+  window:{href:"sky/index.html",ready:true,x:160,cx:160,cy:72,box:[110,22,210,124],sign:[160,24],line:"Let's look outside."},
+  radio:{href:"repair/index.html",ready:true,x:252,cx:261,cy:96,box:[218,26,304,138],sign:[261,24],line:"Ground control? Patching you through..."}
+};
+const NOT_READY="No signal yet. The repair crew is still on the way.";
+const ORDER=["console","window","radio"];
+
+/* ---------- canvas ---------- */
+const cv=document.getElementById("c"),g=cv.getContext("2d");g.imageSmoothingEnabled=false;
+const W=320,H=180;
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const C={edge:"#050410",wall:"#1c1a33",wall2:"#22203f",seam:"#141228",seamHi:"#2a2852",metal:"#3a3566",metal2:"#4b4680",dark:"#262448",text:"#f1ecdc",dim:"#8f8ab0",laser:"#6fe3ff",emp:"#ffd43b",hurt:"#ff4f5e",heal:"#63e08b",boss:"#9b6bff",missile:"#ff9a3c"};
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x|0,y|0,w|0,h|0)};
+function disc(cx,cy,r,c){g.fillStyle=c;for(let y=-r;y<=r;y++){const w=Math.floor(Math.sqrt(r*r-y*y+r*0.8));g.fillRect(cx-w,cy+y,w*2+1,1)}}
+function ring(cx,cy,r,c){g.fillStyle=c;let last=-1;for(let a=0;a<720;a++){const t=a/720*Math.PI*2;const x=Math.round(cx+Math.cos(t)*r),y=Math.round(cy+Math.sin(t)*r);const k=x*1000+y;if(k!==last){g.fillRect(x,y,1,1);last=k}}}
+function line(x0,y0,x1,y1,c){g.fillStyle=c;x0|=0;y0|=0;x1|=0;y1|=0;const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;for(;;){g.fillRect(x0,y0,1,1);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}}
+function outline(x0,y0,x1,y1,c){R(x0,y0,x1-x0,1,c);R(x0,y1,x1-x0+1,1,c);R(x0,y0,1,y1-y0,c);R(x1,y0,1,y1-y0,c)}
+
+/* ---------- sprites ---------- */
+const PAL={k:C.edge,w:"#f1ecdc",g:"#b5aecb",v:"#1b2550",h:C.laser,o:C.missile,r:C.hurt,p:"#8f8ab0"};
+function parse(rows){return rows.map(r=>r.split(""))}
+const BODY=[
+"...kkkkkk...",
+"..kwwwwwwk..",
+".kwwwwwwwwk.",
+".kwvvvvvvwk.",
+".kwvhhvvvwk.",
+".kwvhvvvvwk.",
+".kwvvvvvvwk.",
+"..kwwwwwwk..",
+".kkgwwwwgkk.",
+"kwwkwoowkwwk",
+"kwwkwrwwkwwk",
+"kwgkwwwwkgwk",
+".kk.wggw.kk."];
+const BACK=BODY.map((r,i)=>i===3||i===6?".kwggggggwk.":i===4||i===5?".kwgwwwwgwk.":i===9?"kwwkggggkwwk":i===10?"kwwkgppgkwwk":r);
+const LEGS=[
+["...kwwwwk...","...kwkkwk...","...kwk.kwk..","..kgwk.kwgk.","..kkkk.kkkk."],
+["...kwwwwk...","...kwkkwk...","..kwk..kwk..","..kwk...kwk.","..kkk...kkk."],
+["...kwwwwk...","...kwkkwk...","..kwk..kwk..",".kwk....kwk.",".kkk....kkk."]];
+const SP_FRONT=[0,1,2].map(i=>parse(BODY.concat(LEGS[i]))),SP_BACK=parse(BACK.concat(LEGS[0]));
+function sprite(sp,x,y,flip,k=1){for(let j=0;j<sp.length;j++){const row=sp[j];for(let i=0;i<row.length;i++){const ch=row[flip?row.length-1-i:i];if(ch===".")continue;g.fillStyle=PAL[ch];g.fillRect(x+i*k,y+j*k,k,k)}}}
+const BOSS=parse([
+"..kkkkkkkkkk..",
+".kppppppppppk.",
+"kppppppppppppk",
+"kpp........ppk",
+"kp..........pk",
+"kp..........pk",
+"kp..........pk",
+"kpp........ppk",
+"kppp......pppk",
+".kppppppppppk.",
+"..kkkkkkkkkk.."]);
+
+/* ---------- noise for Earth ---------- */
+const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
+function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi;const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const a=hash(xi%64,yi),b=hash((xi+1)%64,yi),c=hash(xi%64,yi+1),d=hash((xi+1)%64,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+const fbm=(x,y)=>vnoise(x,y)*0.6+vnoise(x*2.1,y*2.1)*0.3+vnoise(x*4.3,y*4.3)*0.1;
+
+/* ---------- window ---------- */
+const WX=160,WY=72,WR=42;
+const winImg=g.createImageData(WR*2+1,WR*2+1);
+const STARS=Array.from({length:70},(_,i)=>({x:hash(i,1)*(WR*2),y:hash(i,2)*(WR*2),b:hash(i,3),s:0.6+hash(i,4)*2.4}));
+const EARTH_CY=WR+64,EARTH_R=66;
+function drawWindow(t){
+  const d=winImg.data,N=WR*2+1;const rot=t*0.012;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const o=(y*N+x)*4;const dx=x-WR,dy=y-WR;
+    if(dx*dx+dy*dy>WR*WR){d[o+3]=0;continue}
+    let r=2,gg=3,b=10;
+    const ex=x-WR,ey=y-EARTH_CY,er=ex*ex+ey*ey;
+    if(er<=EARTH_R*EARTH_R){const nz=Math.sqrt(EARTH_R*EARTH_R-er)/EARTH_R,nx=ex/EARTH_R,ny=ey/EARTH_R;
+      const lon=Math.atan2(nx,nz)+rot,lat=Math.asin(ny);
+      const land=fbm(((lon/(Math.PI*2))%1+1)%1*16,(lat+1.6)*3.2);const cloud=fbm(((lon*1.15+t*0.004)/(Math.PI*2)%1+1)%1*22+7,(lat+1.6)*5);
+      const light=Math.max(0,nx*-0.55+ny*-0.35+nz*0.76);const sh=0.25+0.75*light;
+      if(land>0.56){r=66;gg=150;b=84}else{r=34;gg=92;b=196}
+      if(land>0.66){r=148;gg=132;b=86}
+      if(Math.abs(lat)>1.15){r=230;gg=236;b=240}
+      if(cloud>0.6){r=236;gg=238;b=246}
+      r*=sh;gg*=sh;b*=sh;
+      if(er>(EARTH_R-1.5)*(EARTH_R-1.5)){r=120;gg=200;b=255}
+    } else if(er<(EARTH_R+4)*(EARTH_R+4)){const k=1-(Math.sqrt(er)-EARTH_R)/4;r+=40*k;gg+=90*k;b+=160*k}
+    d[o]=r;d[o+1]=gg;d[o+2]=b;d[o+3]=255}
+  // put interior, then stars on top of space
+  const tmp=winCanvas.getContext("2d");tmp.putImageData(winImg,0,0);
+  tmp.fillStyle="#fff";
+  for(const s of STARS){const sx=((s.x-t*s.s*0.6)%(WR*2)+WR*2)%(WR*2),sy=s.y;const ex=sx-WR,ey=sy-EARTH_CY;if(ex*ex+ey*ey<(EARTH_R+3)*(EARTH_R+3))continue;const dx=sx-WR,dy=sy-WR;if(dx*dx+dy*dy>(WR-1)*(WR-1))continue;
+    const tw=reduced?1:0.55+0.45*Math.sin(t*2+s.b*20);tmp.globalAlpha=(0.35+s.b*0.65)*tw;tmp.fillRect(sx|0,sy|0,1,1)}
+  tmp.globalAlpha=1;
+  g.drawImage(winCanvas,WX-WR,WY-WR);
+  // glass glare
+  g.fillStyle="rgba(255,255,255,.07)";for(let i=0;i<14;i++){g.fillRect(WX-30+i,WY-22-i,2,1)}for(let i=0;i<6;i++)g.fillRect(WX-24+i,WY-10-i,1,1);
+  // frame
+  for(let k=0;k<5;k++)ring(WX,WY,WR+1+k,k===0?C.edge:k===4?C.edge:k===1?C.metal2:C.metal);
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2+Math.PI/8;const bx=Math.round(WX+Math.cos(a)*(WR+3)),by=Math.round(WY+Math.sin(a)*(WR+3));R(bx-1,by-1,2,2,C.dim);R(bx,by,1,1,C.edge)}
+}
+const winCanvas=document.createElement("canvas");winCanvas.width=winCanvas.height=WR*2+1;
+
+/* ---------- room ---------- */
+function drawRoom(t){
+  R(0,0,W,H,C.wall);
+  // wall panels
+  for(let x=0;x<W;x+=40){R(x,16,1,120,C.seam);R(x+1,16,1,120,C.seamHi);for(const y of[20,60,100,130]){R(x+4,y,1,1,C.metal);R(x+35,y,1,1,C.metal)}}
+  R(0,58,W,1,C.seam);R(0,59,W,1,C.seamHi);
+  // warning stripes low on the wall
+  for(let x=0;x<W;x+=8){R(x,128,4,4,"#2d2a14");R(x+4,128,4,4,"#17150b")}
+  // ceiling
+  R(0,0,W,16,"#0b0a18");R(0,4,W,3,C.metal);R(0,4,W,1,C.metal2);R(0,10,W,2,C.dark);
+  for(let x=12;x<W;x+=48){R(x,3,3,6,C.edge);R(x,9,3,4,C.edge)}
+  for(const lx of[60,160,260]){const fl=reduced?1:(Math.sin(t*13+lx)>0.985?0.4:1);R(lx-11,13,22,3,C.edge);R(lx-10,14,20,1,`rgba(255,233,168,${fl})`);
+    const gr=g.createRadialGradient(lx,16,1,lx,16,70);gr.addColorStop(0,`rgba(255,226,150,${0.16*fl})`);gr.addColorStop(1,"rgba(255,226,150,0)");g.fillStyle=gr;g.fillRect(lx-70,16,140,120)}
+  // floor
+  R(0,136,W,2,C.metal);R(0,138,W,H-138,"#121022");
+  for(const y of[141,145,151,159,170])R(0,y,W,1,"#1b1834");
+  for(let i=-12;i<=12;i++)line(160+i*13,138,160+i*34,179,"#1b1834");
+  // ambient pipe on the left wall
+  R(4,16,3,120,C.dark);R(4,16,1,120,C.metal);
+}
+function drawConsole(t,hot){
+  // desk
+  R(12,111,98,5,C.metal);R(12,111,98,1,C.metal2);R(14,116,94,22,C.dark);outline(14,116,107,137,C.edge);
+  R(20,121,36,12,C.wall2);outline(20,121,56,133,C.edge);R(36,126,4,2,C.dim);R(64,121,36,12,C.wall2);outline(64,121,100,133,C.edge);R(80,126,4,2,C.dim);
+  // monitor
+  R(54,101,14,6,C.metal);R(46,106,30,4,C.metal2);outline(46,106,75,109,C.edge);
+  R(26,50,70,52,C.metal);outline(26,50,95,101,C.edge);R(27,51,68,1,C.metal2);
+  R(30,54,62,42,"#071512");outline(29,53,92,96,C.edge);
+  // screen: boss face that watches the astronaut
+  const bx=47,by=58;sprite(BOSS,bx,by,false,2);
+  const look=Math.max(-1,Math.min(1,(astro.x-61)/50));const blink=!reduced&&(t%4)<0.12;
+  const eyeC=hot?C.hurt:C.emp;
+  const lk=Math.round(look*2);
+  if(!blink){R(bx+7+lk,by+8,4,4,eyeC);R(bx+17+lk,by+8,4,4,eyeC);R(bx+8+lk,by+9,1,1,"#fff8");R(bx+18+lk,by+9,1,1,"#fff8")}else{R(bx+6,by+10,6,1,eyeC);R(bx+16,by+10,6,1,eyeC)}
+  for(let i=0;i<7;i++)R(bx+7+i*2,by+15+(i%2),2,1,C.text);
+  // HP bar and text-ish lines
+  R(34,85,54,3,"#20103a");R(34,86,Math.round(54*(0.55+0.45*Math.abs(Math.sin(t*0.4)))),3,C.boss);
+  R(34,91,14,1,C.heal);R(52,91,22,1,"#1f4a2e");
+  // scanlines
+  g.fillStyle="rgba(0,0,0,.28)";for(let y=55;y<96;y+=2)g.fillRect(30,y,62,1);
+  // keyboard
+  R(34,112,52,3,C.dim);for(let i=0;i<12;i++)R(36+i*4,113,2,1,C.edge);
+  // side lights
+  const on=Math.floor(t*3)%3;for(let i=0;i<3;i++)R(100,90+i*5,3,3,i===on?C.heal:"#1e3324");
+}
+function drawRadio(t,hot){
+  // antenna
+  line(292,58,298,26,C.dim);const led=Math.floor(t*2)%2===0;R(297,24,3,3,led?C.hurt:"#4a1820");
+  // cabinet
+  R(220,57,82,4,C.metal);R(220,57,82,1,C.metal2);R(222,61,78,77,C.dark);outline(222,61,299,137,C.edge);
+  // wave screen
+  R(228,66,66,24,"#061418");outline(227,65,294,90,C.edge);
+  const amp=hot?8:4;let py=78;for(let x=0;x<64;x++){const y=Math.round(78+Math.sin(x*0.35+t*6)*amp*Math.sin(x*0.07+t*1.3));line(229+x-1,py,229+x,y,C.heal);py=y}
+  R(231,68,10,1,"#1f4a2e");R(244,68,6,1,"#1f4a2e");
+  // signal text light
+  R(282,68,9,4,ROOMS.radio.ready?C.heal:(led?C.emp:"#3a3010"));
+  // dials
+  for(const [dx,sp] of[[238,0.6],[258,-0.4]]){disc(dx,103,6,C.metal2);ring(dx,103,6,C.edge);const a=t*sp;line(dx,103,Math.round(dx+Math.cos(a)*4),Math.round(103+Math.sin(a)*4),C.text)}
+  disc(283,103,5,hot?"#ff7a86":C.hurt);ring(283,103,5,C.edge);R(281,100,2,1,"#ffb3ba");
+  // speaker grille
+  for(let y=116;y<132;y+=3)for(let x=230;x<292;x+=3)R(x,y,2,2,"#17152c");
+  // headset on a hook
+  R(302,70,2,2,C.dim);ring(306,80,7,C.edge);ring(306,80,6,C.dim);R(298,82,4,6,C.metal2);R(310,82,4,6,C.metal2);
+}
+
+/* ---------- astronaut ---------- */
+const astro={x:160,tx:160,face:"front",walkT:0,goal:null,bob:0};
+function drawAstro(t){
+  const moving=Math.abs(astro.tx-astro.x)>0.5;const fr=moving?1+Math.floor(astro.walkT*8)%2:0;
+  const bob=moving?(Math.floor(astro.walkT*8)%2):(reduced?0:Math.round(Math.sin(t*2)*0.6+0.4));
+  const K=2,x=Math.round(astro.x)-6*K,y=158-18*K-bob;
+  g.fillStyle="rgba(0,0,0,.45)";g.fillRect(x+3,158,18,2);g.fillRect(x+6,160,12,1);
+  if(astro.face==="back")sprite(SP_BACK,x,y,false,K);else sprite(SP_FRONT[fr],x,y,astro.tx<astro.x,K);
+  // helmet antenna light
+  R(x+18,y-4,2,4,C.dim);R(x+18,y-6,2,2,Math.floor(t*2)%2?C.hurt:C.emp);
+}
+
+/* ---------- hover and DOM placement ---------- */
+const scene=document.getElementById("scene"),bubble=document.getElementById("bubble"),fade=document.getElementById("fade");
+const spots=[...document.querySelectorAll(".spot")],signs=[...document.querySelectorAll(".sign")],cards=[...document.querySelectorAll(".room")];
+let hot=null,busy=false;
+const pct=(v,of)=>v/of*100+"%";
+for(const s of spots){const r=ROOMS[s.dataset.room];const [x0,y0,x1,y1]=r.box;Object.assign(s.style,{left:pct(x0,W),top:pct(y0,H),width:pct(x1-x0,W),height:pct(y1-y0,H)})}
+for(const s of signs){const r=ROOMS[s.dataset.room];s.style.left=pct(r.sign[0],W);s.style.top=pct(r.sign[1],H)}
+function setHot(k){hot=k;for(const el of signs)el.classList.toggle("on",el.dataset.room===k);for(const el of cards)el.classList.toggle("on",el.dataset.room===k)}
+for(const el of spots.concat(cards)){el.addEventListener("pointerenter",()=>{if(!busy){setHot(el.dataset.room);blip(520)}});el.addEventListener("pointerleave",()=>{if(!busy)setHot(null)});
+  el.addEventListener("focus",()=>{if(!busy)setHot(el.dataset.room)});el.addEventListener("blur",()=>{if(!busy)setHot(null)});
+  el.addEventListener("click",e=>{e.stopPropagation();go(el.dataset.room)})}
+scene.addEventListener("click",e=>{if(busy)return;const r=scene.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>120){astro.tx=Math.max(14,Math.min(306,x));astro.goal=null;astro.face="front";say(null)}});
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const i="123".indexOf(e.key);if(i>=0)go(ORDER[i])});
+
+/* ---------- speech ---------- */
+let sayT=0;
+function say(txt,ms=2600){if(!txt){bubble.hidden=true;return}bubble.textContent=txt;bubble.hidden=false;sayT=performance.now()+ms}
+function placeBubble(){if(bubble.hidden)return;bubble.style.left=pct(Math.max(48,Math.min(272,astro.x)),W);bubble.style.top=pct(112,H);if(performance.now()>sayT)bubble.hidden=true}
+
+/* ---------- going into a room ---------- */
+function go(k){if(busy)return;const r=ROOMS[k];setHot(k);blip(660);astro.tx=r.x;astro.goal=k;astro.face="front";say(null)}
+function arrive(k){const r=ROOMS[k];astro.face="back";
+  if(!r.ready){say(NOT_READY,3200);astro.goal=null;return}
+  busy=true;say(r.line,2000);blip(880,0.12);
+  setTimeout(()=>{cv.style.transformOrigin=pct(r.cx,W)+" "+pct(r.cy,H);cv.style.transform="scale(5)";fade.classList.remove("off");setTimeout(()=>{location.href=r.href},reduced?50:850)},reduced?50:500)}
+
+/* ---------- sound (only after a click) ---------- */
+let ac=null;addEventListener("pointerdown",()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}},{once:true});
+function blip(f,len=0.06){if(!ac)return;try{const o=ac.createOscillator(),v=ac.createGain();o.type="square";o.frequency.value=f;v.gain.value=0.04;v.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+len);o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+
+/* ---------- loop ---------- */
+let last=performance.now();const t0=last;
+function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(now-t0)/1000;
+  const dx=astro.tx-astro.x;if(Math.abs(dx)>0.5){astro.x+=Math.sign(dx)*Math.min(Math.abs(dx),dt*(reduced?400:95));astro.walkT+=dt}else if(astro.goal){const k=astro.goal;astro.goal=null;astro.x=astro.tx;arrive(k)}
+  drawRoom(t);drawWindow(t);drawConsole(t,hot==="console");drawRadio(t,hot==="radio");
+  if(hot&&!busy){const b=ROOMS[hot].box;const a=0.55+0.45*Math.sin(t*6);g.globalAlpha=a;if(hot==="window"){ring(WX,WY,WR+7,C.emp);ring(WX,WY,WR+8,C.emp)}else{outline(b[0],b[1],b[2],b[3],C.emp);outline(b[0]-1,b[1]-1,b[2]+1,b[3]+1,C.emp)}g.globalAlpha=1}
+  drawAstro(t);placeBubble();requestAnimationFrame(frame)}
+function reset(){busy=false;cv.style.transition="none";cv.style.transform="none";void cv.offsetWidth;cv.style.transition="";astro.face="front";astro.goal=null;setHot(null);requestAnimationFrame(()=>fade.classList.add("off"))}
+addEventListener("pageshow",reset);
+reset();requestAnimationFrame(frame);
+setTimeout(()=>{if(!busy&&bubble.hidden)say("Hi! Click something in the station.",3200)},900);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OVERCLOCK</title>
+<meta name="description" content="A pixel drone game where the boss learns your patterns. Stay unpredictable.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=VT323&family=Silkscreen:wght@400;700&family=Orbitron:wght@600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="wrap" id="wrap">
+  <div class="left">
+    <div class="hud px">
+      <h1>OVERCLOCK</h1>
+      <div class="meter you"><span><span id="droneLbl">DRONE</span><span id="youN">100</span></span><div class="track"><div class="ghost" id="youG"></div><div class="fill" id="youF" style="width:100%"></div></div></div>
+      <div class="meter boss"><span><span id="bossLbl">BOSS: HEX-9</span><span id="bossN">240</span></span><div class="track"><div class="ghost" id="bossG"></div><div class="fill" id="bossF" style="width:100%"></div></div></div>
+      <div class="phase" id="phase">PHASE 1</div>
+      <a class="btn2 px hudBtn stationBtn" href="../index.html" title="Back to the space station">&#9664; STATION</a>
+      <button class="btn2 px hudBtn" id="dayBtn" aria-pressed="false">DAY MODE</button>
+      <button class="btn2 px hudBtn" id="brainBtn" aria-pressed="true">HIDE BRAIN</button>
+    </div>
+    <div class="screen px">
+      <canvas id="screenSky" aria-hidden="true"></canvas>
+      <canvas id="game" width="320" height="180"></canvas>
+      <div class="banner" id="banner"></div>
+      <div class="taunt" id="taunt"></div>
+      <div class="pilot" id="pilot" role="status"></div>
+      <div class="count" id="count" aria-live="assertive"></div>
+      <div class="coach" id="coach" role="status"></div>
+      <div class="phaseFx" id="phaseFx" aria-live="polite"></div>
+    </div>
+    <div class="deck px">
+      <div class="attacks">
+        <button class="atk px l" id="aL"><canvas width="12" height="12"></canvas><b>LASER</b><small>hold 2s: MEGA BEAM</small></button>
+        <button class="atk px m" id="aM"><canvas width="12" height="12"></canvas><b>MISSILE</b><small>key 2 / K</small></button>
+        <button class="atk px e" id="aE"><canvas width="12" height="12"></canvas><b>EMP</b><small>key 3 / L</small></button>
+        <button class="atk px s locked" id="aS"><canvas width="12" height="12"></canvas><b>SHIELD</b><small id="aSkey">locked · below 50% HP</small></button>
+      </div>
+      <div class="lanes">
+        <button class="lane px" id="up" aria-label="Move up">▲<small>W</small></button>
+        <button class="lane px" id="down" aria-label="Move down">▼<small>S</small></button>
+      </div>
+      <div class="comboBar">
+        <button class="cbtn px" id="cb0"></button>
+        <button class="cbtn px" id="cb1"></button>
+        <button class="cbtn px" id="cb2"></button>
+        <button class="gear px" id="gear">LOADOUT<small>P · pause</small></button>
+        <div class="cdtrack" aria-hidden="true"><i id="cdBar"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="brain px" aria-label="Boss brain">
+    <h2><span id="bossNm2">HEX-9</span>'s brain</h2>
+    <p class="sub">What it has learned about you so far.</p>
+    <div class="box">
+      <h3>Its guess for your next attack</h3>
+      <div class="pb"><span style="color:var(--laser)">LASER</span><span class="t"><i id="pL" style="background:var(--laser)"></i></span><span class="v" id="vL">33%</span></div>
+      <div class="pb"><span style="color:var(--missile)">MISSILE</span><span class="t"><i id="pM" style="background:var(--missile)"></i></span><span class="v" id="vM">33%</span></div>
+      <div class="pb"><span style="color:var(--emp)">EMP</span><span class="t"><i id="pE" style="background:var(--emp)"></i></span><span class="v" id="vE">33%</span></div>
+      <div class="shieldNow" id="shieldNow">Wall: building...</div>
+    </div>
+    <div class="box">
+      <h3>Which predictor reads you best</h3>
+      <div class="experts" id="experts"></div>
+    </div>
+    <div class="box">
+      <h3>How you move</h3>
+      <div class="mind" id="moveRead">Learning how you dodge...</div>
+    </div>
+    <div class="box plan">
+      <h3>Battle plan <b id="planSrc" class="off">built-in planner</b></h3>
+      <div class="planName" id="planName">Watching you...</div>
+      <div class="mind" id="planWhy">It picks a new tactic every few seconds based on your habits.</div>
+    </div>
+    <div class="box">
+      <h3>Combos it has memorized</h3>
+      <div class="mind" id="memo">None yet. Fire a combo with 4, 5 or 6.</div>
+    </div>
+    <div class="box">
+      <h3>What it's thinking</h3>
+      <div class="mind" id="mind">Phase 1: watching you. Guessing at random.</div>
+    </div>
+    <details class="box">
+      <summary>Scoreboard</summary>
+      <div class="stat"><span>Your hits</span><b id="sHit">0</b></div>
+      <div class="stat"><span>Blocked by boss</span><b id="sBlk">0</b></div>
+      <div class="stat"><span>Boss guessed right</span><b id="sAcc">0%</b></div>
+      <div class="stat"><span>Combos landed</span><b id="sCmb">0</b></div>
+      <div class="stat"><span>Minions destroyed</span><b id="sMin">0</b></div>
+    </details>
+    <details class="box">
+      <summary>Boss systems</summary>
+      <div class="badge"><span>Trash talk</span><b id="bTalk" class="off">built-in lines</b></div>
+      <div class="badge"><span>Voice</span><b id="bVoice" class="off">browser voice</b></div>
+      <button class="lane px" id="voiceBtn" style="width:auto;min-height:36px;font-size:15px">Voice: on</button>
+    </details>
+    <details class="box">
+      <summary>How it learns</summary>
+      <p class="honest">The boss hides behind a WALL. Its wall is built against the attack it predicts you will use most, so that attack barely scratches it and the other two crack it. Break the wall, then hit the boss before it rebuilds. The boss counts which attack you pick after your last one or two moves (a Markov model) and raises the shield for the most likely one. Phase 1 it guesses at random, phase 2 it uses your last move, phase 3 your last two, so it learns combos. It also memorizes your 3 saved combos and gets better at blocking each one every time you repeat it, so change your loadout mid-fight, and it sends its minions to the lane you sit in most. Gemini writes its trash talk from your stats, and ElevenLabs voices it. All data stays in this game.</p>
+    </details>
+  </aside>
+</div>
+
+<div class="ov" id="ov"></div>
+
+<section class="lobby" id="lobby" aria-label="Lobby">
+  <canvas id="lobbySky" aria-hidden="true"></canvas>
+  <div class="lbScan" aria-hidden="true"></div>
+  <div class="lbInner">
+    <p class="lbEyebrow">UB HACKING 2026 <span>·</span> INTO THE HACKOSMOS</p>
+    <h1 class="lbTitle" id="lbTitle" aria-label="Overclock"></h1>
+    <p class="lbTag">A boss that learns your habits. Stay unpredictable or get deleted.</p>
+    <div class="lbArena">
+      <div class="lbFighter you"><img id="lbDrone" alt=""><b id="lbDroneName">SCOUT</b><small id="lbDronePerk"></small></div>
+      <div class="lbVs" aria-hidden="true">VS</div>
+      <div class="lbFighter boss"><img id="lbBoss" alt=""><b id="lbBossName">HEX-9</b><small id="lbBossFlavor"></small></div>
+    </div>
+    <button class="lbPlay" id="lbPlay">PLAY</button>
+    <p class="lbHint">press <b>Enter</b> to launch</p>
+    <div class="lbMenu">
+      <button class="btn2 px" id="lbHangar">HANGAR</button>
+      <button class="btn2 px" id="lbLoadout">COMBO LOADOUT</button>
+      <button class="btn2 px" id="lbDay">DAY MODE</button>
+      <a class="btn2 px" href="../index.html">&#9664; BACK TO STATION</a>
+    </div>
+    <div class="lbKeys">
+      <span><b>1 2 3</b> attack</span><span><b>hold 1</b> mega beam</span><span><b>W S</b> dodge</span><span><b>4 5 6</b> combos</span><span><b>SPACE</b> shield</span><span><b>P</b> loadout</span><span><b>WALL</b> break it, then hit the boss</span>
+    </div>
+    <p class="lbAi" id="aiHint"></p>
+  </div>
+</section>
+<canvas id="warp" aria-hidden="true"></canvas>
+<script src="game.js"></script>
+</body>
+</html>
