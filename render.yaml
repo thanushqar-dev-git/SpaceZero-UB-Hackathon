@@ -1,0 +1,27 @@
+# One-click deploy on Render (render.com): New + > Blueprint > pick this repo.
+# The API keys are NOT in this file. Render asks you to paste them in its dashboard (sync: false).
+services:
+  - type: web
+    name: space-station-zero
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false
+      - key: ELEVENLABS_VOICE_VIRUX
+        sync: false
+      - key: ELEVENLABS_VOICE_KRAKEN
+        sync: false
+      - key: ELEVENLABS_VOICE_SKULLBYTE
+        sync: false
+      - key: ELEVENLABS_VOICE_PILOT
+        sync: false
