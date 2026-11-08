@@ -6,6 +6,7 @@
 //   POST /api/voice  -> ElevenLabs turns a line into speech (mp3)
 //   POST /api/strategy -> Gemini picks the boss's next tactic
 //   POST /api/place  -> Gemini finds coordinates for any place name (star map)
+//   POST /api/sky-chat -> Gemini answers sky questions and picks what the star map points at
 //   GET  /api/health -> tells the game which features are switched on
 // If a key is missing or an API is slow, the game falls back to built-in lines.
 
@@ -285,6 +286,42 @@ app.post("/api/place", rateLimit(10, 60_000), async (req, res) => {
   } catch (err) {
     console.warn("[place] fallback:", err.message);
     res.json({ place: null, source: "offline" });
+  }
+});
+
+/* ---------- Gemini: sky guide for the star map ----------
+   The browser sends the question plus the objects it can see right now (name, altitude,
+   direction, brightness). Gemini answers in a sentence or two and names ONE object to point at;
+   the browser only accepts a name from its own list. */
+app.post("/api/sky-chat", rateLimit(12, 60_000), async (req, res) => {
+  if (!GEMINI_KEY) return res.json({ reply: null, target: null, source: "offline" });
+  const txt = (v, n) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+  const q = txt(req.body?.q, 160);
+  if (!q) return res.status(400).json({ reply: null, target: null });
+  const objects = (Array.isArray(req.body?.objects) ? req.body.objects : []).slice(0, 60).map((o) => ({
+    name: txt(o?.name, 40), kind: txt(o?.kind, 20), alt: Number.isFinite(o?.alt) ? Math.round(o.alt) : null, dir: txt(o?.dir, 24), mag: Number.isFinite(o?.mag) ? Math.round(o.mag * 10) / 10 : null,
+  })).filter((o) => o.name);
+  try {
+    const data = await withTimeout(async (signal) => {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+        method: "POST", signal,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: 'You are a friendly sky guide inside a star map. Answer the question in at most 45 plain, friendly words, using the list of objects (altitude in degrees, negative means below the horizon) and general astronomy knowledge. Reply ONLY as JSON: {"reply": string, "target": exact name from the list to point at, or null}.' }] },
+          contents: [{ role: "user", parts: [{ text: `Place: ${txt(req.body?.place, 80)}. Time: ${txt(req.body?.time, 40)}. ${req.body?.sunUp ? "It is daytime." : "It is night."} Objects: ${JSON.stringify(objects)}. Question: ${q}` }] }],
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 200, temperature: 0.4 },
+        }),
+      });
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status);
+      return r.json();
+    }, 6000);
+    let a = null;
+    try { a = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || ""); } catch { a = null; }
+    const target = a && objects.some((o) => o.name === a.target) ? a.target : null;
+    res.json({ reply: txt(a?.reply, 400) || null, target, source: "gemini" });
+  } catch (err) {
+    console.warn("[sky-chat] fallback:", err.message);
+    res.json({ reply: null, target: null, source: "offline" });
   }
 });
 
