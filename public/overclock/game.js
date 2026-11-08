@@ -1763,6 +1763,62 @@
   function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === "suspended") ac.resume().catch(() => {}); }
   function tone(f, d, type, v, to) { if (!ac) return; const o = ac.createOscillator(), gn = ac.createGain(); o.type = type || "square"; o.frequency.setValueAtTime(f, ac.currentTime); if (to) o.frequency.exponentialRampToValueAtTime(to, ac.currentTime + d); gn.gain.setValueAtTime(v || .05, ac.currentTime); gn.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d); o.connect(gn).connect(ac.destination); o.start(); o.stop(ac.currentTime + d); }
   const tune = (n, gap) => n.forEach((f, i) => setTimeout(() => tone(f, .12, "square", .05), i * (gap || 100)));
+  /* ===================== FIGHT MUSIC: a little chiptune made live with Web Audio (no files) =====================
+     Each planet has its own chord loop. Phase 1: drums + bass. Phase 2 adds an arpeggio. Phase 3 adds a lead and speeds up. */
+  const MUSIC = { on: true, next: 0, step: 0, gain: null, noise: null };
+  try { MUSIC.on = localStorage.getItem("overclock.music") !== "0"; } catch (e) {}
+  const SONGS = [ // [root MIDI note, "m" minor or "M" major] per bar, 4 bars
+    { bpm: 118, prog: [[57, "m"], [53, "M"], [48, "M"], [55, "M"]] }, // Luna: Am F C G
+    { bpm: 124, prog: [[50, "m"], [46, "M"], [48, "M"], [45, "M"]] }, // Mars: Dm Bb C A
+    { bpm: 112, prog: [[52, "m"], [48, "M"], [55, "M"], [50, "M"]] }, // Europa: Em C G D
+    { bpm: 128, prog: [[45, "m"], [41, "M"], [43, "M"], [40, "M"]] }, // Titan: Am F G E (low)
+    { bpm: 136, prog: [[54, "m"], [50, "M"], [52, "M"], [49, "M"]] }, // The Core: F#m D E C#
+  ];
+  const LEAD = [0, -1, 7, -1, 12, -1, 10, 7, -1, 3, -1, 5, 7, -1, 3, 2]; // scale-ish offsets from the chord root, -1 = rest
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  function mOut() {
+    if (!MUSIC.gain) { MUSIC.gain = ac.createGain(); MUSIC.gain.gain.value = .07; MUSIC.gain.connect(ac.destination); }
+    return MUSIC.gain;
+  }
+  function mNote(t, midi, dur, type, vol) {
+    const o = ac.createOscillator(), g2 = ac.createGain(); o.type = type; o.frequency.setValueAtTime(hz(midi), t);
+    g2.gain.setValueAtTime(vol, t); g2.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g2).connect(mOut()); o.start(t); o.stop(t + dur + .02);
+  }
+  function mNoise(t, dur, vol, hp) {
+    if (!MUSIC.noise) { const b = ac.createBuffer(1, ac.sampleRate * .5, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; MUSIC.noise = b; }
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g2 = ac.createGain(); src.buffer = MUSIC.noise; f.type = "highpass"; f.frequency.value = hp;
+    g2.gain.setValueAtTime(vol, t); g2.gain.exponentialRampToValueAtTime(.0001, t + dur); src.connect(f).connect(g2).connect(mOut()); src.start(t); src.stop(t + dur + .02);
+  }
+  function mKick(t) { const o = ac.createOscillator(), g2 = ac.createGain(); o.type = "sine"; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .12); g2.gain.setValueAtTime(1, t); g2.gain.exponentialRampToValueAtTime(.0001, t + .18); o.connect(g2).connect(mOut()); o.start(t); o.stop(t + .2); }
+  function musicStep(t, step) {
+    const song = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)], bar = Math.floor(step / 16) % 4, i = step % 16, [root, q] = song.prog[bar];
+    const tones = [0, q === "m" ? 3 : 4, 7], ph = S.phase, hot = S.boss / MAXB < .25;
+    // drums
+    if (i % 8 === 0 || (ph >= 2 && i === 10) || (ph === 3 && i === 14)) mKick(t);
+    if (i === 4 || i === 12) mNoise(t, .14, .5, 1800);
+    if (ph === 3 || i % 2 === 0) mNoise(t, .035, i % 4 === 2 ? .28 : .16, 7000);
+    // bass
+    if ([0, 3, 6, 8, 11, 14].includes(i)) mNote(t, root - 12 + (i === 6 || i === 14 ? 12 : 0), .16, "triangle", .9);
+    if (i === 0) mNote(t, root - 24, .5, "square", .18);
+    // arpeggio (phase 2+)
+    if (ph >= 2) mNote(t, root + 12 + tones[i % 3] + (i % 6 >= 3 ? 12 : 0), .09, "square", .16);
+    // lead (phase 3, or when the boss is almost dead)
+    if ((ph === 3 || hot) && LEAD[i] >= 0) mNote(t, root + 12 + LEAD[i] + (bar === 3 ? 2 : 0), .2, "square", .2);
+  }
+  setInterval(() => { // schedule a little ahead so timing stays tight
+    const playing = ac && MUSIC.on && S && S.mode === "play" && document.visibilityState === "visible";
+    if (!playing) { MUSIC.next = 0; return; }
+    const now = ac.currentTime; if (MUSIC.next < now) MUSIC.next = now + .06;
+    const bpm = SONGS[DEMO.on ? 0 : Math.min(RUN.planet, SONGS.length - 1)].bpm + (S.phase - 1) * 8 + (DF().startPhase > 1 ? 6 : 0);
+    if (MUSIC.gain) MUSIC.gain.gain.setTargetAtTime(talking ? .035 : .07, now, .1); // duck under the voices
+    while (MUSIC.next < now + .14) { musicStep(MUSIC.next, MUSIC.step); MUSIC.next += 60 / bpm / 4; MUSIC.step++; }
+  }, 25);
+  function setMusic(on) {
+    MUSIC.on = on; try { localStorage.setItem("overclock.music", on ? "1" : "0"); } catch (e) {}
+    const b = $("musicBtn"); if (b) { b.textContent = on ? "MUSIC: ON" : "MUSIC: OFF"; b.setAttribute("aria-pressed", String(on)); }
+  }
+  addEventListener("keydown", (e) => { if (e.key === "m" || e.key === "M") { if (e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA") setMusic(!MUSIC.on); } });
+
   function sfx(m) { if (m === "L") tone(1400, .12, "square", .04, 500); else if (m === "M") tone(200, .25, "sawtooth", .05, 80); else tone(300, .3, "triangle", .06, 900); }
 
   /* ===================== SCREENS ===================== */
@@ -1823,7 +1879,7 @@
     requestAnimationFrame(step);
   }
   function begin() {
-    audio(); $("ov").hidden = true; $("lobby").hidden = true; reset(); applyHangar();
+    audio(); MUSIC.step = 0; $("ov").hidden = true; $("lobby").hidden = true; reset(); applyHangar();
     S.mode = "intro"; S.intro = { t: 0, said: -1 };
     warp(() => { S.intro.t = 0; S.introLive = true; tone(55, .9, "sawtooth", .08); });
   }
@@ -1920,6 +1976,7 @@
     try { localStorage.setItem("overclock.day", on ? "1" : "0"); } catch (e) {}
   }
   $("dayBtn").onclick = () => setDay(!DAY);
+  if ($("musicBtn")) { $("musicBtn").onclick = () => { audio(); setMusic(!MUSIC.on); }; setMusic(MUSIC.on); }
   const fsBtn = $("fsBtn");
   if (fsBtn) { if (!document.documentElement.requestFullscreen) fsBtn.hidden = true;
     fsBtn.onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) {} };
