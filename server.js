@@ -409,11 +409,14 @@ setInterval(() => {
 }, 250);
 
 app.get("/api/health", (req, res) => {
-  res.json({ gemini: Boolean(GEMINI_KEY), voice: Boolean(EL_KEY && ANY_VOICE), controlVoice: Boolean(EL_KEY), repair: true });
+  // on Vercel each request can land on a different short-lived copy, so live two-player rooms can't be shared there
+  res.json({ gemini: Boolean(GEMINI_KEY), voice: Boolean(EL_KEY && ANY_VOICE), controlVoice: Boolean(EL_KEY), repair: !process.env.VERCEL });
 });
 
+export default app; // used by api/index.js on Vercel
+
 const PORT = Number(process.env.PORT) || 3000;
-app.listen(PORT, () => {
+if (!process.env.VERCEL) app.listen(PORT, () => {
   console.log(`Space Station Zero running at http://localhost:${PORT}`);
   console.log(`  Gemini trash talk: ${GEMINI_KEY ? "ON (" + GEMINI_MODEL + ")" : "OFF (double-click SET UP AI VOICE, or add GEMINI_API_KEY to .env)"}`);
   console.log(`  ElevenLabs voice:  ${EL_KEY && ANY_VOICE ? "ON" : "OFF (double-click SET UP AI VOICE, or add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID to .env)"}`);
