@@ -170,12 +170,13 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
   if (!document.querySelector('link[href*="Tiny5"]')) { const fl = document.createElement("link"); fl.rel = "stylesheet"; fl.href = "https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&display=swap"; document.head.appendChild(fl); }
   const st = document.createElement("style"); st.textContent = css + ".zLaunch,.zPanel,.zLearn,.zCard{font-synthesis:none}"; document.head.appendChild(st);
   const wrap = document.createElement("div");
-  wrap.innerHTML = '<button class="zLaunch" id="zLaunch" aria-controls="zPanel" aria-expanded="false" title="Ask ZERO, the station brain. It remembers what you do in every room."><span class="zFace" aria-hidden="true"><i></i><i></i></span><span class="zTxt">ASK ZERO</span><span class="zN" id="zN" title="Memories" hidden>0</span><span class="zPing" aria-hidden="true"></span></button>' +
-    '<section class="zPanel" id="zPanel" aria-label="Chat with ZERO, the station brain" hidden><div class="zHead"><span class="zFace" aria-hidden="true"><i></i><i></i></span><div><b>ZERO</b><small id="zSub">station brain · remembers everything</small></div><button class="zBrainBtn" id="zBrainBtn" aria-pressed="false" title="See everything ZERO knows about you">BRAIN</button><span class="zTag">' + ROOM.toUpperCase() + '</span><button class="zBtnS" id="zForget" title="Wipe ZERO\'s memory of you" aria-label="Wipe memory">&#9851;</button><button class="zBtnS" id="zClose" aria-label="Close chat">&times;</button></div>' +
-    '<div class="zLog" id="zLog" role="log" aria-live="polite"></div><div class="zBrain" id="zBrain" hidden></div><div class="zChips" id="zChips"></div><form class="zForm" id="zForm" autocomplete="off"><input id="zIn" maxlength="400" placeholder="Ask anything, or tell me where to take you." aria-label="Message ZERO"><button id="zSend">SEND</button></form></section>';
+  wrap.innerHTML = '<button class="zLaunch" id="ssz-zLaunch" aria-controls="ssz-zPanel" aria-expanded="false" title="Ask ZERO, the station brain. It remembers what you do in every room."><span class="zFace" aria-hidden="true"><i></i><i></i></span><span class="zTxt">ASK ZERO</span><span class="zN" id="ssz-zN" title="Memories" hidden>0</span><span class="zPing" aria-hidden="true"></span></button>' +
+    '<section class="zPanel" id="ssz-zPanel" aria-label="Chat with ZERO, the station brain" hidden><div class="zHead"><span class="zFace" aria-hidden="true"><i></i><i></i></span><div><b>ZERO</b><small id="ssz-zSub">station brain · remembers everything</small></div><button class="zBrainBtn" id="ssz-zBrainBtn" aria-pressed="false" title="See everything ZERO knows about you">BRAIN</button><span class="zTag">' + ROOM.toUpperCase() + '</span><button class="zBtnS" id="ssz-zForget" title="Wipe ZERO\'s memory of you" aria-label="Wipe memory">&#9851;</button><button class="zBtnS" id="ssz-zClose" aria-label="Close chat">&times;</button></div>' +
+    '<div class="zLog" id="ssz-zLog" role="log" aria-live="polite"></div><div class="zBrain" id="ssz-zBrain" hidden></div><div class="zChips" id="ssz-zChips"></div><form class="zForm" id="ssz-zForm" autocomplete="off"><input id="ssz-zIn" maxlength="400" placeholder="Ask anything, or tell me where to take you." aria-label="Message ZERO"><button id="ssz-zSend">SEND</button></form></section>';
   document.body.appendChild(wrap);
-  if (ROOM === "station") document.getElementById("zLaunch").classList.add("zOnStation");
-  const $ = (id) => document.getElementById(id), L = $("zLaunch"), P = $("zPanel"), log = $("zLog"), inp = $("zIn"), send = $("zSend");
+  if (ROOM === "station") document.getElementById("ssz-zLaunch").classList.add("zOnStation");
+  const $ = (id) => document.getElementById("ssz-" + id), // ZERO's ids carry a prefix so they never clash with a room's own ids (the star map has its own #zIn)
+    L = $("zLaunch"), P = $("zPanel"), log = $("zLog"), inp = $("zIn"), send = $("zSend");
   const CKEY = "ssz.zero.chat"; let msgs = []; try { msgs = JSON.parse(sessionStorage.getItem(CKEY)) || []; } catch (e) {}
   const saveChat = () => { try { sessionStorage.setItem(CKEY, JSON.stringify(msgs.slice(-30))); } catch (e) {} };
   const GREET = { station: "Oh great. A visitor. Ask me something, or tell me where you want to go. I remember everything you do on this station, by the way.", overclock: "Back in the arena? I've been watching your fights. Ask me how to beat the boss.", garage: "The Garage. Tell me what to build, or ask how anything here works.", lounge: "The Lounge. I've seen your pool game. Want tips, or want to be roasted?", sky: "Star map. Ask me what's up there, or tell me a city to look from.", };
@@ -192,8 +193,8 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   function learned(room, type, data, text) {
     const key = type === "fight" ? (data.won ? "fightW" : "fightL") : type === "race" ? (data.place === 1 ? "raceW" : "raceL") : type === "game" ? (data.won ? "gameW" : data.won === false ? "gameL" : "game") : type;
-    let t = document.getElementById("zLearn");
-    if (!t) { t = document.createElement("div"); t.id = "zLearn"; t.className = "zLearn"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+    let t = document.getElementById("ssz-zLearn");
+    if (!t) { t = document.createElement("div"); t.id = "ssz-zLearn"; t.className = "zLearn"; t.setAttribute("role", "status"); document.body.appendChild(t); }
     t.innerHTML = '<span class="zFace" aria-hidden="true"><i></i><i></i></span><div><small>ZERO LEARNED</small><b></b><em></em></div>';
     t.querySelector("b").textContent = "You " + text + "."; t.querySelector("em").textContent = pick(QUIPS[key] || ["Memory saved."]);
     t.classList.remove("on"); void t.offsetWidth; t.classList.add("on"); clearTimeout(learned.t); learned.t = setTimeout(() => t.classList.remove("on"), 4200);
@@ -305,6 +306,12 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
     const step = () => { i = Math.min(reply.length, i + 3); b.textContent = reply.slice(0, i); log.scrollTop = log.scrollHeight;
       if (i < reply.length) setTimeout(step, 14);
       else { busy = false; send.disabled = false; L.classList.remove("zThinking"); (matchMedia("(pointer: coarse)").matches || inp.focus({ preventScroll: true }));
+        // on the star map, sky questions also make the map point at the answer (the map knows where things really are)
+        if (ROOM === "sky" && !action && window.SSZ_SKY && /\b(planet|mars|venus|jupiter|saturn|mercury|uranus|neptune|moon|sun|stars?|orion|constellations?|overhead|tonight|sirius|polaris|vega|betelgeuse|milky|big dipper|sky|up there|visible|see)\b/i.test(text)) {
+          const go = document.createElement("button"); go.className = "zAct"; go.textContent = "POINTING AT IT ON THE STAR MAP \u2199"; go.onclick = () => window.SSZ_SKY.ask(text); log.appendChild(go); log.scrollTop = log.scrollHeight;
+          setTimeout(() => { try { window.SSZ_SKY.ask(text); } catch (e) {} }, 400);
+          setTimeout(() => { if (!P.hidden && document.body.contains(go)) open(false); }, 3200); // step aside so the map's answer shows
+        }
         if (action && !HREF[action.go] && loungeBits(action)) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = (ROOM === "lounge" ? "SET IT: " : "SAVED FOR YOUR NEXT GAME: ") + loungeText(action) + (ROOM === "lounge" ? " \u25B6" : " \u2713"); go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => doAction(action), ROOM === "lounge" ? 1200 : 0); }
         if (action && HREF[action.go]) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = action.go === "lounge" && loungeBits(action) ? "TO THE LOUNGE: " + loungeText(action) + " \u25B6" : action.build ? "BUILD “" + action.build.toUpperCase().slice(0, 30) + "” ▶" : action.place ? "SHOW ME THE SKY OVER " + action.place.toUpperCase().slice(0, 24) + " ▶" : "TAKE ME TO " + ({ station: "THE DECK", overclock: "OVERCLOCK", garage: "THE GARAGE", lounge: "THE LOUNGE", sky: "THE STAR MAP" }[action.go]) + " ▶"; go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => { if (document.body.contains(go)) doAction(action); }, 1600); } } };
     step();
@@ -315,7 +322,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
   $("zForget").onclick = () => { MEM.clear(); msgs = []; saveChat(); showBrain(false); render(); bubble("zero", "Memory wiped. Who are you again?"); refresh(); };
   // the station card: ZERO's brain on the main deck
   if (ROOM === "station") {
-    const c = document.createElement("button"); c.className = "zCard"; c.id = "zCard"; c.type = "button"; c.title = "See everything ZERO knows about you";
+    const c = document.createElement("button"); c.className = "zCard"; c.id = "ssz-zCard"; c.type = "button"; c.title = "See everything ZERO knows about you";
     c.innerHTML = '<div class="t"><i></i>ZERO · STATION BRAIN<span></span></div><div class="tk"></div><div class="rl"></div>';
     c.onclick = () => { open(true); showBrain(true); };
     document.body.appendChild(c);
