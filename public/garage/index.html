@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Garage · Space Station Zero</title>
+<meta name="description" content="Type the name of a rocket, car or drone part and get a 3D model you can spin, explode and download for a 3D printer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=VT323&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a full-screen 3D garage. Title top-left, part sheet on the right, the prompt bar along the bottom. */
+:root{
+  --bg:#07060f; --panel:rgba(14,13,30,.78); --line:#ffffff1f; --edge:#050410;
+  --text:#f1ecdc; --dim:#9a95bd; --cyan:#6fe3ff; --gold:#ffd43b; --red:#ff4f5e; --green:#63e08b; --violet:#9b6bff;
+  --pix:"Pixelify Sans","Courier New",monospace; --crt:"VT323","Courier New",monospace; --mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--pix)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#view{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}
+.glass{background:var(--panel);border:2px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.fx{position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.12) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.5) 100%);z-index:2}
+
+header{position:fixed;left:16px;top:14px;z-index:5;display:flex;gap:14px;align-items:flex-start}
+.back{display:inline-block;text-decoration:none;font-family:"Silkscreen",var(--pix);font-size:12px;letter-spacing:.06em;padding:7px 10px;background:var(--panel);border:2px solid var(--line);color:var(--text)}
+.back:hover{border-color:var(--gold);color:var(--gold)}
+header h1{margin:0;font-size:clamp(22px,2.6vw,34px);line-height:1;color:var(--gold);text-shadow:3px 3px 0 #000,0 0 24px rgba(255,212,59,.35);letter-spacing:.03em}
+header p{margin:4px 0 0;font-family:var(--crt);font-size:clamp(15px,1.5vw,20px);color:var(--dim)}
+
+.sheet{position:fixed;right:16px;top:14px;bottom:128px;width:min(340px,32vw);z-index:5;display:flex;flex-direction:column;gap:10px;padding:14px;overflow:auto}
+.sheet .tag{font-family:"Silkscreen",var(--pix);font-size:10px;letter-spacing:.1em;color:var(--dim)}
+.sheet h2{margin:2px 0 0;font-size:22px;line-height:1.05;color:var(--text)}
+.sheet .desc{margin:0;font-family:var(--crt);font-size:18px;line-height:1.1;color:#cfcbe6}
+.src{display:inline-block;font-family:"Silkscreen",var(--pix);font-size:10px;letter-spacing:.06em;padding:3px 7px;border:2px solid currentColor}
+.src.gem{color:var(--cyan)} .src.lib{color:var(--gold)} .src.off{color:var(--dim)}
+.specs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.specs div{background:#0b0a16;border:2px solid #ffffff14;padding:6px 8px}
+.specs span{display:block;font-family:"Silkscreen",var(--pix);font-size:9px;letter-spacing:.08em;color:var(--dim)}
+.specs b{font-family:var(--mono);font-weight:600;font-size:14px;color:var(--text)}
+.plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-family:var(--mono);font-size:12.5px}
+.plist li{display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-left:3px solid transparent;cursor:default}
+.plist li:hover,.plist li.on{background:#ffffff0d;border-left-color:var(--cyan)}
+.plist li small{color:var(--dim)}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.tbtn{background:#0b0a16;border:2px solid #ffffff22;padding:8px 4px;font-family:"Silkscreen",var(--pix);font-size:11px;letter-spacing:.04em;cursor:pointer}
+.tbtn:hover{border-color:var(--cyan)}
+.tbtn[aria-pressed="true"]{background:var(--cyan);color:#06121a;border-color:var(--cyan)}
+.dl{display:flex;gap:6px}
+.dl button{flex:1;padding:10px 6px;font-family:"Silkscreen",var(--pix);font-size:12px;letter-spacing:.04em;background:var(--gold);color:#1a1408;border:3px solid var(--edge);box-shadow:0 4px 0 var(--edge);cursor:pointer}
+.dl button.alt{background:#262448;color:var(--text)}
+.dl button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--edge)}
+.hint{margin:0;font-family:var(--crt);font-size:15px;color:var(--dim)}
+
+.dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;width:min(820px,calc(100vw - 32px));display:flex;flex-direction:column;gap:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.chip{font-family:var(--crt);font-size:17px;padding:3px 10px;background:var(--panel);border:2px solid var(--line);cursor:pointer;backdrop-filter:blur(6px)}
+.chip:hover{border-color:var(--gold);color:var(--gold)}
+.bar{display:flex;align-items:center;gap:8px;padding:8px;border:3px solid var(--edge);box-shadow:0 0 0 2px #ffd43b55,0 6px 0 var(--edge)}
+.bar label{font-family:"Silkscreen",var(--pix);font-size:12px;letter-spacing:.08em;color:var(--gold);padding:0 6px;white-space:nowrap}
+.bar input{flex:1;min-width:0;background:transparent;border:0;outline:0;font-family:var(--mono);font-size:17px;padding:8px 4px}
+.bar input::placeholder{color:#7d78a0}
+.bar button{font-family:"Silkscreen",var(--pix);font-weight:700;font-size:15px;letter-spacing:.08em;padding:10px 18px;background:var(--gold);color:#1a1408;border:3px solid var(--edge);cursor:pointer}
+.bar button:disabled{opacity:.6;cursor:progress}
+
+.status{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:4;text-align:center;pointer-events:none;opacity:0;transition:opacity .3s}
+.status.on{opacity:1}
+.status b{display:block;font-family:"Silkscreen",var(--pix);font-size:clamp(16px,2vw,24px);letter-spacing:.1em;color:var(--cyan);text-shadow:0 0 18px rgba(111,227,255,.6)}
+.status pre{margin:8px 0 0;font-family:var(--mono);font-size:13px;color:#a8f0ff;text-align:left;display:inline-block;min-height:6em}
+.toast{position:fixed;left:50%;top:16px;transform:translate(-50%,-10px);z-index:9;font-family:var(--crt);font-size:19px;padding:6px 14px;background:#2a0f18;border:2px solid var(--red);opacity:0;transition:.3s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast.ok{background:#0b2a1a;border-color:var(--green)}
+.empty{font-family:var(--crt);font-size:18px;color:var(--dim)}
+
+@media (max-width:820px){
+  .sheet{top:auto;bottom:150px;left:16px;right:16px;width:auto;max-height:34vh}
+  header p{display:none}
+}
+@media (prefers-reduced-motion:reduce){.status,.toast{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="3D view of the part. Drag to spin, scroll to zoom." role="img"></canvas>
+<div class="fx" aria-hidden="true"></div>
+
+<header>
+  <a class="back" id="back" href="../index.html#garage">&#9664; STATION</a>
+  <div><h1>THE GARAGE</h1><p>Type a part. Get a 3D model you can spin, take apart and 3D print.</p></div>
+</header>
+
+<aside class="sheet glass" id="sheet" aria-live="polite">
+  <div><span class="tag">PART SHEET</span> <span class="src off" id="src">EMPTY BAY</span></div>
+  <h2 id="pName">Nothing on the bench</h2>
+  <p class="desc" id="pDesc">Type a part below, or tap an example.</p>
+  <div class="specs">
+    <div><span>SIZE (MM)</span><b id="sSize">–</b></div>
+    <div><span>EST. MASS</span><b id="sMass">–</b></div>
+    <div><span>MATERIAL</span><b id="sMat">–</b></div>
+    <div><span>PIECES</span><b id="sPcs">–</b></div>
+  </div>
+  <div class="tools">
+    <button class="tbtn" id="tExplode" aria-pressed="false">EXPLODE</button>
+    <button class="tbtn" id="tBlue" aria-pressed="false">BLUEPRINT</button>
+    <button class="tbtn" id="tSpin" aria-pressed="true">SPIN</button>
+  </div>
+  <div class="dl"><button id="dlStl" disabled>DOWNLOAD STL</button><button class="alt" id="dlJson" disabled>SPEC</button></div>
+  <p class="hint">STL files open in any 3D-printer slicer (Cura, PrusaSlicer, Bambu). Sizes are in millimetres.</p>
+  <div><span class="tag">PARTS LIST</span></div>
+  <ul class="plist" id="plist"><li class="empty">The parts will be listed here.</li></ul>
+</aside>
+
+<div class="status" id="status"><b id="stTitle">DESIGNING</b><pre id="stLog"></pre></div>
+<div class="toast" id="toast" role="status"></div>
+
+<div class="dock">
+  <div class="chips" id="chips"></div>
+  <form class="bar glass" id="form" autocomplete="off">
+    <label for="prompt">BUILD</label>
+    <input id="prompt" maxlength="140" placeholder="rocket nozzle, car wheel, robot arm joint, Mars rover wheel..." spellcheck="false" enterkeyhint="go">
+    <button id="go" type="submit">BUILD</button>
+  </form>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { STLExporter } from "three/addons/exporters/STLExporter.js";
+import { LIBRARY, findInLibrary } from "./parts.js";
+
+const $ = (id) => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const DEG = Math.PI / 180;
+
+/* ---------- scene: a dark garage bay with a turntable ---------- */
+const canvas = $("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#07060f"); scene.fog = new THREE.Fog("#07060f", 900, 2600);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(38, 1, 1, 10000);
+camera.position.set(420, 300, 520);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = .08; controls.target.set(0, 80, 0);
+controls.minDistance = 60; controls.maxDistance = 3000;
+
+scene.add(new THREE.HemisphereLight("#a9b8ff", "#1a1530", .55));
+const key = new THREE.DirectionalLight("#ffffff", 2.2); key.position.set(300, 600, 350); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -700, right: 700, top: 700, bottom: -700, near: 10, far: 2000 }); scene.add(key);
+const rim = new THREE.DirectionalLight("#6fe3ff", 1.4); rim.position.set(-500, 250, -400); scene.add(rim);
+const warm = new THREE.PointLight("#ffd43b", 1.2, 1400, 1.6); warm.position.set(260, 120, -300); scene.add(warm);
+
+// floor: dark plate, a glowing grid and a turntable ring
+const floor = new THREE.Mesh(new THREE.CircleGeometry(2400, 64), new THREE.MeshStandardMaterial({ color: "#0d0c1a", roughness: .85, metalness: .2 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const grid = new THREE.GridHelper(3000, 60, "#3a3470", "#1c1a38"); grid.position.y = .5; grid.material.transparent = true; grid.material.opacity = .55; scene.add(grid);
+const table = new THREE.Mesh(new THREE.CylinderGeometry(260, 280, 14, 72), new THREE.MeshStandardMaterial({ color: "#1b1934", roughness: .4, metalness: .7 }));
+table.position.y = 7; table.receiveShadow = true; scene.add(table);
+const tableRing = new THREE.Mesh(new THREE.TorusGeometry(272, 2.2, 8, 120), new THREE.MeshBasicMaterial({ color: "#ffd43b" }));
+tableRing.rotation.x = Math.PI / 2; tableRing.position.y = 14.5; scene.add(tableRing);
+// holographic scan ring used while a part assembles
+const scan = new THREE.Mesh(new THREE.TorusGeometry(1, .012, 6, 120), new THREE.MeshBasicMaterial({ color: "#6fe3ff", transparent: true, opacity: 0 }));
+scan.rotation.x = Math.PI / 2; scene.add(scan);
+const scanDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: "#6fe3ff", transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+scanDisc.rotation.x = -Math.PI / 2; scene.add(scanDisc);
+// dust motes in the bay
+const dustGeo = new THREE.BufferGeometry(), dustN = 400, dp = new Float32Array(dustN * 3);
+for (let i = 0; i < dustN; i++) { dp[i * 3] = (Math.random() - .5) * 1800; dp[i * 3 + 1] = Math.random() * 900; dp[i * 3 + 2] = (Math.random() - .5) * 1800; }
+dustGeo.setAttribute("position", new THREE.BufferAttribute(dp, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: "#c9d6ff", size: 2.2, transparent: true, opacity: .45, depthWrite: false }));
+scene.add(dust);
+
+const spinner = new THREE.Group(); scene.add(spinner); // turns on the turntable
+let model = null; // the current part (a Group inside spinner)
+
+function resize() { // keep the part centred in the open space (left of the part sheet, above the prompt bar)
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
+  const sheet = document.getElementById("sheet"), wide = w > 820, ox = wide && sheet ? (sheet.offsetWidth + 16) / 2 : 0, oy = wide ? 46 : 70;
+  camera.setViewOffset(w, h, ox, oy, w, h); camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+/* ---------- materials ---------- */
+const MATS = {
+  steel: { color: "#a4adb8", metalness: .92, roughness: .32, density: 7.85 },
+  aluminum: { color: "#c9ced6", metalness: .88, roughness: .28, density: 2.7 },
+  titanium: { color: "#8f96a3", metalness: .85, roughness: .38, density: 4.5 },
+  carbon: { color: "#24262b", metalness: .35, roughness: .45, density: 1.6 },
+  rubber: { color: "#1c1c1f", metalness: 0, roughness: .92, density: 1.15 },
+  copper: { color: "#c47a45", metalness: .95, roughness: .3, density: 8.96 },
+  gold: { color: "#e2b53a", metalness: 1, roughness: .25, density: 19.3 },
+  plastic: { color: "#e8e8ee", metalness: .05, roughness: .55, density: 1.24 },
+  glass: { color: "#9fd8ff", metalness: 0, roughness: .05, density: 2.5 },
+};
+const NICE = { steel: "Steel", aluminum: "Aluminum", titanium: "Titanium", carbon: "Carbon fiber", rubber: "Rubber", copper: "Copper", gold: "Gold", plastic: "Plastic (PLA)", glass: "Glass" };
+
+/* ---------- shapes -> geometry (all with Y as the axis) ---------- */
+function gearShape(r, teeth, depth, hole) {
+  const s = new THREE.Shape(), ro = r, ri = r - depth, n = teeth * 4;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2, ph = i % 4, rr = ph === 1 || ph === 2 ? ro : ri;
+    const x = Math.cos(a) * rr, y = Math.sin(a) * rr; if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
+  }
+  if (hole > 0) { const h = new THREE.Path(); h.absarc(0, 0, hole, 0, Math.PI * 2, true); s.holes.push(h); }
+  return s;
+}
+function geometryFor(p) {
+  const d = p.dims || {};
+  switch (p.shape) {
+    case "box": return new THREE.BoxGeometry(d.width, d.height, d.depth);
+    case "cylinder": return new THREE.CylinderGeometry(d.radiusTop, d.radiusBottom, d.height, 48);
+    case "sphere": return new THREE.SphereGeometry(d.radius, 40, 24);
+    case "torus": { const g = new THREE.TorusGeometry(d.radius, d.tube, 18, 72); g.rotateX(Math.PI / 2); return g; }
+    case "tube": {
+      const s = new THREE.Shape(); s.absarc(0, 0, d.outerRadius, 0, Math.PI * 2, false);
+      if (d.innerRadius > 0) { const h = new THREE.Path(); h.absarc(0, 0, d.innerRadius, 0, Math.PI * 2, true); s.holes.push(h); }
+      const g = new THREE.ExtrudeGeometry(s, { depth: d.height, bevelEnabled: false, curveSegments: 64 }); g.rotateX(-Math.PI / 2); g.translate(0, -d.height / 2, 0); return g;
+    }
+    case "gear": {
+      const g = new THREE.ExtrudeGeometry(gearShape(d.radius, d.teeth, d.toothDepth, d.hole), { depth: d.thickness, bevelEnabled: false, curveSegments: 32 });
+      g.rotateX(-Math.PI / 2); g.translate(0, -d.thickness / 2, 0); return g;
+    }
+    case "lathe": {
+      const pts = d.profile.map(([r, y]) => new THREE.Vector2(Math.max(0, r), y));
+      return new THREE.LatheGeometry(pts, 72);
+    }
+  }
+  return new THREE.BoxGeometry(10, 10, 10);
+}
+function volumeOf(p) { // rough solid volume in mm3, for the mass estimate
+  const d = p.dims || {}, c = (p.repeat && p.repeat.count) || 1, PI = Math.PI;
+  let v = 0;
+  if (p.shape === "box") v = d.width * d.height * d.depth;
+  else if (p.shape === "cylinder") v = PI * d.height * (d.radiusTop ** 2 + d.radiusTop * d.radiusBottom + d.radiusBottom ** 2) / 3;
+  else if (p.shape === "sphere") v = 4 / 3 * PI * d.radius ** 3;
+  else if (p.shape === "torus") v = 2 * PI * PI * d.radius * d.tube ** 2;
+  else if (p.shape === "tube") v = PI * (d.outerRadius ** 2 - d.innerRadius ** 2) * d.height;
+  else if (p.shape === "gear") v = PI * (d.radius - d.toothDepth / 2) ** 2 * d.thickness - PI * d.hole ** 2 * d.thickness;
+  else if (p.shape === "lathe") { // treat it as a thin shell (3% of the solid it encloses), since lathe parts are usually bells and domes
+    let s = 0; for (let i = 1; i < d.profile.length; i++) { const [r0, y0] = d.profile[i - 1], [r1, y1] = d.profile[i]; s += PI * Math.abs(y1 - y0) * (r0 * r0 + r0 * r1 + r1 * r1) / 3; } v = s * .08;
+  }
+  return Math.max(0, v) * c;
+}
+function materialFor(p, spec, blueprint) {
+  if (blueprint) return new THREE.MeshBasicMaterial({ color: "#1d4f9c", transparent: true, opacity: .35, depthWrite: false, side: THREE.DoubleSide });
+  const m = MATS[p.material] || MATS[spec.material] || MATS.aluminum;
+  return new THREE.MeshPhysicalMaterial({ color: p.color || m.color, metalness: m.metalness, roughness: m.roughness, side: p.shape === "lathe" ? THREE.DoubleSide : THREE.FrontSide,
+    clearcoat: (p.material || spec.material) === "carbon" ? .8 : 0, transmission: (p.material || spec.material) === "glass" ? .8 : 0, emissive: new THREE.Color("#6fe3ff"), emissiveIntensity: 0 });
+}
+
+/* ---------- build a part from a spec ---------- */
+let SPEC = null, blueprint = false, explode = 0, explodeWant = 0, spin = !reduced, buildT = -1, hoverIdx = -1;
+function buildModel(spec) {
+  if (model) { spinner.remove(model); model.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+  model = new THREE.Group(); const inner = new THREE.Group(); model.add(inner);
+  spec.parts.forEach((p, i) => {
+    const geo = geometryFor(p), count = (p.repeat && p.repeat.count) || 1, rad = (p.repeat && p.repeat.radius) || 0;
+    const piece = new THREE.Group(); piece.userData = { i, base: new THREE.Vector3(), dir: new THREE.Vector3() };
+    for (let k = 0; k < count; k++) {
+      const pivot = new THREE.Group(); pivot.rotation.y = (k / count) * Math.PI * 2;
+      const mesh = new THREE.Mesh(geo, materialFor(p, spec, blueprint));
+      mesh.position.set((p.position[0] || 0) + rad, p.position[1] || 0, p.position[2] || 0);
+      mesh.rotation.set((p.rotation[0] || 0) * DEG, (p.rotation[1] || 0) * DEG, (p.rotation[2] || 0) * DEG);
+      mesh.castShadow = !blueprint; mesh.receiveShadow = !blueprint; mesh.userData.part = i;
+      if (blueprint) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: "#cfe8ff" })); mesh.add(e); }
+      pivot.add(mesh); piece.add(pivot);
+    }
+    inner.add(piece);
+  });
+  inner.rotation.set((spec.assemblyRotation[0] || 0) * DEG, (spec.assemblyRotation[1] || 0) * DEG, (spec.assemblyRotation[2] || 0) * DEG);
+  // sit the part on the turntable, centred
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model), c = box.getCenter(new THREE.Vector3());
+  inner.position.sub(new THREE.Vector3(c.x, box.min.y - 15, c.z));
+  model.updateMatrixWorld(true);
+  const box2 = new THREE.Box3().setFromObject(model), size = box2.getSize(new THREE.Vector3()), center = box2.getCenter(new THREE.Vector3());
+  // explode direction for each piece: away from the centre of the whole part
+  const iq = new THREE.Quaternion(); inner.getWorldQuaternion(iq); iq.invert();
+  inner.children.forEach((piece) => { const b = new THREE.Box3().setFromObject(piece), pc = b.getCenter(new THREE.Vector3()); const dir = pc.sub(center); if (dir.length() < 1) dir.set(0, 1, 0); dir.y += .35 * dir.length(); piece.userData.dir = dir.applyQuaternion(iq).normalize(); });
+  model.userData = { size, center, inner, radius: Math.max(size.x, size.y, size.z) };
+  spinner.add(model);
+  return { size, center };
+}
+function frame(spec, size, center, instant) { // move the camera so the whole part fits
+  const r = Math.max(size.x, size.y, size.z) * .5 + 40, dist = r / Math.sin((camera.fov * DEG) / 2) * 1.15;
+  const dir = new THREE.Vector3(.75, .5, .95).normalize();
+  camTween = { t: instant || reduced ? 1 : 0, from: camera.position.clone(), to: center.clone().add(dir.multiplyScalar(dist)), tf: controls.target.clone(), tt: center.clone() };
+  const s = Math.max(1, r / 180); table.scale.set(s, 1, s); tableRing.scale.set(s, s, 1);
+}
+let camTween = null;
+
+/* ---------- part sheet ---------- */
+const fmt = (v) => (v >= 1000 ? (v / 1000).toFixed(2) + " m" : Math.round(v) + "");
+function showSheet(spec, source, size) {
+  $("pName").textContent = spec.name; $("pDesc").textContent = spec.description || "";
+  const src = $("src"); src.className = "src " + (source === "gemini" ? "gem" : source === "library" ? "lib" : "off");
+  src.textContent = source === "gemini" ? "DESIGNED BY GEMINI" : source === "library" ? "PARTS LIBRARY" : "OFFLINE COPY";
+  $("sSize").textContent = Math.round(size.x) + " × " + Math.round(size.y) + " × " + Math.round(size.z);
+  let grams = 0; spec.parts.forEach((p) => { const m = MATS[p.material] || MATS[spec.material] || MATS.aluminum; grams += volumeOf(p) / 1000 * m.density; });
+  $("sMass").textContent = grams >= 1000 ? (grams / 1000).toFixed(2) + " kg" : Math.round(grams) + " g";
+  $("sMat").textContent = NICE[spec.material] || spec.material;
+  const pcs = spec.parts.reduce((a, p) => a + ((p.repeat && p.repeat.count) || 1), 0); $("sPcs").textContent = pcs;
+  $("plist").innerHTML = spec.parts.map((p, i) => '<li data-i="' + i + '"><span>' + esc(p.name) + ((p.repeat && p.repeat.count > 1) ? " ×" + p.repeat.count : "") + "</span><small>" + esc(NICE[p.material || spec.material] || "") + "</small></li>").join("");
+  $("plist").querySelectorAll("li").forEach((li) => { li.onmouseenter = () => (hoverIdx = +li.dataset.i); li.onmouseleave = () => (hoverIdx = -1); });
+  $("dlStl").disabled = false; $("dlJson").disabled = false;
+}
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ---------- build flow: ask Gemini, fall back to the library ---------- */
+let busy = false;
+function toast(t, ok) { const el = $("toast"); el.textContent = t; el.className = "toast on" + (ok ? " ok" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => (el.className = "toast"), 3200); }
+function statusLog(lines, title) { $("stTitle").textContent = title || "DESIGNING"; $("stLog").textContent = lines.join("\n"); $("status").classList.add("on"); }
+async function build(prompt) {
+  prompt = String(prompt || "").trim(); if (!prompt || busy) return;
+  busy = true; $("go").disabled = true; $("prompt").value = prompt;
+  const steps = ["> request: " + prompt.slice(0, 48), "> choosing a material...", "> sizing every piece in mm...", "> checking that it all connects...", "> assembling on the bench..."];
+  let si = 1; statusLog(steps.slice(0, 1)); const tick = setInterval(() => { if (si < steps.length) statusLog(steps.slice(0, ++si)); }, 900);
+  if (model) { explodeWant = 0; }
+  let spec = null, source = "gemini";
+  const lib = findInLibrary(prompt);
+  try {
+    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 48000);
+    const r = await fetch("/api/part", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }), signal: ctrl.signal });
+    clearTimeout(to);
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 429) toast("Too many builds in a minute. Using the parts library.");
+    if (d && d.part && Array.isArray(d.part.parts)) spec = d.part;
+  } catch (e) { /* offline or slow */ }
+  if (!spec && lib) { spec = JSON.parse(JSON.stringify(lib)); source = "library"; }
+  if (!spec) { spec = JSON.parse(JSON.stringify(LIBRARY[Math.floor(Math.random() * LIBRARY.length)])); source = "offline"; toast("Gemini is offline right now, so here's a part from the library instead."); }
+  clearInterval(tick); $("status").classList.remove("on");
+  spec.assemblyRotation = spec.assemblyRotation || [0, 0, 0]; spec.parts.forEach((p) => { p.position = p.position || [0, 0, 0]; p.rotation = p.rotation || [0, 0, 0]; });
+  SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false");
+  const { size, center } = buildModel(spec); frame(spec, size, center); showSheet(spec, source, size);
+  buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
+  if (source === "gemini") toast("Designed by Gemini: " + spec.name, true);
+  busy = false; $("go").disabled = false;
+  try { const u = new URL(location.href); u.searchParams.set("part", prompt); history.replaceState(null, "", u); } catch (e) {}
+}
+$("form").addEventListener("submit", (e) => { e.preventDefault(); audio(); build($("prompt").value); });
+const EXAMPLES = ["rocket nozzle", "car wheel", "spur gear", "drone propeller", "landing leg", "fuel tank", "piston", "satellite dish", "nose cone", "brake disc"];
+$("chips").innerHTML = EXAMPLES.map((e) => '<button class="chip" type="button" data-e="' + e + '">' + e + "</button>").join("");
+$("chips").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { audio(); quick(b.dataset.e); }));
+function quick(name) { // examples load instantly from the library (no waiting during a demo)
+  const lib = findInLibrary(name); if (!lib || busy) return build(name);
+  const spec = JSON.parse(JSON.stringify(lib)); SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false"); $("prompt").value = name;
+  const { size, center } = buildModel(spec); frame(spec, size, center); showSheet(spec, "library", size); buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
+}
+
+/* ---------- tools ---------- */
+$("tExplode").onclick = () => { if (!model) return; explodeWant = explodeWant ? 0 : 1; $("tExplode").setAttribute("aria-pressed", String(!!explodeWant)); blip(explodeWant ? 520 : 380); };
+$("tBlue").onclick = () => {
+  blueprint = !blueprint; $("tBlue").setAttribute("aria-pressed", String(blueprint)); blip(700);
+  scene.background = new THREE.Color(blueprint ? "#0b2a5c" : "#07060f"); scene.fog.color.set(blueprint ? "#0b2a5c" : "#07060f");
+  floor.visible = table.visible = tableRing.visible = !blueprint;
+  if (SPEC) { const keepE = explode; const { size, center } = buildModel(SPEC); explode = keepE; frame(SPEC, size, center, true); }
+};
+$("tSpin").onclick = () => { spin = !spin; $("tSpin").setAttribute("aria-pressed", String(spin)); };
+function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+const slug = (s) => String(s || "part").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "part";
+$("dlStl").onclick = () => {
+  if (!model) return;
+  const keep = explode; explode = 0; applyExplode(); model.updateMatrixWorld(true);
+  const ex = new STLExporter(), data = ex.parse(model.userData.inner, { binary: true });
+  explode = keep; applyExplode();
+  download(new Blob([data], { type: "model/stl" }), slug(SPEC.name) + ".stl"); toast("Saved " + slug(SPEC.name) + ".stl, ready for a slicer.", true);
+};
+$("dlJson").onclick = () => { if (SPEC) download(new Blob([JSON.stringify(SPEC, null, 2)], { type: "application/json" }), slug(SPEC.name) + ".json"); };
+
+/* ---------- hover a piece to highlight it ---------- */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let pointerIn = false;
+canvas.addEventListener("pointermove", (e) => { mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = -(e.clientY / innerHeight) * 2 + 1; pointerIn = true; });
+canvas.addEventListener("pointerleave", () => { pointerIn = false; });
+let rayHit = -1;
+
+/* ---------- sound ---------- */
+let ac = null; function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } }
+function blip(f, len = .06, type = "square", v = .035) { if (!ac) return; try { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.value = v; g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + len); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + len); } catch (e) {} }
+function sfxBuild(n) { for (let i = 0; i < Math.min(n, 14); i++) setTimeout(() => blip(300 + i * 60, .05), i * 110); setTimeout(() => blip(1046, .18, "triangle", .05), Math.min(n, 14) * 110 + 120); }
+
+/* ---------- animation loop ---------- */
+function applyExplode() {
+  if (!model) return; const R = model.userData.radius || 100;
+  model.userData.inner.children.forEach((piece) => { const d = piece.userData.dir || new THREE.Vector3(0, 1, 0); piece.position.copy(d).multiplyScalar(explode * R * .55); });
+}
+const clock = new THREE.Clock();
+function loop() {
+  const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
+  if (camTween) { camTween.t = Math.min(1, camTween.t + dt / 1.1); const k = 1 - Math.pow(1 - camTween.t, 3); camera.position.lerpVectors(camTween.from, camTween.to, k); controls.target.lerpVectors(camTween.tf, camTween.tt, k); if (camTween.t >= 1) camTween = null; }
+  controls.update();
+  if (spin && !grabbing) spinner.rotation.y += dt * .35;
+  table.rotation.y = spinner.rotation.y;
+  if (Math.abs(explode - explodeWant) > .001) { explode += (explodeWant - explode) * Math.min(1, dt * 5); applyExplode(); }
+  // assembly animation: pieces pop in one after another while a scan ring sweeps up
+  if (model && buildT >= 0 && buildT < 99) {
+    buildT += dt; const pieces = model.userData.inner.children, n = pieces.length, per = Math.min(.14, 1.6 / Math.max(1, n));
+    pieces.forEach((piece, i) => {
+      const k = Math.max(0, Math.min(1, (buildT - i * per) / .45)), e = k < 1 ? 1 - Math.pow(1 - k, 3) : 1;
+      piece.scale.setScalar(Math.max(.001, e)); piece.traverse((o) => { if (o.material && "emissiveIntensity" in o.material) o.material.emissiveIntensity = (1 - k) * 1.4; });
+    });
+    const total = n * per + .5, s = model.userData.size, R = Math.max(s.x, s.z) * .62 + 20, p = Math.min(1, buildT / total);
+    scan.scale.set(R, R, R); scanDisc.scale.set(R, R, R); scan.position.y = scanDisc.position.y = 15 + p * (s.y + 10);
+    scan.material.opacity = p < 1 ? .9 : 0; scanDisc.material.opacity = p < 1 ? .08 : 0;
+    if (buildT > total + .1) { buildT = 99; pieces.forEach((piece) => piece.scale.setScalar(1)); }
+  }
+  // highlight a piece (hovered in the 3D view or in the parts list)
+  rayHit = -1;
+  if (model && pointerIn && !grabbing) { ray.setFromCamera(mouse, camera); const hit = ray.intersectObject(model, true).find((h) => h.object.userData.part !== undefined); if (hit) rayHit = hit.object.userData.part; }
+  const hi = hoverIdx >= 0 ? hoverIdx : rayHit;
+  if (model && buildT >= 99) model.traverse((o) => { if (o.isMesh && o.material && "emissiveIntensity" in o.material) o.material.emissiveIntensity = o.userData.part === hi ? .35 + .15 * Math.sin(t * 6) : 0; });
+  document.querySelectorAll("#plist li").forEach((li) => li.classList.toggle("on", +li.dataset.i === hi));
+  canvas.style.cursor = rayHit >= 0 ? "pointer" : grabbing ? "grabbing" : "grab";
+  // dust drifts slowly
+  const pos = dust.geometry.attributes.position; for (let i = 0; i < dustN; i++) { let y = pos.getY(i) + dt * 6; if (y > 900) y = 0; pos.setY(i, y); } pos.needsUpdate = true;
+  tableRing.material.color.setHSL(.13, 1, .55 + .1 * Math.sin(t * 2));
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+let grabbing = false;
+controls.addEventListener("start", () => (grabbing = true)); controls.addEventListener("end", () => (grabbing = false));
+
+// back to the station with a quick fade
+$("back").addEventListener("click", (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); const href = e.currentTarget.href; document.body.style.transition = "opacity .35s"; document.body.style.opacity = "0"; setTimeout(() => (location.href = href), 360); });
+
+// start: a part from the address (?part=...), or the rocket nozzle
+const first = new URLSearchParams(location.search).get("part");
+if (first) build(first); else quick("rocket nozzle");
+requestAnimationFrame(loop);
+window.__garage = { build, quick, spec: () => SPEC };
+</script>
+</body>
+</html>

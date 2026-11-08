@@ -59,11 +59,11 @@ function rateLimit(max, windowMs) {
 /* ---------- helpers ---------- */
 /* Gemini with fallbacks: if the chosen model is busy (503/429), missing (404) or slow, try lighter models */
 const GEMINI_MODELS = [...new Set([GEMINI_MODEL, "gemini-flash-lite-latest", "gemini-flash-latest"])];
-async function geminiFetch(init) {
+async function geminiFetch(init, perModelMs = 2400) {
   const outer = init.signal; let last;
   for (const m of GEMINI_MODELS) {
     if (outer?.aborted) break;
-    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 2400), stop = () => ctrl.abort();
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), perModelMs), stop = () => ctrl.abort();
     outer?.addEventListener("abort", stop);
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, { ...init, signal: ctrl.signal });
@@ -426,6 +426,70 @@ setInterval(() => {
     if (!anyone && now - r.touched > 15 * 60_000) { for (const k of RE.ROLES) rplayers.delete(r.p[k]); rrooms.delete(code); }
   }
 }, 250);
+
+/* ---------- Gemini: the 3D garage (text -> a part built from simple measured shapes) ---------- */
+const PART_SHAPES = new Set(["box", "cylinder", "sphere", "torus", "tube", "lathe", "gear"]);
+const PART_MATERIALS = new Set(["steel", "aluminum", "titanium", "carbon", "rubber", "copper", "gold", "plastic", "glass"]);
+const PART_PROMPT = `You are a mechanical design assistant inside a hackathon app called "the Garage". The user names a part (rocket, car, drone, robot, space or everyday hardware). Design it as an assembly of simple solid shapes, in millimetres, with Y as the up axis.
+Reply with JSON only, matching:
+{"name": string (2-4 words), "description": string (one plain sentence, max 22 words, what it does), "material": one of steel|aluminum|titanium|carbon|rubber|copper|gold|plastic|glass,
+ "assemblyRotation": [rx,ry,rz] degrees applied to the whole part at the end (e.g. [90,0,0] to stand a wheel up),
+ "parts": [ { "name": string, "shape": "box"|"cylinder"|"sphere"|"torus"|"tube"|"lathe"|"gear",
+   "dims": object, "position": [x,y,z], "rotation": [rx,ry,rz] degrees, "material": optional material, "color": optional "#rrggbb",
+   "repeat": optional {"count": 2-36, "radius": mm} to copy the part evenly around the Y axis } ] }
+Shape dims: box {width,height,depth}; cylinder {radiusTop,radiusBottom,height} (axis = Y; radiusTop 0 makes a cone); sphere {radius}; torus {radius,tube} (ring lies flat in the XZ plane); tube {outerRadius,innerRadius,height} (hollow pipe along Y); lathe {profile:[[radius,y],...] 3-24 points, revolved around Y, use it for bells, nozzles, domes, tanks, cones, bottles, pistons}; gear {radius,teeth,toothDepth,thickness,hole} (flat spur gear, axis Y).
+Rules: 4-24 parts. Realistic proportions and real-world sizes. Parts must touch or overlap so the assembly is one connected object. Use repeat for bolts, spokes, blades, fins. Name every part clearly (e.g. "Combustion chamber", "Lug nut"). Keep numbers simple.`;
+const clampN = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
+const vec3 = (a, lim, d = 0) => (Array.isArray(a) ? [0, 1, 2].map((i) => clampN(a[i], -lim, lim, d)) : [d, d, d]);
+function cleanPart(spec) {
+  if (!spec || typeof spec !== "object" || !Array.isArray(spec.parts)) return null;
+  const str = (v, n) => (typeof v === "string" ? v.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n) : "");
+  const mat = (m) => (PART_MATERIALS.has(m) ? m : undefined);
+  const parts = [];
+  for (const p of spec.parts.slice(0, 40)) {
+    if (!p || !PART_SHAPES.has(p.shape)) continue;
+    const d = p.dims || {}, n = (k, lo, hi, def) => clampN(d[k], lo, hi, def);
+    let dims;
+    if (p.shape === "box") dims = { width: n("width", .5, 5000, 20), height: n("height", .5, 5000, 20), depth: n("depth", .5, 5000, 20) };
+    else if (p.shape === "cylinder") dims = { radiusTop: n("radiusTop", 0, 3000, 10), radiusBottom: n("radiusBottom", 0, 3000, 10), height: n("height", .5, 8000, 20) };
+    else if (p.shape === "sphere") dims = { radius: n("radius", .5, 3000, 10) };
+    else if (p.shape === "torus") dims = { radius: n("radius", 1, 3000, 30), tube: n("tube", .3, 1000, 5) };
+    else if (p.shape === "tube") { const o = n("outerRadius", 1, 3000, 20); dims = { outerRadius: o, innerRadius: Math.min(o * .97, n("innerRadius", 0, 3000, o * .7)), height: n("height", .5, 8000, 20) }; }
+    else if (p.shape === "gear") { const r = n("radius", 3, 2000, 40); dims = { radius: r, teeth: Math.round(n("teeth", 6, 120, 20)), toothDepth: n("toothDepth", .5, r * .4, r * .12), thickness: n("thickness", .5, 2000, 10), hole: Math.min(r * .8, n("hole", 0, 2000, r * .2)) }; }
+    else if (p.shape === "lathe") { const pr = Array.isArray(d.profile) ? d.profile.slice(0, 32).map((q) => [clampN(q && q[0], 0, 3000, 0), clampN(q && q[1], -8000, 8000, 0)]) : []; if (pr.length < 3) continue; dims = { profile: pr }; }
+    const rep = p.repeat && Number.isFinite(+p.repeat.count) ? { count: Math.round(clampN(p.repeat.count, 1, 36, 1)), radius: clampN(p.repeat.radius, 0, 5000, 0) } : null;
+    parts.push({ name: str(p.name, 40) || p.shape, shape: p.shape, dims, position: vec3(p.position, 8000), rotation: vec3(p.rotation, 360), material: mat(p.material), color: /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : undefined, repeat: rep && rep.count > 1 ? rep : undefined });
+  }
+  if (!parts.length) return null;
+  return { name: str(spec.name, 40) || "Custom part", description: str(spec.description, 200), material: mat(spec.material) || "aluminum", assemblyRotation: vec3(spec.assemblyRotation, 360), parts };
+}
+app.post("/api/part", rateLimit(12, 60_000), async (req, res) => {
+  const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.replace(/\s+/g, " ").trim().slice(0, 140) : "";
+  if (!prompt) return res.status(400).json({ error: "Type a part name." });
+  if (!GEMINI_KEY) return res.json({ part: null, source: "offline" });
+  try {
+    const data = await withTimeout(async (signal) => {
+      const r = await geminiFetch({
+        method: "POST", signal,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: PART_PROMPT }] },
+          contents: [{ role: "user", parts: [{ text: "Design this part: " + prompt }] }],
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 6000, temperature: 0.4 },
+        }),
+      }, 20000);
+      if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
+      return r.json();
+    }, 45000);
+    const text = data?.candidates?.[0]?.content?.parts?.map((x) => x.text || "").join("") || "";
+    let spec = null; try { spec = JSON.parse(text); } catch { const m = text.match(/\{[\s\S]*\}/); if (m) try { spec = JSON.parse(m[0]); } catch {} }
+    const part = cleanPart(spec);
+    res.json({ part, source: part ? "gemini" : "offline", why: part ? undefined : "could not read the design" });
+  } catch (err) {
+    console.warn("[part] fallback:", err.message);
+    res.json({ part: null, source: "offline", why: String(err.message || err).slice(0, 220) });
+  }
+});
 
 app.get("/api/health", (req, res) => {
   // on Vercel each request can land on a different short-lived copy, so live two-player rooms can't be shared there

@@ -615,7 +615,7 @@
   }
   // When it is confident about your next attack, it re-tunes the wall against it (with a cooldown)
   function maybeShiftWall() {
-    if (!S.shield || S.phase < 2 || (S.wallShiftCd || 0) > 0) return;
+    if ((S.pow && S.pow.sc > 0) || !S.shield || S.phase < 2 || (S.wallShiftCd || 0) > 0) return;
     const p = predict(), top = ["L", "M", "E"].sort((a, b) => p[b] - p[a])[0];
     if (top !== S.shield && p[top] >= .58) {
       S.shield = top; S.bossShieldFlash = .7; S.wallShiftCd = S.phase === 2 ? 7 : 5;
@@ -634,6 +634,7 @@
       else if (Math.random() < (S.phase === 2 ? .1 : .04)) best = pick(["L", "M", "E"]); // a little noise keeps it fair
     } else if (Math.random() < (S.phase === 1 ? D.noise1 : D.noise)) best = pick(["L", "M", "E"]); // difficulty sets how often it guesses
     if (S.lockT > 0 && S.shieldLock) best = S.shieldLock; // SHIELD_TRAP plan: shield stays locked
+    if (S.pow && S.pow.sc > 0) best = pick(["L", "M", "E"]); // SCRAMBLER power-up: it can't read you
     S.shieldNext = best; // the type the NEXT wall will be built from
     renderBrain();
   }
@@ -704,6 +705,55 @@
   }
   function pop(x, y, txt, c) { (S.pops = S.pops || []).push({ x, y, txt, c, t: .7 }); }
 
+  /* ===================== POWER-UPS: capsules drift in, fly into one to grab it ===================== */
+  const PUPS = {
+    od: { name: "OVERDRIVE", col: "#ff9a3c", ch: "O", dur: 7, line: "Fire rate doubled." },
+    sc: { name: "SCRAMBLER", col: "#ff7ad9", ch: "?", dur: 8, line: "Its sensors are jammed. It can't read you." },
+    pi: { name: "PIERCE", col: "#6fe3ff", ch: "P", dur: 7, line: "Shots crack the wall even when it guessed right." },
+    hp: { name: "REPAIR", col: "#63e08b", ch: "+", dur: 0, line: "+30 health." },
+    sh: { name: "BUBBLE", col: "#ffd43b", ch: "B", dur: 0, line: "Free 3-second shield." },
+  };
+  const PUP_KEYS = Object.keys(PUPS);
+  function spawnPup() {
+    const k = S.you < 45 && Math.random() < .45 ? "hp" : pick(PUP_KEYS), l = rand(3);
+    S.pups.push({ k, x: BX - 34, y: LANES[l], t: 0 }); S.pupT = 10 + rand(7); burst(BX - 34, LANES[l], PUPS[k].col, 10);
+  }
+  function grabPup(u) {
+    const P = PUPS[u.k]; audio(); [660, 880, 1320].forEach((f, i) => setTimeout(() => tone(f, .08, "square", .05), i * 60));
+    burst(DX + 10, S.laneY, P.col, 26); burst(DX + 10, S.laneY, "#ffffff", 10); banner("POWER-UP: " + P.name);
+    if (u.k === "hp") { S.you = Math.min(100, S.you + 30); renderBars(); }
+    else if (u.k === "sh") { S.dShield = Math.max(S.dShield, DSHIELD_TIME); S.shieldPop = 0; renderShieldBtn(); }
+    else S.pow[u.k] = P.dur;
+    if (u.k === "sc") { setMind("My sensors are jammed. For " + P.dur + " seconds I can't read you."); bossSays("counter", "Static? Clever. It won't last."); }
+    coach("<b class=\"yes\">" + P.name + "</b>: " + P.line, 2600);
+  }
+  function updatePups(dt) {
+    for (const k in S.pow) if (S.pow[k] > 0) { S.pow[k] -= dt; if (S.pow[k] <= 0) { S.pow[k] = 0; tone(300, .15, "triangle", .04, 150); } }
+    S.pupT -= dt; if (S.pupT <= 0) spawnPup();
+    S.pups = S.pups.filter((u) => {
+      u.x -= 42 * dt; u.t += dt;
+      if (u.x < DX + 22 && u.x > DX - 10 && Math.abs(u.y - S.laneY) < 12) { grabPup(u); return false; }
+      return u.x > -20;
+    });
+  }
+  function drawPups() {
+    for (const u of S.pups) { // a glowing capsule with its letter
+      const P = PUPS[u.k], x = Math.round(u.x), y = Math.round(u.y + Math.sin(u.t * 4) * 2);
+      g.globalAlpha = .35 + .2 * Math.sin(u.t * 8); g.fillStyle = P.col; g.fillRect(x - 9, y - 9, 18, 18); g.globalAlpha = 1;
+      g.fillStyle = "#050410"; g.fillRect(x - 7, y - 6, 14, 12); g.fillRect(x - 6, y - 7, 12, 14);
+      g.fillStyle = P.col; g.fillRect(x - 6, y - 5, 12, 10); g.fillRect(x - 5, y - 6, 10, 12);
+      g.fillStyle = "#ffffff88"; g.fillRect(x - 4, y - 5, 3, 2);
+      g.font = "bold 8px Silkscreen, monospace"; g.textAlign = "center"; g.fillStyle = "#050410"; g.fillText(P.ch, x + 0.5, y + 3); g.textAlign = "left";
+    }
+    // active power-ups with time bars, top-left of the screen
+    let n = 0;
+    for (const k in S.pow) {
+      if (!(S.pow[k] > 0)) continue; const P = PUPS[k], x = 6, y = 20 + n * 13, w = 64; n++;
+      g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(x, y, w, 11); g.fillStyle = P.col; g.fillRect(x, y + 10, Math.round(w * S.pow[k] / P.dur), 1);
+      g.font = "bold 8px Silkscreen, monospace"; g.fillStyle = P.col; g.fillText(P.name, x + 3, y + 8);
+    }
+  }
+
   /* ===================== STATE ===================== */
   let S;
   function reset() {
@@ -716,7 +766,7 @@
       comboCd: 0, queue: [], minions: [], summonT: 7, kills: 0, summonedOnce: false,
       dShield: 0, dShieldCd: 0, shieldOn: false, shieldBlocks: 0, shieldUses: 0, waitNoted: false, shieldSec: -1,
       plan: null, planT: 2.5, planning: false, lastTactics: [], shieldLock: null, lockT: 0, rushCd: 0, minionsSent: 0, beamsUsed: 0, lastHitT: 0, prevBoss: MAXB, repairNoted: false,
-      shieldPop: 0, bossShieldFlash: 0, wallHp: 0, wallMax: 15, wallDown: 0, wallOrder: [], pops: [], wallShiftCd: 4, warnStart: 0, ending: null, intro: null, introLive: false, charge: 0, charging: false, beam: 0, beamCd: 0, beamDmg: 0, beamAdaptT: 0, beamSec: -1, streak: 0, killStreak: 0, cheerAt: 0, cheered50: false, cheered25: false,
+      pups: [], pow: {}, pupT: 9, shieldPop: 0, bossShieldFlash: 0, wallHp: 0, wallMax: 15, wallDown: 0, wallOrder: [], pops: [], wallShiftCd: 4, warnStart: 0, ending: null, intro: null, introLive: false, charge: 0, charging: false, beam: 0, beamCd: 0, beamDmg: 0, beamAdaptT: 0, beamSec: -1, streak: 0, killStreak: 0, cheerAt: 0, cheered50: false, cheered25: false,
     };
     if (!DEMO.on && DF().startPhase > 1) { S.phase = DF().startPhase; $("phase").textContent = "PHASE " + S.phase; } else $("phase").textContent = "PHASE 1";
     S.retuneCd = 0; S.expect = null;
@@ -730,7 +780,7 @@
     if (!S || S.mode !== "play") return;
     audio();
     if (S.cd > 0) return;
-    S.cd = .42;
+    S.cd = S.pow && S.pow.od > 0 ? .2 : .42;
     const y = S.laneY, shot = { m, x: DX + 16, y, vx: m === "L" ? 360 : m === "M" ? 200 : 150, r: 2 };
     if (!(DEMO.on && demoDivert(shot))) S.shots.push(shot);
     sfx(m);
@@ -827,12 +877,13 @@
     if (DEMO.on) demoHit(m, matched, wallUp, c);
     else {
       const p = predict(), top = ["L", "M", "E"].sort((x, y) => p[y] - p[x])[0]; S.expect = { m: top, p: p[top], t: S.t };
-      if (DF().retune !== null && S.shield && (S.retuneCd || 0) <= 0 && top !== S.shield && p[top] >= .42) { // hard modes: the wall re-tunes to your next attack after every shot
+      if (S.pow.sc > 0) S.expect = { m: top, p: 0, t: S.t, jam: true };
+      else if (DF().retune !== null && S.shield && (S.retuneCd || 0) <= 0 && top !== S.shield && p[top] >= .42) { // hard modes: the wall re-tunes to your next attack after every shot
         S.shield = top; S.bossShieldFlash = .45; S.retuneCd = DF().retune; renderAttackHints();
       }
     }
     if (S.shield) { // the wall takes it
-      const resisted = matched || (c && c.adapt);
+      const resisted = (matched || (c && c.adapt)) && !(S.pow && S.pow.pi > 0);
       if (c) { c.n++; c.blocked++; }
       S.streak = 0;
       damageWall(resisted ? (DEMO.on ? 0 : 1) : 3, shot.y, resisted);
@@ -1321,6 +1372,7 @@
     if (S.mode !== "play") return;
     if (S.wallShiftCd > 0) S.wallShiftCd -= dt;
     if (S.retuneCd > 0) S.retuneCd -= dt;
+    if (!DEMO.on) updatePups(dt);
     if (!S.shield) { S.wallDown -= dt; if (S.wallDown <= 0) raiseWall(); else if (S.frame % 6 === 0) renderBrain(); }
     S.pops = (S.pops || []).filter((q) => (q.t -= dt) > 0);
     S.planT -= dt; if (S.planT <= 0) { S.planT = 9; planNext(); }
@@ -1469,8 +1521,9 @@
     // particles
     S.parts.forEach((p) => { g.fillStyle = p.c; g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); });
     if (DEMO.on) demoDraw();
-    else if (S.expect && S.mode === "play" && S.t - S.expect.t < 6) { // the AI shows what it thinks you'll do next
-      const ex = S.expect, txt = "EXPECTS " + NAMES[ex.m] + " " + Math.round(ex.p * 100) + "%";
+    else drawPups();
+    if (!DEMO.on && S.expect && S.mode === "play" && S.t - S.expect.t < 6) { // the AI shows what it thinks you'll do next
+      const ex = S.expect, txt = ex.jam ? "SENSORS JAMMED" : "EXPECTS " + NAMES[ex.m] + " " + Math.round(ex.p * 100) + "%";
       g.font = "bold 8px Silkscreen, monospace"; g.textAlign = "right"; const w = g.measureText(txt).width + 14;
       g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(W - 6 - w, 4, w, 12); g.fillStyle = COL[ex.m]; g.fillRect(W - 6 - w, 15, w * Math.min(1, ex.p), 1);
       g.fillStyle = "#fff"; g.fillRect(W - w + 1, 8, 5, 3); g.fillStyle = COL[ex.m]; g.fillRect(W - w + 3, 8, 2, 3); // tiny eye
