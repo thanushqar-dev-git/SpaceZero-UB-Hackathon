@@ -130,7 +130,9 @@ button{cursor:pointer}
   #card{left:0;right:0;width:auto;top:auto;bottom:0;max-height:58%;border-radius:16px 16px 0 0;padding:20px max(18px,env(safe-area-inset-left,0px)) calc(env(safe-area-inset-bottom,0px) + 20px)}
   .c-title{font-size:34px}
 }
-@media (prefers-reduced-motion:reduce){#card{animation:none}.hint{transition:none}}
+.lensIntro{position:fixed;left:50%;top:50%;width:80vmin;height:80vmin;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 220vmax #020309,inset 0 0 7vmin 3vmin #020309;border:2px solid rgba(111,227,255,.35);z-index:30;pointer-events:none;transition:width 1.1s cubic-bezier(.6,0,.2,1),height 1.1s cubic-bezier(.6,0,.2,1),opacity .5s 1s}
+.lensIntro.open{width:290vmax;height:290vmax;opacity:0}
+@media (prefers-reduced-motion:reduce){#card{animation:none}.hint{transition:none}.lensIntro{transition:none}}
 </style>
 
 </head>
@@ -139,7 +141,7 @@ button{cursor:pointer}
   <canvas id="sky" role="img" aria-label="Interactive map of the sky above the chosen place"></canvas>
 
   <div class="top">
-    <div class="brand"><a class="back" id="backBtn" href="../index.html" hidden>&#9664; Station</a><h1>Overhead</h1><span>the sky above any place</span></div>
+    <div class="brand"><a class="back" id="backBtn" href="../index.html#telescope" hidden>&#9664; Station</a><h1>Overhead</h1><span>the sky above any place</span></div>
     <form class="search" id="placeForm" autocomplete="off">
       <div class="field glass">
         <label class="tag" for="place">Stand in</label>
@@ -809,6 +811,9 @@ function frame(now){const dt=Math.min(0.1,(now-last)/1000);last=now;
   requestAnimationFrame(frame)}
 window.addEventListener("resize",resize);
 resize();computeSky(simDate());updateWhere();
+// arriving through the station's telescope: start inside the round lens and open it up
+if(location.hash==="#telescope"){history.replaceState(null,"",location.pathname+location.search);const li=document.createElement("div");li.className="lensIntro";app.appendChild(li);
+  setTimeout(()=>li.classList.add("open"),reduced?0:350);setTimeout(()=>li.remove(),reduced?50:1800)}
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{});
 window.__overhead={state,goTo,setPlace,bodies:()=>bodies,starAlt:hip=>{const i=hipIndex.get(hip);return Math.asin(HU[i])*RAD},pick};
 requestAnimationFrame(frame);

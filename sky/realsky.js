@@ -48,7 +48,7 @@
     const az0 = view.az * DEG, alt0 = (view.alt == null ? 45 : view.alt) * DEG, fov = (view.fov || 100) * DEG;
     const ca = Math.cos(alt0), sa = Math.sin(alt0);
     const FN = ca * Math.cos(az0), FE = ca * Math.sin(az0), FU = sa, RN = -Math.sin(az0), RE = Math.cos(az0), UN = -sa * Math.cos(az0), UE = -sa * Math.sin(az0), UU = ca;
-    const SC = w / 2 / (2 * Math.tan(fov / 4)), CX = w / 2, CY = h / 2, AL = view.alpha == null ? 1 : view.alpha;
+    const SC = w / 2 / (2 * Math.tan(fov / 4)), CX = w / 2, CY = h / 2, AL = view.alpha == null ? 1 : view.alpha, ZS = view.starScale || 1;
     const P = (v) => { const den = 1 + v[0] * FN + v[1] * FE + v[2] * FU; if (den < 0.06) return null; const k = (2 / den) * SC; return [CX + k * (v[0] * RN + v[1] * RE), CY - k * (v[0] * UN + v[1] * UE + v[2] * UU)]; };
     const inside = (p, m) => p && p[0] > -m && p[0] < w + m && p[1] > -m && p[1] < h + m;
     // constellation lines
@@ -66,11 +66,11 @@
       const s = STARS[i];
       if (view.pixel && s.m > 4.4) continue;
       const p = P(hor(c.rot, s.v)); if (!inside(p, 6)) continue;
-      let a = Math.min(1, 0.22 + (5.3 - s.m) / 3.4) * AL;
+      let a = Math.min(1, 0.22 + (5.3 - s.m) / 3.4 + (ZS - 1) * 0.25) * AL;
       if (!view.still && s.m < 3) a *= 0.86 + 0.14 * Math.sin(t * 2.1 + i * 1.7);
       ctx.globalAlpha = a; ctx.fillStyle = s.c;
       if (view.pixel) { const k = s.m < 1.5 ? 2 : 1; ctx.fillRect(Math.round(p[0]), Math.round(p[1]), k, k); continue; }
-      const r = Math.max(0.5, (5.6 - s.m) * 0.4) * dpr;
+      const r = Math.max(0.5, (5.6 - s.m) * 0.4) * dpr * ZS;
       if (s.m < 1.8) { const gl = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r * 5); gl.addColorStop(0, `rgba(200,212,255,${0.35 * a})`); gl.addColorStop(1, "rgba(200,212,255,0)"); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p[0], p[1], r * 5, 0, 6.283); ctx.fill(); ctx.fillStyle = s.c; }
       ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.283); ctx.fill();
     }
@@ -80,10 +80,11 @@
       const p = P(pl.h); if (!inside(p, 10)) continue;
       ctx.fillStyle = PCOL[pl.name] || "#fff";
       if (view.pixel) { ctx.fillRect(Math.round(p[0]) - 1, Math.round(p[1]) - 1, pl.name === "Moon" ? 3 : 2, pl.name === "Moon" ? 3 : 2); continue; }
-      const r = (pl.name === "Moon" ? 5 : 2.6) * dpr;
+      const r = (pl.name === "Moon" ? 5 : 2.6) * dpr * ZS;
       const gl = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r * 4); gl.addColorStop(0, "rgba(255,230,180,.35)"); gl.addColorStop(1, "rgba(255,230,180,0)");
       ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(p[0], p[1], r * 4, 0, 6.283); ctx.fill();
       ctx.globalAlpha = AL; ctx.fillStyle = PCOL[pl.name]; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+      if (pl.name === "Saturn" && ZS > 1.5) { ctx.strokeStyle = "rgba(234,213,156,.9)"; ctx.lineWidth = 1.4 * dpr; ctx.beginPath(); ctx.ellipse(p[0], p[1], r * 2.3, r * 0.8, -0.35, 0, 6.283); ctx.stroke(); }
       if (view.labels) { ctx.font = Math.round(14 * dpr) + 'px "VT323", monospace'; ctx.fillStyle = `rgba(255,214,150,${0.75 * AL})`; ctx.fillText(pl.name.toUpperCase(), p[0] + r + 5 * dpr, p[1] - r); }
     }
     // constellation names
@@ -94,5 +95,15 @@
     }
     ctx.restore();
   }
-  window.RealSky = { draw, place: () => update().place };
+  // the brightest planet that is well above the horizon right now (what the telescope aims at)
+  function best() {
+    const c = update();
+    for (const name of ["Jupiter", "Venus", "Saturn", "Mars", "Moon"]) {
+      const pl = c.planets.find((q) => q.name === name); if (!pl) continue;
+      const alt = Math.asin(pl.h[2]) / DEG; if (alt < 10) continue;
+      return { name, alt, az: ((Math.atan2(pl.h[1], pl.h[0]) / DEG) % 360 + 360) % 360 };
+    }
+    return null;
+  }
+  window.RealSky = { draw, best, place: () => update().place };
 })();
