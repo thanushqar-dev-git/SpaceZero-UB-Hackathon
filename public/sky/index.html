@@ -131,6 +131,17 @@ button{cursor:pointer}
   #card{left:0;right:0;width:auto;top:auto;bottom:0;max-height:58%;border-radius:16px 16px 0 0;padding:20px max(18px,env(safe-area-inset-left,0px)) calc(env(safe-area-inset-bottom,0px) + 20px)}
   .c-title{font-size:34px}
 }
+/* phones on their side: shrink the panels so the sky shows between them */
+@media (max-height:500px) and (min-width:721px){
+  .top{width:300px;gap:5px;transform:scale(.84);transform-origin:top left}
+  .brand span{display:none}
+  .timebar{transform:scale(.84);transform-origin:top right}
+  .hint,.zoom{display:none}
+  .note{left:auto;right:max(12px,env(safe-area-inset-right,0px));transform:none;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);max-width:calc(100% - 320px);flex-wrap:wrap;font-size:12px;gap:6px;padding:6px 8px}
+  .bl{bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
+  #card{max-height:calc(100% - 20px);overflow:auto}
+}
+button,a,input{touch-action:manipulation}
 /* the station's telescope hands over to this page: same 80vmin lens, then it opens up (and closes again on the way back) */
 .lensIntro{position:fixed;left:50%;top:50%;width:80vmin;height:80vmin;border-radius:50%;transform:translate(-50%,-50%) scale(1);box-shadow:0 0 0 220vmax #020309,inset 0 0 6vmin 2.6vmin rgba(2,3,9,.92);border:1.5px solid rgba(111,227,255,.4);z-index:30;pointer-events:none;will-change:transform,opacity;transition:transform 1.9s cubic-bezier(.65,0,.2,1),opacity .7s ease 1.25s}
 .lensIntro.open{transform:translate(-50%,-50%) scale(4.2);opacity:0}

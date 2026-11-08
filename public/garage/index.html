@@ -78,6 +78,53 @@ header p{margin:4px 0 0;font-family:var(--crt);font-size:clamp(15px,1.5vw,20px);
   header p{display:none}
 }
 @media (prefers-reduced-motion:reduce){.status,.toast{transition:none}}
+/* ---------- phones: a slim part strip (tap DETAILS for the full sheet), one scrolling row of examples ---------- */
+.sheetMore{display:none}
+button,a,.chip{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media (max-width:820px),(max-height:500px){
+  header{left:max(10px,env(safe-area-inset-left,0px));top:max(8px,env(safe-area-inset-top,0px));gap:8px;align-items:center}
+  header h1{font-size:18px}
+  header p{display:none}
+  .sheet{gap:6px;padding:8px 10px;flex-direction:row;flex-wrap:wrap;align-items:center;overflow:hidden}
+  .sheet.empty{display:none}
+  .sheet > div:first-child,.sheet .desc,.sheet .specs,.sheet .tools,.sheet .hint,.sheet .plist,.sheet .plTag,.sheet #dlJson{display:none}
+  .sheet h2{flex:1 1 0;min-width:0;font-size:16px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sheetMore{display:block;flex:none;font-family:"Silkscreen",var(--pix);font-size:10px;letter-spacing:.06em;background:#0b0a16;color:var(--text);border:2px solid #ffffff33;padding:6px 8px;cursor:pointer}
+  .sheet .driveBtn{flex:1 1 0;margin:0;padding:10px 6px;font-size:12px;min-width:0}
+  .sheet .dl{flex:1 1 0;min-width:0}
+  .sheet .dl button{padding:9px 4px;font-size:11px;box-shadow:0 3px 0 var(--edge)}
+  .sheet.open{flex-direction:column;flex-wrap:nowrap;align-items:stretch;overflow:auto;-webkit-overflow-scrolling:touch}
+  .sheet.open h2{white-space:normal;flex:none}
+  .sheet.open .desc,.sheet.open .plTag,.sheet.open > div:first-child{display:block}
+  .sheet.open .specs,.sheet.open .tools{display:grid}
+  .sheet.open .plist{display:flex}
+  .sheet.open #dlJson{display:block}
+  .sheet.open .sheetMore{order:-1;align-self:flex-end}
+  .sheet.open .driveBtn,.sheet.open .dl{flex:none}
+  .chips{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;font-size:15px;padding:2px 9px}
+  .bar{padding:5px 5px 5px 8px;gap:6px}
+  .bar label{display:none}
+  .bar input{font-size:16px;padding:6px 2px}
+  .bar button{padding:8px 12px;font-size:13px}
+  .emptyHint{transform:translate(-50%,-50%);width:90vw;top:40%}
+  .emptyHint small{display:none}
+}
+@media (max-width:820px) and (min-height:501px){
+  .sheet{top:auto;left:10px;right:10px;bottom:var(--dockH,112px);width:auto;max-height:none}
+  .sheet.open{max-height:56dvh}
+  .dock{left:10px;right:10px;width:auto;transform:none;bottom:max(10px,env(safe-area-inset-bottom,0px))}
+}
+@media (max-height:500px){
+  .sheet{top:max(8px,env(safe-area-inset-top,0px));right:max(8px,env(safe-area-inset-right,0px));left:auto;bottom:auto;width:230px;max-height:none}
+  .sheet.open{bottom:8px}
+  .dock{left:max(8px,env(safe-area-inset-left,0px));right:246px;width:auto;transform:none;bottom:max(6px,env(safe-area-inset-bottom,0px));gap:5px}
+  .sheet.empty ~ .dock,body:has(.sheet.empty) .dock{right:max(8px,env(safe-area-inset-right,0px))}
+  .sheet{width:250px}.dock{right:266px}
+  .sheet:not(.open) h2{flex:1 1 50%}
+  .sheet:not(.open) .driveBtn,.sheet:not(.open) .dl{flex:1 1 40%}
+}
 
 /* test drive */
 .driveBtn{width:100%;margin-top:2px;background:linear-gradient(180deg,#7cf0a0,#3fbf6a);color:#04140a;border:3px solid #000;box-shadow:0 4px 0 #000;padding:10px 6px;font-family:"Silkscreen",var(--pix);font-size:14px;letter-spacing:.06em;cursor:pointer}
@@ -125,6 +172,32 @@ body.driving header,body.driving .sheet,body.driving .dock,body.driving .status,
 .dRaceBtn{background:#ffd43b!important;color:#120f02!important;border-color:#000!important}
 .dMap{position:absolute;left:14px;bottom:56px;width:150px;height:150px}
 @media (pointer:coarse){.dMap{left:auto;right:14px;bottom:110px;width:120px;height:120px}}
+/* test drive on phones: title + EXIT, then one scrolling row of worlds, one row of extras, pad bottom-left */
+@media (max-width:820px),(max-height:500px){
+  .dTop{left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));top:max(6px,env(safe-area-inset-top,0px));gap:5px}
+  .dTitle{flex:1 1 0;min-width:0}.dTitle small{font-size:9px}.dTitle b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dExit{order:2;padding:5px 9px;font-size:11px}
+  .dBiomes{order:3;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;margin:0;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .dBiomes::-webkit-scrollbar,.dRider::-webkit-scrollbar{display:none}
+  .dBiomes button{flex:none;padding:5px 8px;font-size:10px}
+  .dGrp{display:none}
+  .dRider{top:74px;left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));max-width:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .dRider button{flex:none;padding:5px 8px;font-size:10px}.dRider span{font-size:9px}
+  .dRace{top:108px;gap:8px;padding:4px 8px;font-size:12px}.dNext{display:none}
+  .dMap,.dMap{left:auto;right:max(8px,env(safe-area-inset-right,0px));top:108px;bottom:auto;width:96px;height:96px}
+  .driveHud.racing .dMap{top:140px}
+  .dPad{left:max(10px,env(safe-area-inset-left,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));gap:6px}
+  .dPad div{gap:6px}
+  .dPad button{width:54px;height:54px}
+  .dPad .dJump{margin-left:6px;height:54px}
+  .dGauge{right:max(12px,env(safe-area-inset-right,0px));bottom:max(10px,env(safe-area-inset-bottom,0px))}.dGauge b{font-size:34px}
+  .dRes{min-width:0;width:min(320px,92vw);padding:12px 14px;max-height:90dvh;overflow:auto}
+  .dHint{display:none}
+}
+@media (max-height:500px){
+  .dRider{top:66px}.dRace{top:96px}.dMap{top:96px;width:80px;height:80px}.driveHud.racing .dMap{top:96px}
+  .dPad button{width:48px;height:48px}.dPad .dJump{height:48px}
+}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
@@ -137,9 +210,10 @@ body.driving header,body.driving .sheet,body.driving .dock,body.driving .status,
   <div><h1>THE GARAGE</h1><p>Type a part. Get a 3D model you can spin, take apart and 3D print.</p></div>
 </header>
 
-<aside class="sheet glass" id="sheet" aria-live="polite">
+<aside class="sheet glass empty" id="sheet" aria-live="polite">
   <div><span class="tag">PART SHEET</span> <span class="src off" id="src">EMPTY BAY</span></div>
   <h2 id="pName">Nothing on the bench</h2>
+  <button class="sheetMore" id="sheetMore" aria-expanded="false" type="button">DETAILS &#9650;</button>
   <p class="desc" id="pDesc">Type a part below, or tap an example.</p>
   <div class="specs">
     <div><span>SIZE (MM)</span><b id="sSize">–</b></div>
@@ -156,7 +230,7 @@ body.driving header,body.driving .sheet,body.driving .dock,body.driving .status,
   <button class="driveBtn" id="driveBtn" disabled>TEST DRIVE &#9654;</button>
   <div class="dl"><button id="dlStl" disabled>DOWNLOAD STL</button><button class="alt" id="dlJson" disabled>SPEC</button></div>
   <p class="hint">STL files open in any 3D-printer slicer (Cura, PrusaSlicer, Bambu). Sizes are in millimetres.</p>
-  <div><span class="tag">PARTS LIST</span></div>
+  <div class="plTag"><span class="tag">PARTS LIST</span></div>
   <ul class="plist" id="plist"><li class="empty">The parts will be listed here.</li></ul>
 </aside>
 
@@ -230,12 +304,24 @@ scene.add(dust);
 const spinner = new THREE.Group(); scene.add(spinner); // turns on the turntable
 let model = null; // the current part (a Group inside spinner)
 
+const PHONE = () => innerWidth <= 820 || innerHeight <= 500;
+// on phones, measure the free space between the title, the part strip and the prompt bar
+function openArea() {
+  const w = innerWidth, h = innerHeight, sheet = document.getElementById("sheet"), dock = document.querySelector(".dock"), hd = document.querySelector("header");
+  const sr = sheet && getComputedStyle(sheet).display !== "none" && !sheet.classList.contains("open") ? sheet.getBoundingClientRect() : null;
+  let left = 0, right = w, top = hd.getBoundingClientRect().bottom + 6, bottom = dock.getBoundingClientRect().top - 6;
+  if (sr) { if (sr.top < h / 2 && sr.left > w / 2) right = sr.left - 6; else bottom = Math.min(bottom, sr.top - 6); }
+  return { ox: w / 2 - (left + right) / 2, oy: h / 2 - (top + bottom) / 2, useW: Math.max(120, right - left - 16), useH: Math.max(100, bottom - top - 10) };
+}
 function resize() { // keep the part centred in the open space (left of the part sheet, above the prompt bar)
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
+  const dock = document.querySelector(".dock"); if (dock) document.documentElement.style.setProperty("--dockH", (dock.offsetHeight + 16) + "px");
+  if (PHONE()) { const a = openArea(); camera.setViewOffset(w, h, a.ox, a.oy, w, h); camera.updateProjectionMatrix(); return; }
   const sheet = document.getElementById("sheet"), wide = w > 820, ox = wide && sheet ? (sheet.offsetWidth + 16) / 2 : 0, oy = wide ? 46 : 70;
   camera.setViewOffset(w, h, ox, oy, w, h); camera.updateProjectionMatrix();
 }
 addEventListener("resize", resize); resize();
+document.getElementById("sheetMore").addEventListener("click", () => { const sh = document.getElementById("sheet"), o = sh.classList.toggle("open"); const b = document.getElementById("sheetMore"); b.innerHTML = o ? "CLOSE &#9660;" : "DETAILS &#9650;"; b.setAttribute("aria-expanded", String(o)); if (!o) sh.scrollTop = 0; });
 addEventListener("resize", () => { if (DRIVE) DRIVE.resize(); });
 
 /* ---------- materials ---------- */
@@ -441,10 +527,11 @@ function frame(spec, size, center, instant, zoomOut) { // move the camera so the
   lastFrame = { spec, size, center };
   // fit inside the open area only: below the title, above the prompt bar, left of the part sheet
   const W = innerWidth, Hh = innerHeight, sheet = document.getElementById("sheet"), wide = W > 820;
-  const useW = Math.max(200, W - (wide && sheet ? sheet.offsetWidth + 40 : 24)), useH = Math.max(200, Hh - (wide ? 250 : 300));
+  let useW = Math.max(200, W - (wide && sheet ? sheet.offsetWidth + 40 : 24)), useH = Math.max(200, Hh - (wide ? 250 : 300));
+  if (PHONE()) { resize(); const a = openArea(); useW = a.useW; useH = a.useH; }
   const r = Math.sqrt(size.x * size.x + size.y * size.y + size.z * size.z) / 2, t0 = Math.tan((camera.fov * DEG) / 2);
   const vf = 2 * Math.atan(t0 * useH / Hh), hf = 2 * Math.atan(t0 * (W / Hh) * useW / W);
-  const dist = Math.max(r / Math.sin(vf / 2), r / Math.sin(hf / 2)) * 1.0 * (zoomOut ? 1.6 : 1);
+  const dist = Math.max(r / Math.sin(vf / 2), r / Math.sin(hf / 2)) * (PHONE() ? (innerWidth < innerHeight ? 1.6 : 1.25) : 1.0) * (zoomOut ? 1.6 : 1);
   const dir = new THREE.Vector3(.72, .48, .95).normalize();
   camTween = { t: instant || reduced ? 1 : 0, from: camera.position.clone(), to: center.clone().add(dir.multiplyScalar(dist)), tf: controls.target.clone(), tt: center.clone() };
 }
@@ -489,7 +576,7 @@ function showSheet(spec, source, size) {
   $("plist").querySelectorAll("li").forEach((li) => { li.onmouseenter = () => (hoverIdx = +li.dataset.i); li.onmouseleave = () => (hoverIdx = -1); });
   $("dlStl").disabled = false; $("dlJson").disabled = false;
   const kd = kindOf(spec.template); $("driveBtn").disabled = false; $("driveBtn").innerHTML = ({ ground: "TEST DRIVE", bike: "TEST RIDE", roll: "ROLL IT", hover: "HOVER RIDE", water: "TAKE IT SAILING", plane: "TEST FLIGHT", heli: "TEST FLIGHT", rocket: "LAUNCH IT" }[kd] || "TEST DRIVE") + " &#9654;";
-  $("emptyHint").classList.add("off");
+  $("emptyHint").classList.add("off"); $("sheet").classList.remove("empty");
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -531,7 +618,7 @@ async function build(prompt) {
   clearInterval(tick); $("status").classList.remove("on");
   spec.assemblyRotation = spec.assemblyRotation || [0, 0, 0]; spec.parts.forEach((p) => { p.position = p.position || [0, 0, 0]; p.rotation = p.rotation || [0, 0, 0]; });
   SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false");
-  const { size, center } = buildModel(spec); frame(spec, size, center); showSheet(spec, source, size);
+  const { size, center } = buildModel(spec); showSheet(spec, source, size); frame(spec, size, center);
   buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
   try { window.SSZ_MEM && SSZ_MEM.log("garage", "build", { name: spec.name }, "built a " + spec.name + " in the Garage (asked for \"" + prompt.slice(0, 40) + "\")"); } catch (e) {}
   if (source === "gemini") toast((reviewed ? "Designed and double-checked by Gemini: " : "Designed by Gemini: ") + spec.name, true);
@@ -546,7 +633,7 @@ $("chips").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { audio()
 function quick(name) { // examples load instantly from the templates (no waiting during a demo)
   const tid = pickTemplate(name), lib = tid ? null : findInLibrary(name); if ((!tid && !lib) || busy) return build(name);
   const spec = tid ? makeFromTemplate(tid, PRESETS[name] || {}) : JSON.parse(JSON.stringify(lib)); SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false"); $("prompt").value = name;
-  const { size, center } = buildModel(spec); frame(spec, size, center); showSheet(spec, tid ? "template" : "library", size); buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
+  const { size, center } = buildModel(spec); showSheet(spec, tid ? "template" : "library", size); frame(spec, size, center); buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
 }
 
 /* ---------- tools ---------- */

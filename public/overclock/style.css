@@ -651,3 +651,76 @@ body { padding: 10px max(12px, env(safe-area-inset-right, 0px)) 12px max(12px, e
 /* glow: a blurred bright copy of the battle screen laid over it, so lasers, beams, explosions and eyes bloom */
 #gameBloom { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; filter: brightness(.6) contrast(2.8) saturate(1.8) blur(6px); mix-blend-mode: screen; opacity: .7; z-index: 1; }
 html.day #gameBloom { opacity: .25; }
+
+/* ===================== PHONE MODE =====================
+   The arena fills the screen. Landscape: ▲▼ on the left, attacks on the right.
+   Portrait: arena on top, ▲▼ and the attacks side by side under it. Health is drawn on the fighters. */
+.phOnly { display: none; }
+html.phone, html.phone body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+html.phone body { padding: max(4px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) max(4px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px)); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html.phone button { touch-action: manipulation; }
+html.phone .wrap { display: block; max-width: none; height: 100%; }
+html.phone .brain { display: none !important; }
+html.phone .left { display: grid; width: 100%; max-width: none; height: 100%; gap: 6px; min-height: 0; }
+html.phone .deck, html.phone .comboBar { display: contents; }
+html.phone .cbtn, html.phone .cdtrack, html.phone .gear { display: none; }
+html.phone .phOnly { display: inline-flex; align-items: center; }
+/* slim top bar: phase, pause, station, music */
+html.phone .hud { grid-area: hud; flex-wrap: nowrap; gap: 6px; padding: 4px 6px; min-width: 0; overflow: hidden; }
+html.phone .hud h1, html.phone .hud .meter, html.phone #setBtn, html.phone #fsBtn, html.phone #dayBtn, html.phone #brainBtn { display: none; }
+html.phone .hud .phase { margin-right: auto; font-size: 18px; }
+html.phone .hudBtn { min-height: 34px; font-size: 11px; padding: 3px 8px; }
+html.phone .screen { grid-area: screen; justify-self: center; align-self: center; margin: 0; }
+/* the arrows */
+html.phone .lanes { grid-area: lanes; flex-direction: column; gap: 6px; }
+html.phone .lane { width: 100%; min-width: 64px; font-size: 26px; min-height: 0; flex: 1; }
+html.phone .lane small { display: none; }
+html.phone .lane.tap, html.phone .atk.tap { transform: translateY(3px); filter: brightness(1.35); }
+/* the attacks */
+html.phone .attacks { grid-area: attacks; gap: 6px; min-height: 0; }
+html.phone .atk { padding: 4px 4px 3px; gap: 1px; min-height: 0; justify-content: center; }
+html.phone .atk canvas { width: 26px; height: 26px; }
+html.phone .atk b { font-size: 13px; }
+html.phone .atk small { display: none; }
+html.phone .atk.s small { display: block; font-size: 12px; }
+html.phone .atk .tag { font-size: 9px; padding: 2px 3px; }
+/* landscape */
+html.phone.land .left { grid-template: "hud hud hud" auto "lanes screen attacks" minmax(0, 1fr) / 70px minmax(0, 1fr) 96px; }
+html.phone.land .attacks { grid-template-columns: 1fr; grid-auto-rows: 1fr; }
+/* portrait */
+html.phone.port .left { grid-template: "hud hud" auto "screen screen" auto "lanes attacks" minmax(0, 1fr) "tip tip" auto / 84px minmax(0, 1fr); }
+html.phone.port .attacks { grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; }
+html.phone.port .lane { font-size: 32px; }
+html.phone.port .atk canvas { width: 34px; height: 34px; }
+html.phone.port .atk b { font-size: 15px; }
+html.phone .phTip { grid-area: tip; display: none; margin: 0; text-align: center; font-family: var(--crt); font-size: 16px; color: var(--dim); }
+html.phone.port .phTip { display: block; }
+/* the talking boxes over the arena: smaller so they don't cover the fight */
+html.phone .coach { font-size: 11px; padding: 4px 7px; max-width: 60%; border-width: 2px; }
+html.phone .taunt { font-size: 14px; padding: 3px 6px; max-width: 58%; border-width: 2px; }
+html.phone .pilot { font-size: 11px; padding: 3px 6px; max-width: 52%; border-width: 2px; }
+html.phone .taunt .who, html.phone .pilot .who { font-size: 8px; }
+html.phone .banner { font-size: 18px; }
+html.phone .count { font-size: 64px; }
+html.phone .demoCap { font-size: 12px; }
+/* ZERO's button stays out of the way during a fight */
+html.phone.fighting .zLaunch { display: none; }
+/* lobby and cards on a small screen */
+html.phone .lbHint, html.phone .lbKeys { display: none; }
+html.phone .ov { padding: 8px; }
+html.phone .card { padding: 14px; gap: 8px; }
+@media (max-height: 520px) {
+  .lbEyebrow, .lbTag, .lbAi, .lbSky, .lbKeys, .lbHint { display: none !important; }
+  .lbTitle { font-size: clamp(34px, 16vh, 70px) !important; }
+  .lbFighter img { max-height: 22vh !important; }
+  .lbFighter small { display: none; }
+  .lbInner { gap: 6px !important; padding-block: 6px; }
+  .lbPlay { padding: 4px 30px 2px !important; font-size: 26px !important; }
+  .lbArena { gap: 10px !important; }
+}
+html.phone.port .taunt { font-size: 12px; max-width: 50%; line-height: 1; }
+html.phone.port .coach { font-size: 10px; max-width: 54%; }
+html.phone.land .atk.s small { display: none; }
+html.phone .taunt::after { display: none; }
+html.phone .lbAi{display:none}
+@media (max-height:520px){.lobby{align-items:flex-start}.lbInner{padding-bottom:16px}}

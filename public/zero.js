@@ -91,8 +91,17 @@
 .zForm button{background:#ffd43b;color:#050410;border:3px solid #050410;font-family:"Pixelify Sans",monospace;font-weight:700;font-size:16px;padding:0 14px;cursor:pointer}
 .zForm button:disabled{opacity:.5;cursor:default}
 body.driving .zLaunch,body.driving .zPanel{display:none}
-@media (max-width:1180px){.zOnStation.zLaunch{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 132px)}}
-@media (max-width:640px){.zLaunch .zTxt{display:none}.zPanel{height:calc(100vh - 80px)}}
+@media (max-width:1180px){.zOnStation.zLaunch{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 64px)}}
+/* phones: ZERO becomes a small face tab on the right edge, out of the way of every room's controls */
+@media (max-width:760px),(max-height:500px){
+  .zLaunch,.zOnStation.zLaunch{top:42%;bottom:auto;right:0;padding:5px 6px 5px 5px;gap:0;border-right:0;box-shadow:inset -3px -3px 0 #0006,0 4px 0 #050410;opacity:.92}
+  .zLaunch:hover,.zLaunch:focus-visible{transform:none}
+  .zLaunch .zTxt,.zLaunch .zPing{display:none}
+  .zPanel{left:max(6px,env(safe-area-inset-left,0px));right:max(6px,env(safe-area-inset-right,0px));bottom:max(6px,env(safe-area-inset-bottom,0px));width:auto;height:min(560px,calc(100dvh - 70px))}
+  .zMsg{font-size:18px}
+}
+@media (max-height:500px){.zPanel{height:calc(100dvh - 12px)}.zChips{display:none}.zHead{padding:5px 10px}}
+.zLaunch,.zPanel,.zForm button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 `;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
   const wrap = document.createElement("div");
@@ -152,11 +161,11 @@ body.driving .zLaunch,body.driving .zPanel{display:none}
     const b = bubble("zero", ""); let i = 0;
     const step = () => { i = Math.min(reply.length, i + 3); b.textContent = reply.slice(0, i); log.scrollTop = log.scrollHeight;
       if (i < reply.length) setTimeout(step, 14);
-      else { busy = false; send.disabled = false; L.classList.remove("zThinking"); inp.focus({ preventScroll: true });
+      else { busy = false; send.disabled = false; L.classList.remove("zThinking"); (matchMedia("(pointer: coarse)").matches || inp.focus({ preventScroll: true }));
         if (action && HREF[action.go]) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = action.build ? "BUILD “" + action.build.toUpperCase().slice(0, 30) + "” ▶" : action.place ? "SHOW ME THE SKY OVER " + action.place.toUpperCase().slice(0, 24) + " ▶" : "TAKE ME TO " + ({ station: "THE DECK", overclock: "OVERCLOCK", garage: "THE GARAGE", lounge: "THE LOUNGE", sky: "THE STAR MAP", radio: "THE RADIO" }[action.go]) + " ▶"; go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => { if (document.body.contains(go)) doAction(action); }, 1600); } } };
     step();
   }
-  function open(o) { P.hidden = !o; L.hidden = o; L.setAttribute("aria-expanded", String(o)); if (o) { render(); setTimeout(() => inp.focus({ preventScroll: true }), 60); const ping = L.querySelector(".zPing"); if (ping) ping.remove(); } else L.focus({ preventScroll: true }); }
+  function open(o) { P.hidden = !o; L.hidden = o; L.setAttribute("aria-expanded", String(o)); if (o) { render(); setTimeout(() => (matchMedia("(pointer: coarse)").matches || inp.focus({ preventScroll: true })), 60); const ping = L.querySelector(".zPing"); if (ping) ping.remove(); } else L.focus({ preventScroll: true }); }
   L.onclick = () => open(true); $("zClose").onclick = () => open(false);
   $("zForget").onclick = () => { MEM.clear(); msgs = []; saveChat(); render(); bubble("zero", "Memory wiped. Who are you again?"); };
   $("zForm").onsubmit = (e) => { e.preventDefault(); ask(inp.value); };

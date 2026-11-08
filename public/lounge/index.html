@@ -57,6 +57,24 @@ canvas#t{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 .go{background:var(--gold);color:#140f02;padding:12px 28px;font-family:var(--sk);font-size:18px}
 .rules{text-align:left;font-family:var(--crt);font-size:18px;color:var(--dim);margin-top:12px;line-height:1.1}
 .rules b{color:var(--text);font-weight:400}
+/* phones */
+.ov{overflow-y:auto;align-items:flex-start}.ov > .card{margin:auto}
+button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media (max-width:600px),(max-height:500px){
+  .card{padding:12px 12px}
+  .card h1{font-size:22px}
+  .card p{font-size:17px;margin:4px 0 8px}
+  .modes{gap:8px;margin:6px 0}.mode{padding:8px 6px}.mode b{font-size:13px;margin-top:4px}.mode small{font-size:15px}
+  .mode canvas{width:72px;height:auto}
+  .seg{gap:6px;margin:4px 0 8px}.seg button{padding:6px 8px;font-size:11px}
+  .go{padding:9px 22px;font-size:15px}
+  .rules{font-size:15px;margin-top:8px}
+  header{padding:6px 8px!important;gap:8px!important}
+  .hdrBtns{gap:4px}.hdrBtns button{padding:5px 7px;font-size:9px}
+  #msg{white-space:normal;font-size:16px;text-align:center;line-height:1.05;padding:5px 10px;width:max-content;max-width:92vw}
+  .power{width:16px;right:6px;top:auto;bottom:90px;transform:none;height:min(30vh,220px)}
+}
+@media (max-height:500px){.rules{display:none}.card p{display:none}.modes{grid-template-columns:1fr 1fr}.mode canvas{width:56px}.board{top:44px}.pl{padding:2px 6px}.pl .sc{font-size:16px}.pl .grp{font-size:14px;min-height:14px}.mid{font-size:14px}.mid small.read{font-size:12px}#msg{bottom:6px;font-size:15px;padding:3px 10px}}
 @media (max-width:760px){.pl{min-width:0;padding:5px 8px}.pl b{font-size:11px}.mid{min-width:70px;font-size:16px}.hint{display:none}#msg{bottom:14px;font-size:18px}.board{top:56px}.neon small{display:none}}
 </style>
 </head>
@@ -227,7 +245,7 @@ function learn(wasCpu,potted,fouled,s){
 }
 function aiRead(){const r=Math.round(playerRate()*100),style=PROF.pow>0.72?"hard hitter":PROF.pow<0.4?"soft touch":"steady pace",reach=PROF.long>0.5?", loves long pots":PROF.long<0.2?", plays it close":"";
   return "AI read: you pot ~"+r+"% · "+style+reach}
-function newGame(){
+function newGame(){setTimeout(fit,60);
   setupTable(mode);if(mode==="8ball")rackPool();else rackSnooker();
   G={mode,opp,cur:0,state:"place",breakShot:true,players:[{name:opp==="2p"?"PLAYER 1":"YOU",cpu:false,group:null,score:0},{name:opp==="2p"?"PLAYER 2":"CPU · "+(opp==="pro"?"PRO":opp==="easy"?"EASY":"ADAPTIVE"),cpu:opp!=="2p",group:null,score:0}],
     place:mode==="8ball"?"kitchen":"D",onColour:false,aim:0,power:0.55,charging:null,over:false,cpuPlan:null,call:null};
@@ -345,9 +363,13 @@ function cpuTurn(){
 }
 
 /* ===================== drawing ===================== */
-let scale=1,ox=0,oy=0,dpr=1;const F=58;
-function fit(){dpr=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;const top=innerWidth<760?120:140,bot=innerWidth<760?60:90;
+let scale=1,ox=0,oy=0,dpr=1,rot=false;const F=58;
+// phones held upright get the table turned lengthwise down the screen (rot), so it fills the phone
+function fit(){dpr=Math.min(2,devicePixelRatio||1);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;const top=innerWidth<760?(innerHeight<500?84:120):140,bot=innerWidth<760?60:(innerHeight<500?40:90);
+  rot=innerHeight>innerWidth*1.15;
+  if(rot){const bd=document.getElementById("board"),bb=bd&&bd.getBoundingClientRect().bottom;const top=Math.max(110,(bb||100)+8),bot=Math.max(54,innerHeight-((document.getElementById("msg")||{getBoundingClientRect:()=>({top:innerHeight-54})}).getBoundingClientRect().top)+6);scale=Math.min((innerWidth-34)/(H+2*F),(innerHeight-top-bot)/(W+2*F));ox=(innerWidth-(H+2*F)*scale)/2+F*scale+H*scale;oy=top+((innerHeight-top-bot)-(W+2*F)*scale)/2+F*scale;return}
   scale=Math.min((innerWidth-60)/(W+2*F),(innerHeight-top-bot)/(H+2*F));ox=(innerWidth-(W+2*F)*scale)/2+F*scale;oy=top+((innerHeight-top-bot)-(H+2*F)*scale)/2+F*scale}
+function tableXf(){if(rot)g.setTransform(0,scale*dpr,-scale*dpr,0,ox*dpr,oy*dpr);else g.setTransform(scale*dpr,0,0,scale*dpr,ox*dpr,oy*dpr)}
 addEventListener("resize",fit);
 function rr(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 function drawTable(){
@@ -433,7 +455,7 @@ function frame(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
     if(G.cpuPlan&&G.state==="aim"){const p=G.cpuPlan;p.t+=dt/1.1;let d=p.to-p.from;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;G.aim=p.from+d*Math.min(1,p.t/0.7*(2-Math.min(1,p.t/0.7)));
       if(p.t>=1){G.cpuPlan=null;G.aim=p.to;shoot(p.to,p.power)}}
     floatStep(dt,now/1000);
-    g.setTransform(scale*dpr,0,0,scale*dpr,ox*dpr,oy*dpr);drawTable();
+    tableXf();drawTable();
     for(const b of balls){if(b.potted){if(b.potAt&&b.potAt.t<1){b.potAt.t+=dt*4;const k=b.potAt.t;drawBall(b,b.potAt.fx+(b.potAt.x-b.potAt.fx)*k,b.potAt.fy+(b.potAt.y-b.potAt.fy)*k,R*(1-k*0.5),1-k)}continue}
       if(b.cue&&G.state==="place"&&!G.players[G.cur].cpu){const ok=canPlace(b.x,b.y);g.strokeStyle=ok?"rgba(99,224,139,.9)":"rgba(255,79,94,.9)";g.lineWidth=2;g.beginPath();g.arc(b.x,b.y,R+5,0,7);g.stroke()}
       drawBall(b,b.x,b.y,R)}
@@ -442,12 +464,12 @@ function frame(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
       if(on){g.fillStyle="#121212";g.beginPath();g.arc(p.x,p.y-p.r-24,11,0,7);g.fill();g.fillStyle="#fff";g.font="bold 12px Arial";g.textAlign="center";g.textBaseline="middle";g.fillText("8",p.x,p.y-p.r-23)}})}
     if(G.state==="place"&&!G.players[G.cur].cpu&&G.place!=="anywhere"){g.fillStyle="rgba(111,227,255,.07)";if(G.place==="kitchen")g.fillRect(0,0,W*0.25,H);else{g.beginPath();g.moveTo(W*0.2065,H/2);g.arc(W*0.2065,H/2,W*0.0818,Math.PI/2,Math.PI*1.5);g.fill()}}
   }
-  else{floatStep(dt,now/1000);g.setTransform(scale*dpr,0,0,scale*dpr,ox*dpr,oy*dpr);drawTable();for(const b of balls)if(!b.potted)drawBall(b,b.x,b.y,R)}
+  else{floatStep(dt,now/1000);tableXf();drawTable();for(const b of balls)if(!b.potted)drawBall(b,b.x,b.y,R)}
   $("pw").style.height=((G&&G.charging?G.charging.p:G&&G.cpuPlan?G.cpuPlan.power:G?G.power:0)*100)+"%";
   requestAnimationFrame(frame)}
 
 /* ===================== input ===================== */
-function toTable(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left-ox)/scale,y:(e.clientY-r.top-oy)/scale}}
+function toTable(e){const r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;return rot?{x:(sy-oy)/scale,y:(ox-sx)/scale}:{x:(sx-ox)/scale,y:(sy-oy)/scale}}
 const human=()=>G&&!G.over&&!G.players[G.cur].cpu;
 cv.addEventListener("pointermove",(e)=>{if(!human())return;const p=toTable(e),c=cueBall();
   if(G.state==="place"){c.x=Math.max(R,Math.min(W-R,p.x));c.y=Math.max(R,Math.min(H-R,p.y));return}

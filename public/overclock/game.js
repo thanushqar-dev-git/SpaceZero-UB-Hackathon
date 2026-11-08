@@ -847,6 +847,12 @@
   ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => aL.addEventListener(ev, stopCharge));
   aL.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); }); $("aM").onclick = () => fire("M"); $("aE").onclick = () => fire("E"); [0, 1, 2].forEach((i) => ($("cb" + i).onclick = () => useCombo(i))); $("gear").onclick = () => openLoadout(true); $("aS").onclick = activateShield;
   $("up").onclick = () => move(-1); $("down").onclick = () => move(1);
+  // on touch screens the arrows and attacks react the moment your finger lands (no tap delay)
+  [["up", () => move(-1)], ["down", () => move(1)], ["aM", () => fire("M")], ["aE", () => fire("E")]].forEach(([id, fn]) => {
+    const el = $(id); let skip = 0;
+    el.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") return; e.preventDefault(); skip = performance.now(); fn(); el.classList.add("tap"); setTimeout(() => el.classList.remove("tap"), 120); });
+    el.addEventListener("click", (e) => { if (performance.now() - skip < 700) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  });
   cv.addEventListener("pointerdown", (e) => { // tap a lane on the screen to fly there
     if (!S || S.mode !== "play" || (DEMO.on && DEMO.auto)) return;
     const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * H, to = [0, 1, 2].sort((a, b) => Math.abs(LANES[a] - y) - Math.abs(LANES[b] - y))[0];
@@ -1535,9 +1541,35 @@
       g.fillStyle = "#fff"; g.fillRect(W - w + 1, 8, 5, 3); g.fillStyle = COL[ex.m]; g.fillRect(W - w + 3, 8, 2, 3); // tiny eye
       g.fillStyle = COL[ex.m]; g.fillText(txt, W - 10, 13); g.textAlign = "left";
     }
+    drawHealth();
     // boss death
     drawEnding();
     drawIntro();
+  }
+  // health bars that sit right on the fighters (a white "ghost" shows the damage you just did, then drains)
+  var HPG = { you: 1, boss: 1 };
+  function hpBar(x, y, w, h, frac, ghost, col, low) {
+    g.fillStyle = "#050410"; g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    g.fillStyle = "#2a2745"; g.fillRect(x, y, w, h);
+    g.fillStyle = "#ffffff"; g.fillRect(x, y, Math.round(w * ghost), h);
+    g.fillStyle = low && Math.floor(performance.now() / 180) % 2 ? "#ff4f5e" : col; g.fillRect(x, y, Math.round(w * frac), h);
+    g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x, y, Math.round(w * frac), 1);
+  }
+  function drawHealth() {
+    if (!S || DEMO.on && !S.mode || !(S.mode === "play" || S.mode === "intro" && S.introLive || S.mode === "pause")) return;
+    const yf = Math.max(0, Math.min(1, S.you / 100)), bf = Math.max(0, Math.min(1, S.boss / MAXB));
+    HPG.you = Math.max(yf, HPG.you - 0.006); HPG.boss = Math.max(bf, HPG.boss - 0.004);
+    if (HPG.you < yf) HPG.you = yf; if (HPG.boss < bf) HPG.boss = bf;
+    g.font = "bold 8px Silkscreen, monospace"; g.textBaseline = "alphabetic";
+    // drone: a small bar floating just above it, with the number beside it
+    const dy = Math.round(S.laneY) - 19, dx = DX - 6;
+    hpBar(dx, dy, 28, 3, yf, HPG.you, yf > .5 ? "#63e08b" : yf > .3 ? "#ffd43b" : "#ff4f5e", yf <= .3);
+    g.textAlign = "left"; g.fillStyle = "#050410"; g.fillText(String(Math.max(0, Math.round(S.you))), dx + 32, dy + 5); g.fillStyle = "#f1ecdc"; g.fillText(String(Math.max(0, Math.round(S.you))), dx + 31, dy + 4);
+    // boss: a wider bar over its head with its name
+    const bob = Math.round(Math.sin(S.t * 2) * 2), bx = BX + 10, by = BY + bob - 9, bw = BOSS.width * BS - 20;
+    hpBar(bx, by, bw, 4, bf, HPG.boss, "#b07cff", false);
+    g.textAlign = "right"; g.fillStyle = "#050410"; g.fillText(BN() + " " + Math.max(0, Math.ceil(S.boss)), bx + bw + 1, by - 2); g.fillStyle = "#ff9ad5"; g.fillText(BN() + " " + Math.max(0, Math.ceil(S.boss)), bx + bw, by - 3);
+    g.textAlign = "left";
   }
 
   /* ===================== UI ===================== */
@@ -1993,7 +2025,7 @@
     requestAnimationFrame(step);
   }
   function begin() {
-    audio(); MUSIC.step = 0; $("ov").hidden = true; $("lobby").hidden = true; reset(); applyHangar();
+    audio(); MUSIC.step = 0; $("ov").hidden = true; $("lobby").hidden = true; reset(); applyHangar(); HPG.you = HPG.boss = 1;
     S.mode = "intro"; S.intro = { t: 0, said: -1 };
     warp(() => { S.intro.t = 0; S.introLive = true; tone(55, .9, "sawtooth", .08); });
   }
@@ -2072,12 +2104,36 @@
   }
 
   // Keep the whole game (health bars, screen, controls) inside the window: measure everything except the screen
+  // PHONE MODE: the arena fills the screen, arrows on one side, attacks on the other, health on the fighters
+  const R = document.documentElement;
+  const isPhone = () => (matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) <= 620) || innerWidth <= 600 || (innerHeight <= 460 && innerWidth <= 1000);
+  (function phoneBits() {
+    const hud = document.querySelector(".hud"), pb = document.createElement("button");
+    pb.className = "btn2 px hudBtn phOnly"; pb.id = "phPause"; pb.textContent = "\u275A\u275A PAUSE"; pb.setAttribute("aria-label", "Pause and loadout");
+    pb.onclick = () => { if (S && S.mode === "play") openLoadout(true); };
+    hud.insertBefore(pb, hud.querySelector("#musicBtn"));
+    const tip = document.createElement("p"); tip.className = "phTip phOnly"; tip.textContent = "Tip: turn your phone sideways for a bigger arena.";
+    document.querySelector(".left").appendChild(tip);
+  })();
+  setInterval(() => { R.classList.toggle("fighting", !!(S && /intro|play|pause|win|lose/.test(S.mode) && $("lobby").hidden)); }, 250);
   function fitScreen() {
+    const ph = isPhone(), land = innerWidth > innerHeight;
+    R.classList.toggle("phone", ph); R.classList.toggle("land", ph && land); R.classList.toggle("port", ph && !land);
+    const scr = document.querySelector(".screen");
+    if (ph) {
+      const l = document.querySelector(".left"), hud = l.querySelector(".hud"), gap = 6;
+      let w, h;
+      if (land) { w = l.clientWidth - $("up").parentNode.offsetWidth - document.querySelector(".attacks").offsetWidth - gap * 2; h = l.clientHeight - hud.offsetHeight - gap; }
+      else { w = l.clientWidth; h = Math.max(120, l.clientHeight - hud.offsetHeight - 210); }
+      scr.style.width = Math.floor(Math.max(160, Math.min(w, h * 16 / 9))) + "px";
+      return;
+    }
+    scr.style.width = "";
     const l = document.querySelector(".left"), hud = l.querySelector(".hud"), deck = l.querySelector(".deck");
     const used = hud.offsetHeight + deck.offsetHeight + 24 + 22 + 16;
     document.documentElement.style.setProperty("--chrome", used + "px");
   }
-  addEventListener("resize", fitScreen);
+  addEventListener("resize", fitScreen); addEventListener("orientationchange", () => setTimeout(fitScreen, 250));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitScreen);
   setTimeout(fitScreen, 0);
 
