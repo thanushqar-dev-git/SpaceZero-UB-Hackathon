@@ -1334,6 +1334,7 @@
   }
 
   /* ===================== LOOP ===================== */
+  const bloomEl = document.getElementById("gameBloom"), bloomG = bloomEl ? bloomEl.getContext("2d") : null;
   let lastT = performance.now();
   let hitStop = 0;
   function freeze(sec) { if (!STILL) hitStop = Math.max(hitStop, sec); } // tiny pause on big hits makes them land harder
@@ -1344,6 +1345,7 @@
     else if (S && S.ending) updateEnding(dt);
     else if (S && S.mode === "intro") updateIntro(dt);
     draw(dt);
+    if (bloomG) { bloomG.clearRect(0, 0, W, H); bloomG.drawImage(cv, 0, 0); } // glow layer (blurred in CSS)
     requestAnimationFrame(frame);
   }
   function update(dt) {

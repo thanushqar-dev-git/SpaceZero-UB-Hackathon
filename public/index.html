@@ -34,6 +34,7 @@ h1 em{font-style:normal;color:var(--text)}
 
 .scene{position:relative;width:min(100%,calc((100svh - 300px) * 16 / 9));min-width:min(100%,560px);margin:0 auto;aspect-ratio:16/9;background:#000;overflow:hidden}
 .scene canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.scene canvas.bloom{pointer-events:none;image-rendering:auto;filter:brightness(.62) contrast(2.6) saturate(1.7) blur(7px);mix-blend-mode:screen;opacity:.62}
 .spot{position:absolute;background:transparent;border:0;padding:0;border-radius:6px}
 .spot:focus-visible{outline:3px dashed var(--emp);outline-offset:-3px}
 .sign{position:absolute;transform:translate(-50%,-100%);pointer-events:none;text-align:center;white-space:nowrap;
@@ -119,6 +120,7 @@ header .how{display:none}
 .hud{position:fixed}.sndPanel{position:absolute;right:0;top:calc(100% + 8px);width:250px;display:flex;flex-direction:column;gap:8px;padding:12px;background:rgba(14,13,30,.95);border:2px solid #ffffff2a;backdrop-filter:blur(8px);z-index:8;text-shadow:none}
 .sndPanel label{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:8px;font-family:var(--crt);font-size:18px}
 .sndPanel input{width:100%;accent-color:var(--emp)}
+.sndPanel[hidden]{display:none}
 .sndPanel small{font-family:var(--crt);font-size:14px;color:var(--dim);line-height:1.1}
 .rooms{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:6;display:flex;gap:10px;grid-template-columns:none}
 .room{display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;background:rgba(28,26,51,.82);backdrop-filter:blur(8px);border-width:3px;box-shadow:0 4px 0 var(--edge)}
@@ -160,6 +162,7 @@ footer{display:none}
   </div>
   <div class="scene px" id="scene">
     <canvas id="c" width="320" height="180" aria-label="The observation deck of the space station: a battle console on the left, a big window showing the real sky in the middle and a telescope on the right" role="img"></canvas>
+    <canvas class="bloom" id="bloom" width="320" height="180" aria-hidden="true"></canvas>
     <button class="spot" data-room="console" aria-label="Battle console: play OVERCLOCK"></button>
     <button class="spot" data-room="window" aria-label="Observation window: open the star map"></button>
     <button class="spot" data-room="window" data-box="214,82,292,154" aria-label="Telescope: look at the real sky"></button>
@@ -310,6 +313,39 @@ function drawWindow(t){
   for(let i=0;i<8;i++){const a=i/8*Math.PI*2+Math.PI/8;const bx=Math.round(WX+Math.cos(a)*(WR+3)),by=Math.round(WY+Math.sin(a)*(WR+3));R(bx-1,by-1,2,2,C.dim);R(bx,by,1,1,C.edge)}
 }
 const winCanvas=document.createElement("canvas");winCanvas.width=winCanvas.height=WR*2+1;
+/* HD porthole: the pixel room stays pixel art, but the view out of the window is drawn at full screen resolution */
+const HQ=4,EN=(WR*2+1)*HQ,earthHi=document.createElement("canvas");earthHi.width=earthHi.height=EN;const ehx=earthHi.getContext("2d"),ehImg=ehx.createImageData(EN,EN);let ehN=0;
+const winHi=document.createElement("canvas"),whx=winHi.getContext("2d"),skyHi={az:180,alt:52,fov:78,pan:0,labels:false,starScale:1};
+function genEarthHi(t){ // same planet as the pixel version, 4x the detail plus an extra layer of fine noise
+  const d=ehImg.data,rot=t*0.012,y0=Math.max(0,Math.floor((EARTH_CY-EARTH_R-5)*HQ));
+  for(let y=y0;y<EN;y++)for(let x=0;x<EN;x++){const o=(y*EN+x)*4,lx=x/HQ,ly=y/HQ,ex=lx-WR,ey=ly-EARTH_CY,er=ex*ex+ey*ey,R1=EARTH_R+5;
+    if(er>R1*R1){d[o+3]=0;continue}
+    if(er>EARTH_R*EARTH_R){const k=Math.max(0,1-(Math.sqrt(er)-EARTH_R)/5);d[o]=70;d[o+1]=150;d[o+2]=255;d[o+3]=Math.round(170*k*k);continue}
+    const nz=Math.sqrt(EARTH_R*EARTH_R-er)/EARTH_R,nx=ex/EARTH_R,ny=ey/EARTH_R,lon=Math.atan2(nx,nz)+rot,lat=Math.asin(ny),u=((lon/(Math.PI*2))%1+1)%1;
+    const land=fbm(u*16,(lat+1.6)*3.2)+vnoise(u*64,(lat+1.6)*13)*0.06,cloud=fbm(((lon*1.15+t*0.004)/(Math.PI*2)%1+1)%1*22+7,(lat+1.6)*5)+vnoise(u*90,(lat+1.6)*20)*0.05;
+    const light=Math.max(0,nx*-0.55+ny*-0.35+nz*0.76),sh=0.18+0.82*light;let r,gg,b;
+    if(land>0.56){const h=Math.min(1,(land-0.56)/0.12);r=58+40*h;gg=140-10*h;b=78-10*h}else{const dp=Math.min(1,(0.56-land)/0.2);r=30-12*dp;gg=96-30*dp;b=200-40*dp}
+    if(land>0.68){r=150;gg=132;b=92}
+    if(Math.abs(lat)>1.12){r=232;gg=238;b=244}
+    if(cloud>0.58){const c=Math.min(1,(cloud-0.58)/0.08);r+=(240-r)*c;gg+=(242-gg)*c;b+=(248-b)*c}
+    const rim=Math.pow(1-nz,3);r=r*sh+90*rim;gg=gg*sh+170*rim;b=b*sh+255*rim; // atmosphere at the edge
+    d[o]=r;d[o+1]=gg;d[o+2]=b;d[o+3]=255}
+  ehx.putImageData(ehImg,0,0)}
+function drawWindowHi(k,ox,oy,t,dt){
+  if(!window.RealSky)return;const N=Math.max(64,Math.min(1400,Math.round((WR*2+1)*k)));
+  const fresh=winHi.width!==N;if(fresh){winHi.width=winHi.height=N}
+  ehN++;if(ehN%8===1)genEarthHi(t);
+  if(!fresh&&ehN%2===0&&!meteor){drawWinHiOut(k,ox,oy);return} // the sky moves slowly: redraw it every other frame
+  whx.setTransform(1,0,0,1,0,0);whx.fillStyle="#02030a";whx.fillRect(0,0,N,N);
+  skyHi.az=skyView.az;skyHi.alt=skyView.alt;skyHi.fov=skyView.fov;skyHi.still=reduced;
+  window.RealSky.draw(whx,N,N,skyHi,t,dt,N/170);
+  if(meteor){const sc=N/(WR*2+1),x=meteor.x*sc,y=meteor.y*sc,gr=whx.createLinearGradient(x,y,x+18*sc,y-8*sc);gr.addColorStop(0,`rgba(255,255,255,${Math.max(0,meteor.l)})`);gr.addColorStop(1,"rgba(255,255,255,0)");whx.strokeStyle=gr;whx.lineWidth=Math.max(1,sc*.6);whx.beginPath();whx.moveTo(x,y);whx.lineTo(x+18*sc,y-8*sc);whx.stroke()}
+  whx.imageSmoothingEnabled=true;whx.imageSmoothingQuality="high";whx.drawImage(earthHi,0,0,N,N);
+  // glass: a soft reflection streak
+  const gl=whx.createLinearGradient(N*.15,N*.1,N*.55,N*.5);gl.addColorStop(0,"rgba(255,255,255,0)");gl.addColorStop(.45,"rgba(255,255,255,.07)");gl.addColorStop(.55,"rgba(255,255,255,.02)");gl.addColorStop(1,"rgba(255,255,255,0)");whx.fillStyle=gl;whx.fillRect(0,0,N,N);
+  drawWinHiOut(k,ox,oy)}
+function drawWinHiOut(k,ox,oy){dg.save();dg.setTransform(1,0,0,1,0,0);dg.beginPath();dg.arc(ox+(WX+.5)*k,oy+(WY+.5)*k,WR*k,0,7);dg.clip();
+  dg.imageSmoothingEnabled=true;dg.drawImage(winHi,ox+(WX-WR)*k,oy+(WY-WR)*k,(WR*2+1)*k,(WR*2+1)*k);dg.restore();dg.imageSmoothingEnabled=false}
 
 /* ---------- room ---------- */
 function drawRoom(t){
@@ -444,6 +480,7 @@ function present(t,dt){
   if(hi.width!==W*S){hi.width=W*S;hi.height=H*S}hg.imageSmoothingEnabled=false;hg.drawImage(buf,0,0,W*S,H*S);
   const zoomed=Math.abs(cam.z-1)>0.001;dg.imageSmoothingEnabled=zoomed;if(zoomed)dg.imageSmoothingQuality="high";
   dg.setTransform(cam.z,0,0,cam.z,ox,oy);dg.drawImage(hi,0,0);dg.imageSmoothingEnabled=false;
+  drawWindowHi(k,ox,oy,t,dt);
   dg.setTransform(k,0,0,k,ox,oy);
   // dust drifting through the ceiling lights
   if(!reduced)for(const m of MOTES){m.y-=m.v*dt*0.7;m.x+=Math.sin(t*0.5+m.p)*dt*1.4;if(m.y<16){m.y=134;m.x=hash(m.p*97+t,3)*320}
@@ -657,7 +694,8 @@ function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(no
     const glow=(x,y,r,rgb)=>{const gr=g.createRadialGradient(x,y,r*0.15,x,y,r);gr.addColorStop(0,`rgba(${rgb},${0.42*k})`);gr.addColorStop(0.55,`rgba(${rgb},${0.2*k})`);gr.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)};
     if(hot==="window"){glow(WX,WY,WR+26,"255,212,59");glow(254,122,46,"255,212,59")}else if(hot==="radio")glow(241,52,36,"99,224,139");else if(hot==="garage")glow(190,160,34,"255,154,60");else{glow(61,78,74,"255,212,59")}}
   drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");drawRadio(t,hot==="radio");hatch+=(hatchWant-hatch)*Math.min(1,dt*4);drawHatch(t,hot==="garage");
-  present(t,dt);placeBubble();requestAnimationFrame(frame)}
+  present(t,dt);bloomG.drawImage(cv,0,0,320,180);placeBubble();requestAnimationFrame(frame)}
+const bloomG=document.getElementById("bloom").getContext("2d");
 function reset(){busy=false;scene.classList.remove("zooming");astro.face="front";astro.goal=null;astro.peekWant=0;SCOPE.focus=0;setHot(null);crtFx=null;fit();
   const from=location.hash.replace("#","");if(from){history.replaceState(null,"",location.pathname+location.search);setTimeout(()=>SFX.whoosh(false),250)}
   if(from==="telescope"){ // coming back out of the telescope
