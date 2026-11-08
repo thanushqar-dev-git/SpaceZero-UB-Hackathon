@@ -63,6 +63,18 @@ h1 em{font-style:normal;color:var(--text)}
 .fade.off{opacity:0}
 
 .rooms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.skinBtn{position:absolute;left:1.5%;bottom:3%;z-index:3;font-family:"Silkscreen",var(--pix);font-weight:700;font-size:clamp(11px,1.3vw,14px);letter-spacing:.06em;color:var(--edge);background:var(--emp);border:3px solid var(--edge);padding:5px 10px 4px;box-shadow:0 4px 0 var(--edge);cursor:pointer}
+.skinBtn:hover{transform:translateY(-2px)}.skinBtn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--edge)}
+.skinPanel{position:absolute;left:1.5%;bottom:calc(3% + 42px);z-index:4;background:var(--deck);border:3px solid var(--edge);padding:10px;box-shadow:0 6px 0 #000;animation:skinIn .2s cubic-bezier(.2,1.3,.4,1)}
+.skinPanel b{display:block;font-size:14px;color:var(--emp);margin-bottom:8px;font-family:"Silkscreen",var(--pix)}
+.skinGrid{display:grid;grid-template-columns:repeat(4,58px);gap:6px}
+.skinGrid button{display:flex;flex-direction:column;align-items:center;gap:2px;background:#0b0a16;border:3px solid var(--edge);padding:5px 2px 3px;cursor:pointer;color:var(--dim);font-family:var(--crt);font-size:15px;line-height:1}
+.skinGrid button:hover{background:var(--deck-2);color:var(--text)}
+.skinGrid button.on{border-color:var(--emp);color:var(--emp)}
+.skinGrid img{width:32px;height:48px;image-rendering:pixelated}
+@keyframes skinIn{from{opacity:0;transform:translateY(8px) scale(.95)}to{opacity:1;transform:none}}
+.scene.zooming .skinBtn,.scene.zooming .skinPanel{opacity:0;pointer-events:none}
+@media (max-width:560px){.skinGrid{grid-template-columns:repeat(4,46px)}.skinGrid img{width:24px;height:36px}}
 .astroHit{position:absolute;z-index:2;cursor:grab;touch-action:none;border-radius:40%}
 .astroHit.held{cursor:grabbing}
 .room{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start;text-align:left;background:var(--deck);padding:12px 14px 14px;min-width:0}
@@ -99,6 +111,8 @@ footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
     <button class="spot" data-room="window" aria-label="Observation window: open the star map"></button>
     <button class="spot" data-room="window" data-box="214,82,292,154" aria-label="Telescope: look at the real sky"></button>
     <button class="spot" data-room="radio" aria-label="Radio: play Space Station Panic with a friend"></button>
+    <button class="skinBtn px" id="skinBtn" aria-expanded="false" aria-controls="skinPanel">SKINS</button>
+    <div class="skinPanel px" id="skinPanel" hidden><b>Pick a suit</b><div class="skinGrid" id="skinGrid"></div></div>
     <div class="astroHit" id="astroHit" title="Grab me! Spin me around!" aria-hidden="true"></div>
     <div class="sign c" data-room="console"><b><span class="long">BATTLE </span>CONSOLE</b><small>fight the AI boss</small></div>
     <div class="sign w" data-room="window"><b><span class="long">OBSERVATION </span>WINDOW</b><small>the real sky above you</small></div>
@@ -328,11 +342,25 @@ function camTo(x,y,z,dur,fn=EASE.inOut){if(reduced||!dur){cam.x=x;cam.y=y;cam.z=
 function stepCam(dt){if(camTw){camTw.t+=dt*1000;const k=camTw.fn(Math.min(1,camTw.t/camTw.dur));cam.x=camTw.x0+(camTw.x1-camTw.x0)*k;cam.y=camTw.y0+(camTw.y1-camTw.y0)*k;cam.z=camTw.z0+(camTw.z1-camTw.z0)*k;if(camTw.t>=camTw.dur)camTw=null}
   const hw=W/2/cam.z,hh=H/2/cam.z;cam.x=Math.max(hw,Math.min(W-hw,cam.x));cam.y=Math.max(hh,Math.min(H-hh,cam.y))}
 // sprite frames as tiny canvases, so they can glide between screen pixels
-function spriteCanvas(sp,flip){const c=document.createElement("canvas");c.width=sp[0].length;c.height=sp.length;const x=c.getContext("2d");
-  for(let j=0;j<sp.length;j++)for(let i=0;i<sp[j].length;i++){const ch=sp[j][flip?sp[j].length-1-i:i];if(ch===".")continue;x.fillStyle=PAL[ch];x.fillRect(i,j,1,1)}return c}
-const SPR={front:SP_FRONT.map(sp=>[spriteCanvas(sp,false),spriteCanvas(sp,true)]),back:spriteCanvas(SP_BACK,false)};
+function spriteCanvas(sp,flip,pal){pal=pal||PAL;const c=document.createElement("canvas");c.width=sp[0].length;c.height=sp.length;const x=c.getContext("2d");
+  for(let j=0;j<sp.length;j++)for(let i=0;i<sp[j].length;i++){const ch=sp[j][flip?sp[j].length-1-i:i];if(ch===".")continue;x.fillStyle=pal[ch];x.fillRect(i,j,1,1)}return c}
+/* ---------- astronaut skins (palette swaps, remembered on this device) ---------- */
+const SKINS=[
+  {id:"classic",name:"Classic",pal:{}},
+  {id:"mars",name:"Mars",pal:{w:"#ff9a5c",g:"#c4572e",v:"#2a1408",h:"#ffd43b",o:"#fff1d6",r:"#7a2010",p:"#a8442a"}},
+  {id:"nebula",name:"Nebula",pal:{w:"#c9a8ff",g:"#8a5cd6",v:"#1a0f3a",h:"#ff7ad9",o:"#6fe3ff",r:"#ff7ad9",p:"#6a3cb0"}},
+  {id:"gold",name:"Gold",pal:{w:"#ffd43b",g:"#c99a1a",v:"#0b0a16",h:"#fff6c8",o:"#ff4f5e",r:"#ff4f5e",p:"#a37a10"}},
+  {id:"robot",name:"Robot",pal:{w:"#b8c0cc",g:"#6b7280",v:"#2a0a10",h:"#ff4f5e",o:"#63e08b",r:"#63e08b",p:"#4b5263"}},
+  {id:"stealth",name:"Stealth",pal:{k:"#000000",w:"#2c2a40",g:"#1a1828",v:"#04040a",h:"#63e08b",o:"#63e08b",r:"#ff4f5e",p:"#3d3a58"}},
+  {id:"frosty",name:"Frosty",pal:{w:"#dff6ff",g:"#8cc8e6",v:"#0f3a5a",h:"#ffffff",o:"#6fe3ff",r:"#4aa8d8",p:"#8cc8e6"}},
+  {id:"candy",name:"Candy",pal:{w:"#ffd1e8",g:"#ff8fc4",v:"#3a1030",h:"#ffffff",o:"#63e08b",r:"#ffd43b",p:"#ff8fc4"}},
+];
+const skinPal=sk=>Object.assign({},PAL,sk.pal);
+const buildSpr=pal=>({front:SP_FRONT.map(sp=>[spriteCanvas(sp,false,pal),spriteCanvas(sp,true,pal)]),back:spriteCanvas(SP_BACK,false,pal)});
+let skin=SKINS[0];try{skin=SKINS.find(k=>k.id===localStorage.getItem("ssz.skin"))||SKINS[0]}catch(e){}
+let SPR=buildSpr(skinPal(skin));
 const MOTES=Array.from({length:60},(_,i)=>({x:hash(i,9)*320,y:16+hash(i,8)*118,v:0.8+hash(i,7)*1.8,p:hash(i,6)*6.28}));
-const astro={x:160,tx:160,v:0,face:"front",walkT:0,goal:null,peek:0,peekWant:0,lift:0,lv:0,rot:0,dance:0,danceT:0,dizzy:0,held:false,notes:[],sx:160,sy:140,taps:[]};
+const astro={x:160,tx:160,v:0,face:"front",walkT:0,goal:null,peek:0,peekWant:0,lift:0,lv:0,rot:0,spin:0,dance:0,danceT:0,dizzy:0,held:false,notes:[],sx:160,sy:140,taps:[]};
 let crtFx=null; // {mode:"off"|"on", t}
 function present(t,dt){
   const k=S*cam.z,ox=cv.width/2-cam.x*k,oy=cv.height/2-cam.y*k;
@@ -354,18 +382,21 @@ function present(t,dt){
   if(dance){bob+=Math.abs(Math.sin(dk*Math.PI*3))*6;rot+=Math.sin(dk*Math.PI*3)*0.25;flip=Math.floor(dk*3)%2===1;if(Math.floor(dk*1.5)%3===2)face="back"}
   if(dz&&!astro.held){const k=Math.min(1,astro.dizzy);rot+=Math.sin(t*3.4)*0.3*k;sway=Math.sin(t*2.1)*4*k}
   if(astro.held)rot+=Math.sin(t*8)*0.05;
+  if(astro.spin>0){astro.spin-=dt;rot+=(1-Math.max(0,astro.spin)/0.6)*Math.PI*2;if(astro.spin<=0)astro.spin=0}
   const cx=astro.x+sway,cy=158-18-bob-astro.lift-astro.peek*3;
   astro.sx=cx;astro.sy=cy;
   const sh=Math.max(0.25,1-astro.lift/90);dg.fillStyle=`rgba(0,0,0,${0.42*sh})`;dg.beginPath();dg.ellipse(snap(cx),159.5,(9-bob*0.6)*sh,1.6*sh,0,0,7);dg.fill();
   dg.save();dg.translate(snap(cx),snap(cy));dg.rotate(rot);
   dg.drawImage(face==="back"?SPR.back:SPR.front[fr][flip?1:0],-12,-18,24,36);
-  dg.fillStyle=C.dim;dg.fillRect(6,-22,2,4);dg.fillStyle=Math.floor(t*(dz?8:2))%2?C.hurt:C.emp;dg.fillRect(6,-24,2,2);
+  dg.fillStyle=skin.pal.g||C.dim;dg.fillRect(6,-22,2,4);dg.fillStyle=Math.floor(t*(dz?8:2))%2?C.hurt:C.emp;dg.fillRect(6,-24,2,2);
   dg.restore();
   // dizzy: little stars circling the helmet
   if(dz){for(let i=0;i<3;i++){const a=t*5+i*2.094,sx=cx+Math.cos(a)*11,sy=cy-21+Math.sin(a)*3;dg.globalAlpha=Math.min(1,astro.dizzy)*(Math.sin(a)>-0.3?1:0.55);dg.fillStyle=C.emp;dg.fillRect(sx-1,sy,3,1);dg.fillRect(sx,sy-1,1,3)}dg.globalAlpha=1}
   // dance: music notes float up
   astro.notes=astro.notes.filter(n=>(n.t-=dt)>0);
-  for(const n of astro.notes){n.y-=dt*16;n.x+=Math.sin(n.t*6)*dt*8;dg.globalAlpha=Math.min(1,n.t);dg.fillStyle=n.c;dg.fillRect(n.x,n.y,2,2);dg.fillRect(n.x+1,n.y-5,1,5);dg.fillRect(n.x+1,n.y-5,3,1)}dg.globalAlpha=1;
+  for(const n of astro.notes){dg.globalAlpha=Math.min(1,n.t*1.6);dg.fillStyle=n.c;
+    if(n.spark){n.y-=dt*10;dg.fillRect(n.x-1,n.y,3,1);dg.fillRect(n.x,n.y-1,1,3);continue}
+    n.y-=dt*16;n.x+=Math.sin(n.t*6)*dt*8;dg.fillRect(n.x,n.y,2,2);dg.fillRect(n.x+1,n.y-5,1,5);dg.fillRect(n.x+1,n.y-5,3,1)}dg.globalAlpha=1;
   // screen-space finishing: vignette while zoomed, CRT effect
   dg.setTransform(1,0,0,1,0,0);
   const vz=Math.min(1,(cam.z-1)/2.6);
@@ -427,6 +458,20 @@ function letGo(e){if(!grab)return;hitEl.classList.remove("held");const g0=grab;g
   astro.held=false;astro.lv=-20;if(astro.dizzy<=0)say(astro.lift>40?"Floating down...":"Thanks for the lift.",1300)}
 hitEl.addEventListener("pointerup",letGo);hitEl.addEventListener("pointercancel",letGo);
 hitEl.addEventListener("click",e=>e.stopPropagation());
+
+/* ---------- skin picker ---------- */
+const skinBtn=document.getElementById("skinBtn"),skinPanel=document.getElementById("skinPanel"),skinGrid=document.getElementById("skinGrid");
+skinGrid.innerHTML=SKINS.map(k=>'<button data-skin="'+k.id+'" aria-label="'+k.name+' suit"><img alt="" src="'+spriteCanvas(SP_FRONT[0],false,skinPal(k)).toDataURL()+'"><span>'+k.name+"</span></button>").join("");
+const markSkin=()=>skinGrid.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.skin===skin.id));markSkin();
+function openSkins(open){skinPanel.hidden=!open;skinBtn.setAttribute("aria-expanded",String(open));if(open)blip(700,0.05)}
+skinBtn.addEventListener("click",e=>{e.stopPropagation();openSkins(skinPanel.hidden)});
+skinPanel.addEventListener("click",e=>e.stopPropagation());
+document.addEventListener("click",()=>{if(!skinPanel.hidden)openSkins(false)});
+skinGrid.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const k=SKINS.find(q=>q.id===b.dataset.skin);if(!k||k===skin)return;
+  skin=k;SPR=buildSpr(skinPal(k));markSkin();try{localStorage.setItem("ssz.skin",k.id)}catch(err){}
+  // quick spin and a sparkle burst so the change is fun
+  astro.spin=0.6;for(let i=0;i<14;i++)astro.notes.push({x:astro.sx+(Math.random()*24-12),y:astro.sy+(Math.random()*30-15),t:0.6+Math.random()*0.5,c:[k.pal.w||"#f1ecdc",k.pal.h||C.laser,C.emp][i%3],spark:true});
+  [660,880,1175].forEach((f,i)=>setTimeout(()=>blip(f,0.06),i*70));say(k.name+" suit. Looking sharp!",1600)});
 
 /* ---------- speech ---------- */
 let sayT=0;
