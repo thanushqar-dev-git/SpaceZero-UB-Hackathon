@@ -46,6 +46,16 @@ h1 em{font-style:normal;color:var(--text)}
 .bubble{position:absolute;transform:translate(-50%,-100%);max-width:42%;background:var(--text);color:var(--edge);border:3px solid var(--edge);padding:5px 9px;font-family:var(--crt);font-size:clamp(14px,1.9vw,22px);line-height:1;pointer-events:none}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--edge)}
 .fade{position:absolute;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .6s}
+.scene.zooming .sign,.scene.zooming .bubble{opacity:0;transition:opacity .25s}
+.lens{position:fixed;inset:0;z-index:50;pointer-events:none;opacity:0;transition:opacity .45s ease}
+.lens.on{opacity:1}
+.lens canvas{position:absolute;inset:0;width:100%;height:100%}
+.lens .lbl{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);font-family:var(--crt);font-size:clamp(18px,2.4vw,26px);letter-spacing:.14em;color:var(--emp);text-shadow:0 0 12px rgba(255,212,59,.5);white-space:nowrap}
+.crt{position:absolute;inset:0;pointer-events:none;background:#000;opacity:0}
+.crt i{position:absolute;left:0;right:0;top:50%;height:100%;transform:translateY(-50%) scaleY(1);background:#e9fff4;opacity:0}
+.crt.on{opacity:1;transition:opacity .05s .5s}
+.crt.on i{animation:crt .55s cubic-bezier(.7,0,.3,1) forwards}
+@keyframes crt{0%{opacity:.85;transform:translateY(-50%) scaleY(1)}60%{opacity:1;transform:translateY(-50%) scaleY(.012) scaleX(1)}100%{opacity:0;transform:translateY(-50%) scaleY(.01) scaleX(0)}}
 .fade.off{opacity:0}
 
 .rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -81,10 +91,12 @@ footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
     <canvas id="c" width="320" height="180" aria-label="The observation deck of the space station: a battle console on the left, a big window showing the real sky in the middle and a telescope on the right" role="img"></canvas>
     <button class="spot" data-room="console" aria-label="Battle console: play OVERCLOCK"></button>
     <button class="spot" data-room="window" aria-label="Observation window: open the star map"></button>
+    <button class="spot" data-room="window" data-box="214,82,292,154" aria-label="Telescope: look at the real sky"></button>
     <div class="sign c" data-room="console"><b><span class="long">BATTLE </span>CONSOLE</b><small>fight the AI boss</small></div>
     <div class="sign w" data-room="window"><b><span class="long">OBSERVATION </span>WINDOW</b><small>the real sky above you</small></div>
     <div class="sign w skytag" data-room="window"><b>REAL SKY</b><small id="skyPlace">live above you</small></div>
     <div class="bubble" id="bubble" hidden></div>
+    <div class="crt" id="crt"><i></i></div>
     <div class="fade" id="fade"></div>
   </div>
 
@@ -95,6 +107,7 @@ footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
   <footer>Made at UB Hacking 2026 · press 1 or 2</footer>
 </main>
 
+<div class="lens" id="lens" aria-hidden="true"><canvas id="lensCv"></canvas><div class="lbl" id="lensLbl">LOOKING THROUGH THE TELESCOPE</div></div>
 <script src="sky/astronomy.browser.min.js"></script>
 <script src="sky/sky-data.js"></script>
 <script src="sky/realsky.js"></script>
@@ -104,7 +117,7 @@ footer{font-family:var(--crt);font-size:17px;color:var(--dim);text-align:center}
 /* ---------- rooms ---------- */
 const ROOMS={
   console:{href:"overclock/index.html",ready:true,x:62,cx:61,cy:80,box:[14,48,108,138],sign:[61,46],line:"Booting the battle console..."},
-  window:{href:"sky/index.html",ready:true,x:160,cx:160,cy:72,box:[110,22,210,124],sign:[160,24],line:"Let's look outside."},
+  window:{href:"sky/index.html#telescope",ready:true,x:278,cx:268,cy:116,box:[110,22,210,124],sign:[160,24],line:"Let's take a closer look."},
 };
 const NOT_READY="No signal yet. The repair crew is still on the way.";
 const ORDER=["console","window"];
@@ -169,7 +182,7 @@ const winImg=g.createImageData(WR*2+1,WR*2+1);
 const STARS=Array.from({length:70},(_,i)=>({x:hash(i,1)*(WR*2),y:hash(i,2)*(WR*2),b:hash(i,3),s:0.6+hash(i,4)*2.4}));
 const EARTH_CY=WR+82,EARTH_R=66;
 const earthCanvas=document.createElement("canvas");earthCanvas.width=earthCanvas.height=WR*2+1;
-const skyView={az:180,alt:52,fov:78,pan:0.5,pixel:true};let lastWin=0;
+const skyView={az:180,alt:52,fov:78,pan:0.5,pixel:true};let lastWin=0,meteor=null;
 function drawWindow(t){
   const d=winImg.data,N=WR*2+1;const rot=t*0.012;
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const o=(y*N+x)*4;const dx=x-WR,dy=y-WR;
@@ -196,7 +209,10 @@ function drawWindow(t){
     earthCanvas.getContext("2d").putImageData(winImg,0,0);
     tmp.clearRect(0,0,N2,N2);tmp.save();tmp.beginPath();tmp.arc(WR+0.5,WR+0.5,WR,0,7);tmp.clip();
     tmp.fillStyle="#03040b";tmp.fillRect(0,0,N2,N2);skyView.still=reduced;
-    window.RealSky.draw(tmp,N2,N2,skyView,t,dt,1);tmp.drawImage(earthCanvas,0,0);tmp.restore();
+    window.RealSky.draw(tmp,N2,N2,skyView,t,dt,1);
+    if(!reduced){if(!meteor&&Math.random()<dt*0.12)meteor={x:N2*(0.4+Math.random()*0.6),y:Math.random()*N2*0.4,l:1};
+      if(meteor){meteor.x-=dt*90;meteor.y+=dt*38;meteor.l-=dt*1.5;for(let k=0;k<9;k++){tmp.fillStyle=`rgba(255,255,255,${Math.max(0,meteor.l*(1-k/9))})`;tmp.fillRect((meteor.x+k*2)|0,(meteor.y-k*0.85)|0,1,1)}if(meteor.l<=0)meteor=null}}
+    tmp.drawImage(earthCanvas,0,0);tmp.restore();
   } else tmp.putImageData(winImg,0,0);
   tmp.fillStyle="#fff";
   for(const s of window.RealSky?[]:STARS){const sx=((s.x-t*s.s*0.6)%(WR*2)+WR*2)%(WR*2),sy=s.y;const ex=sx-WR,ey=sy-EARTH_CY;if(ex*ex+ey*ey<(EARTH_R+3)*(EARTH_R+3))continue;const dx=sx-WR,dy=sy-WR;if(dx*dx+dy*dy>(WR-1)*(WR-1))continue;
@@ -256,31 +272,44 @@ function drawConsole(t,hot){
   // side lights
   const on=Math.floor(t*3)%3;for(let i=0;i<3;i++)R(100,90+i*5,3,3,i===on?C.heal:"#1e3324");
 }
+const SCOPE={x:250,y:112,a:-2.74,focus:0};
+function scopeEnds(){const a=SCOPE.a;return {eye:[SCOPE.x-20*Math.cos(a),SCOPE.y-20*Math.sin(a)],lens:[SCOPE.x+40*Math.cos(a),SCOPE.y+40*Math.sin(a)]}}
 function drawScope(t,hot){
-  // big observation telescope on a tripod, aimed at the window, plus a little sky screen on the wall
-  const mx=262,my=96;
-  line(mx,my,mx-16,137,C.edge);line(mx+1,my,mx-15,137,C.metal2);
-  line(mx,my,mx+16,137,C.edge);line(mx+1,my,mx+17,137,C.metal2);
-  line(mx,my,mx+1,137,C.edge);
-  R(mx-4,my-3,9,7,C.metal);outline(mx-4,my-3,mx+4,my+3,C.edge);
-  g.save();g.translate(mx,my-2);g.rotate(-2.55);
-  g.fillStyle=C.edge;g.fillRect(-12,-6,50,12);g.fillStyle=hot?"#cfd6ff":C.dim;g.fillRect(-11,-5,48,10);
-  g.fillStyle=C.metal2;g.fillRect(-11,-5,48,2);g.fillStyle=C.edge;g.fillRect(30,-7,8,14);g.fillStyle=C.metal;g.fillRect(31,-6,6,12);
-  g.fillStyle=C.laser;g.fillRect(37,-4,1,8);g.fillStyle=C.edge;g.fillRect(-18,-3,7,6);g.restore();
+  // big observation telescope on a tripod, aimed at the window; it drifts slowly as if tracking a star
+  const mx=SCOPE.x,my=SCOPE.y;SCOPE.a=-2.74+(reduced?0:Math.sin(t*0.35)*0.025)+SCOPE.focus;
+  line(mx,my,mx-17,151,C.edge);line(mx+1,my,mx-16,151,C.metal2);
+  line(mx,my,mx+17,151,C.edge);line(mx+1,my,mx+18,151,C.metal2);
+  line(mx,my,mx+2,153,C.edge);line(mx+1,my,mx+3,153,C.metal);
+  R(mx-18,150,4,2,C.edge);R(mx+16,150,4,2,C.edge);R(mx+1,152,4,2,C.edge);
+  R(mx-5,my-3,11,8,C.metal);outline(mx-5,my-3,mx+5,my+4,C.edge);R(mx-4,my-2,9,1,C.metal2);
+  g.save();g.translate(mx,my-1);g.rotate(SCOPE.a);
+  g.fillStyle=C.edge;g.fillRect(-14,-6,54,12);g.fillStyle=hot?"#d8ddff":"#9d97c4";g.fillRect(-13,-5,52,10);
+  g.fillStyle=C.metal2;g.fillRect(-13,-5,52,3);g.fillStyle="rgba(0,0,0,.25)";g.fillRect(-13,3,52,2);
+  g.fillStyle=C.edge;g.fillRect(6,-7,3,14);g.fillRect(22,-7,3,14);
+  g.fillStyle=C.edge;g.fillRect(36,-8,9,16);g.fillStyle=C.metal;g.fillRect(37,-7,7,14);
+  const gl=0.55+0.45*Math.sin(t*1.7);g.fillStyle=`rgba(111,227,255,${0.55+0.35*gl})`;g.fillRect(44,-5,1,10);
+  g.fillStyle=C.edge;g.fillRect(-22,-3,9,6);g.fillStyle=C.dim;g.fillRect(-21,-2,7,4);
+  g.fillStyle=C.edge;g.fillRect(4,-12,16,4);g.fillStyle=C.metal2;g.fillRect(5,-11,14,2);g.restore();
   // wall screen: a tiny live star chart
   R(276,40,34,26,C.metal);outline(276,40,309,65,C.edge);R(278,42,30,22,"#061418");
   for(let i=0;i<9;i++){const x=279+((i*37)%28),y=43+((i*53)%20),on=(Math.floor(t*1.5)+i)%5!==0;R(x,y,1,1,on?"#cfe3ff":"#3a4a6a")}
   line(282,58,288,50,"#2c3c64");line(288,50,296,54,"#2c3c64");line(296,54,303,46,"#2c3c64");
 }
 
+/* ---------- dust in the light ---------- */
+const MOTES=Array.from({length:46},(_,i)=>({x:hash(i,9)*320,y:16+hash(i,8)*118,v:0.6+hash(i,7)*1.6,p:hash(i,6)*6.28}));
+function drawDust(t,dt){if(reduced)return;for(const m of MOTES){m.y-=m.v*dt*0.6;m.x+=Math.sin(t*0.4+m.p)*dt*1.2;if(m.y<16){m.y=134;m.x=hash(m.p*99+t,1)*320}
+  const near=Math.max(0,1-Math.min(Math.abs(m.x-60),Math.abs(m.x-160),Math.abs(m.x-260))/(18+(m.y-16)*0.45));if(near<=0.02)continue;
+  g.fillStyle=`rgba(255,236,190,${0.55*near*(0.6+0.4*Math.sin(t*2+m.p))})`;g.fillRect(m.x|0,m.y|0,1,1)}}
+
 /* ---------- astronaut ---------- */
-const astro={x:160,tx:160,face:"front",walkT:0,goal:null,bob:0};
+const astro={x:160,tx:160,v:0,face:"front",walkT:0,goal:null,bob:0,peek:0};
 function drawAstro(t){
-  const moving=Math.abs(astro.tx-astro.x)>0.5;const fr=moving?1+Math.floor(astro.walkT*8)%2:0;
-  const bob=moving?(Math.floor(astro.walkT*8)%2):(reduced?0:Math.round(Math.sin(t*2)*0.6+0.4));
-  const K=2,x=Math.round(astro.x)-6*K,y=158-18*K-bob;
+  const moving=Math.abs(astro.v)>3;const fr=moving?1+Math.floor(astro.walkT*7)%2:0;
+  const bob=moving?(Math.floor(astro.walkT*7)%2):(reduced?0:Math.round(Math.sin(t*2)*0.6+0.4));
+  const K=2,x=Math.round(astro.x)-6*K,y=158-18*K-bob-Math.round(astro.peek*3);
   g.fillStyle="rgba(0,0,0,.45)";g.fillRect(x+3,158,18,2);g.fillRect(x+6,160,12,1);
-  if(astro.face==="back")sprite(SP_BACK,x,y,false,K);else sprite(SP_FRONT[fr],x,y,astro.tx<astro.x,K);
+  if(astro.face==="back")sprite(SP_BACK,x,y,false,K);else sprite(SP_FRONT[fr],x,y,astro.v<-1,K);
   // helmet antenna light
   R(x+18,y-4,2,4,C.dim);R(x+18,y-6,2,2,Math.floor(t*2)%2?C.hurt:C.emp);
 }
@@ -290,7 +319,7 @@ const scene=document.getElementById("scene"),bubble=document.getElementById("bub
 const spots=[...document.querySelectorAll(".spot")],signs=[...document.querySelectorAll(".sign")],cards=[...document.querySelectorAll(".room")];
 let hot=null,busy=false;
 const pct=(v,of)=>v/of*100+"%";
-for(const s of spots){const r=ROOMS[s.dataset.room];const [x0,y0,x1,y1]=r.box;Object.assign(s.style,{left:pct(x0,W),top:pct(y0,H),width:pct(x1-x0,W),height:pct(y1-y0,H)})}
+for(const s of spots){const r=ROOMS[s.dataset.room];const [x0,y0,x1,y1]=s.dataset.box?s.dataset.box.split(",").map(Number):r.box;Object.assign(s.style,{left:pct(x0,W),top:pct(y0,H),width:pct(x1-x0,W),height:pct(y1-y0,H)})}
 for(const s of signs){const r=ROOMS[s.dataset.room];const at=s.classList.contains("skytag")?[292,38]:r.sign;s.style.left=pct(at[0],W);s.style.top=pct(at[1],H)}
 if(window.RealSky){const pl=String(window.RealSky.place().place||"").split(",")[0];const el=document.getElementById("skyPlace");if(el&&pl)el.textContent="live above "+pl}
 function setHot(k){hot=k;for(const el of signs)el.classList.toggle("on",el.dataset.room===k);for(const el of cards)el.classList.toggle("on",el.dataset.room===k)}
@@ -309,8 +338,44 @@ function placeBubble(){if(bubble.hidden)return;bubble.style.left=pct(Math.max(48
 function go(k){if(busy)return;const r=ROOMS[k];setHot(k);blip(660);astro.tx=r.x;astro.goal=k;astro.face="front";say(null)}
 function arrive(k){const r=ROOMS[k];astro.face="back";
   if(!r.ready){say(NOT_READY,3200);astro.goal=null;return}
-  busy=true;say(r.line,2000);blip(880,0.12);
-  setTimeout(()=>{cv.style.transformOrigin=pct(r.cx,W)+" "+pct(r.cy,H);cv.style.transform="scale(5)";fade.classList.remove("off");setTimeout(()=>{location.href=r.href},reduced?50:850)},reduced?50:500)}
+  busy=true;say(r.line,1800);blip(880,0.12);setTimeout(()=>scene.classList.add("zooming"),reduced?0:600);
+  if(k==="window")return lookThroughScope(r);
+  // battle console: zoom into the monitor, then an old-CRT power cut
+  setTimeout(()=>{cv.style.transition="transform 1s cubic-bezier(.65,0,.35,1)";cv.style.transformOrigin=pct(r.cx,W)+" "+pct(r.cy,H);cv.style.transform="scale(4.2)";
+    setTimeout(()=>{document.getElementById("crt").classList.add("on");blip(1200,0.25)},reduced?0:650);
+    setTimeout(()=>{location.href=r.href},reduced?60:1350)},reduced?40:420)}
+/* telescope: lean into the eyepiece, the camera follows, and the view becomes the telescope's lens */
+const lens=document.getElementById("lens"),lensCv=document.getElementById("lensCv"),lg=lensCv.getContext("2d");
+let lensAnim=null;
+const LENS_FIELD=Array.from({length:520},(_,i)=>({x:hash(i,21),y:hash(i,22),s:0.6+hash(i,23)*1.1,a:0.15+hash(i,24)*0.45,p:hash(i,25)*6.28,c:hash(i,26)<0.15?"#ffe2bf":hash(i,26)<0.3?"#c9d6ff":"#eef1ff"}));
+function lensFrame(now){if(!lensAnim)return;const L=lensAnim,dpr=Math.min(2,devicePixelRatio||1),w=innerWidth*dpr,h=innerHeight*dpr;
+  if(lensCv.width!==w||lensCv.height!==h){lensCv.width=w;lensCv.height=h}
+  const t=(now-L.t0)/1000,dt=L.last?Math.min(0.05,(now-L.last)/1000):0;L.last=now;
+  const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
+  const rad=Math.min(w,h)*(L.mode==="in"?0.06+0.34*ease(t/0.9)+1.4*ease((t-1.9)/0.7):0.4+1.4*ease((t-0.15)/0.8));
+  lg.fillStyle="#020309";lg.fillRect(0,0,w,h);
+  lg.save();lg.beginPath();lg.arc(w/2,h/2,rad,0,7);lg.clip();
+  // the telescope shows far more faint stars than your eyes can
+  const drift=(L.view.az-L.az0)*Math.min(w,h)/L.view.fov;for(const f of LENS_FIELD){let x=((f.x*w-drift)%w+w)%w,y=f.y*h;lg.globalAlpha=f.a*(reduced?1:0.75+0.25*Math.sin(t*2+f.p));lg.fillStyle=f.c;lg.fillRect(x,y,f.s*dpr,f.s*dpr)}lg.globalAlpha=1;
+  if(window.RealSky){L.view.still=reduced;window.RealSky.draw(lg,w,h,L.view,t,dt,dpr)}
+  lg.restore();
+  // vignette and reticle
+  const vg=lg.createRadialGradient(w/2,h/2,rad*0.55,w/2,h/2,rad);vg.addColorStop(0,"rgba(2,3,9,0)");vg.addColorStop(1,"rgba(2,3,9,.9)");lg.fillStyle=vg;lg.beginPath();lg.arc(w/2,h/2,rad,0,7);lg.fill();
+  lg.strokeStyle="rgba(111,227,255,.35)";lg.lineWidth=1.2*dpr;lg.beginPath();lg.arc(w/2,h/2,rad,0,7);lg.stroke();
+  lg.strokeStyle="rgba(255,212,59,.35)";lg.beginPath();lg.moveTo(w/2-rad*0.12,h/2);lg.lineTo(w/2-rad*0.03,h/2);lg.moveTo(w/2+rad*0.03,h/2);lg.lineTo(w/2+rad*0.12,h/2);lg.moveTo(w/2,h/2-rad*0.12);lg.lineTo(w/2,h/2-rad*0.03);lg.moveTo(w/2,h/2+rad*0.03);lg.lineTo(w/2,h/2+rad*0.12);lg.stroke();
+  if(L.mode==="out"&&t>1.05){lens.classList.remove("on");if(t>1.6){lensAnim=null;return}}
+  requestAnimationFrame(lensFrame)}
+function openLens(mode){if(!window.RealSky)return false;const pl=String(window.RealSky.place().place||"").split(",")[0];
+  const tg=window.RealSky.best&&window.RealSky.best();
+  document.getElementById("lensLbl").textContent=mode==="in"?"TELESCOPE · "+(tg?tg.name.toUpperCase()+" · ":"")+"ABOVE "+pl.toUpperCase():"BACK ON THE OBSERVATION DECK";
+  const az0=tg?tg.az-5:205;lensAnim={mode,t0:performance.now(),last:0,az0,view:{az:az0,alt:tg?tg.alt:48,fov:40,pan:1.1,labels:true,starScale:2.3}};lens.classList.add("on");requestAnimationFrame(lensFrame);return true}
+function lookThroughScope(r){
+  astro.peekWant=1;
+  setTimeout(()=>{SCOPE.focus=0.02;blip(740,0.05)},250);
+  const [ex,ey]=scopeEnds().eye;
+  setTimeout(()=>{cv.style.transition="transform 1.1s cubic-bezier(.65,0,.35,1)";cv.style.transformOrigin=pct(ex,W)+" "+pct(ey,H);cv.style.transform="scale(3.4)"},reduced?0:350);
+  setTimeout(()=>{if(!openLens("in")){fade.classList.remove("off")}},reduced?40:1050);
+  setTimeout(()=>{location.href=r.href},reduced?120:3700)}
 
 /* ---------- sound (only after a click) ---------- */
 let ac=null;addEventListener("pointerdown",()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}},{once:true});
@@ -319,14 +384,25 @@ function blip(f,len=0.06){if(!ac)return;try{const o=ac.createOscillator(),v=ac.c
 /* ---------- loop ---------- */
 let last=performance.now();const t0=last;
 function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;const t=(now-t0)/1000;
-  const dx=astro.tx-astro.x;if(Math.abs(dx)>0.5){astro.x+=Math.sign(dx)*Math.min(Math.abs(dx),dt*(reduced?400:95));astro.walkT+=dt}else if(astro.goal){const k=astro.goal;astro.goal=null;astro.x=astro.tx;arrive(k)}
-  drawRoom(t);drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");
-  if(hot&&!busy){const b=ROOMS[hot].box;const a=0.55+0.45*Math.sin(t*6);g.globalAlpha=a;if(hot==="window"){ring(WX,WY,WR+7,C.emp);ring(WX,WY,WR+8,C.emp)}else{outline(b[0],b[1],b[2],b[3],C.emp);outline(b[0]-1,b[1]-1,b[2]+1,b[3]+1,C.emp)}g.globalAlpha=1}
+  // ease in and out of each walk instead of snapping
+  const dx=astro.tx-astro.x;
+  if(Math.abs(dx)>0.4){const want=Math.sign(dx)*Math.min(reduced?400:78,Math.abs(dx)*3.2+10);astro.v+=(want-astro.v)*Math.min(1,dt*(reduced?60:7));astro.x+=astro.v*dt;
+    if(Math.sign(astro.tx-astro.x)!==Math.sign(dx))astro.x=astro.tx;astro.walkT+=dt*Math.min(1.2,Math.abs(astro.v)/60)}
+  else{astro.v=0;astro.x=astro.tx;if(astro.goal){const k=astro.goal;astro.goal=null;arrive(k)}}
+  astro.peek+=((astro.peekWant||0)-astro.peek)*Math.min(1,dt*6);
+  drawRoom(t);drawDust(t,dt);drawWindow(t);drawConsole(t,hot==="console");drawScope(t,hot==="window");
+  if(hot&&!busy){const b=ROOMS[hot].box;const a=0.55+0.45*Math.sin(t*6);g.globalAlpha=a;if(hot==="window"){ring(WX,WY,WR+7,C.emp);ring(WX,WY,WR+8,C.emp);outline(214,82,292,154,C.emp)}else{outline(b[0],b[1],b[2],b[3],C.emp);outline(b[0]-1,b[1]-1,b[2]+1,b[3]+1,C.emp)}g.globalAlpha=1}
   drawAstro(t);placeBubble();requestAnimationFrame(frame)}
-function reset(){busy=false;cv.style.transition="none";cv.style.transform="none";void cv.offsetWidth;cv.style.transition="";astro.face="front";astro.goal=null;setHot(null);requestAnimationFrame(()=>fade.classList.add("off"))}
+function reset(){busy=false;scene.classList.remove("zooming");cv.style.transition="none";cv.style.transform="none";void cv.offsetWidth;cv.style.transition="";astro.face="front";astro.goal=null;astro.peekWant=0;SCOPE.focus=0;setHot(null);
+  document.getElementById("crt").classList.remove("on");
+  const from=location.hash.replace("#","");if(from)history.replaceState(null,"",location.pathname+location.search);
+  if(from==="telescope"){astro.x=astro.tx=ROOMS.window.x;astro.face="back";astro.peek=1;astro.peekWant=0;
+    fade.classList.add("off");openLens("out");setTimeout(()=>{astro.face="front";astro.tx=212;say("Back on deck.",1800)},900)}
+  else if(from==="console"){astro.x=astro.tx=ROOMS.console.x;setTimeout(()=>{astro.tx=110},500);requestAnimationFrame(()=>fade.classList.add("off"))}
+  else requestAnimationFrame(()=>fade.classList.add("off"))}
 addEventListener("pageshow",reset);
 reset();requestAnimationFrame(frame);
-setTimeout(()=>{if(!busy&&bubble.hidden)say("Hi! Click something in the station.",3200)},900);
+setTimeout(()=>{if(!busy&&bubble.hidden)say("Hi! Click the console or the telescope.",3200)},900);
 })();
 </script>
 </body>
