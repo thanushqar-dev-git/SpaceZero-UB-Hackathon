@@ -491,6 +491,9 @@ function cleanPart(spec) {
       repeat: rep && rep.count > 1 ? rep : undefined, array: arr && arr.count > 1 ? arr : undefined, mirror });
   }
   if (!parts.length) return null;
+  // wheels: blocks repeated at the rim (tread cleats) should run across the tread (long side on Y), not stick out radially
+  const rimR = Math.max(0, ...parts.map((q) => q.shape === "tube" ? q.dims.outerRadius : q.shape === "torus" ? q.dims.radius + q.dims.tube : q.shape === "cylinder" ? Math.max(q.dims.radiusTop, q.dims.radiusBottom) : 0));
+  for (const q of parts) if (q.shape === "box" && q.repeat && rimR > 0 && q.repeat.radius >= rimR * .8 && q.dims.width > q.dims.height && q.dims.width > q.dims.depth) { const w = q.dims.width; q.dims.width = q.dims.height; q.dims.height = w; }
   return { name: str(spec.name, 40) || "Custom part", description: str(spec.description, 200), material: mat(spec.material) || "aluminum", assemblyRotation: vec3(spec.assemblyRotation, 360), parts };
 }
 async function askGeminiJSON(system, user, signal) {

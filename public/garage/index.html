@@ -295,6 +295,8 @@ function buildModel(spec) {
   });
   inner.rotation.set((spec.assemblyRotation[0] || 0) * DEG, (spec.assemblyRotation[1] || 0) * DEG, (spec.assemblyRotation[2] || 0) * DEG);
   model.updateMatrixWorld(true);
+  snapFloating(inner);
+  model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model), c = box.getCenter(new THREE.Vector3()), sz0 = box.getSize(new THREE.Vector3());
   // the turntable is sized to the part, then the part sits on top of it
   const foot = Math.max(sz0.x, sz0.z) * .62 + Math.max(8, Math.max(sz0.x, sz0.z) * .08), ts = foot / 260, th = Math.max(.25, Math.min(2.5, foot / 260));
@@ -314,6 +316,38 @@ function buildModel(spec) {
   updateDims();
   spinner.add(model);
   return { size, center };
+}
+// Gemini sometimes leaves a piece floating in the air: slide each floating piece toward the main body until it really touches.
+// Contact is checked shape by shape (points of one piece inside the oriented box of another), not with rough outlines.
+function snapFloating(inner) {
+  const pieces = inner.children; if (pieces.length < 2) return;
+  const all = new THREE.Box3().setFromObject(inner), R = all.getSize(new THREE.Vector3()).length() || 1, tol = R * .008;
+  const info = pieces.map((piece) => {
+    const meshes = []; piece.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    const vol = meshes.map((m) => { m.geometry.computeBoundingBox(); return { inv: m.matrixWorld.clone().invert(), box: m.geometry.boundingBox.clone(), m }; });
+    const pts = []; meshes.slice(0, 8).forEach((m) => { const pos = m.geometry.attributes.position, step = Math.max(1, Math.floor(pos.count / 40)); for (let i = 0; i < pos.count; i += step) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld)); });
+    return { vol, pts };
+  });
+  const v = new THREE.Vector3();
+  const inside = (p, vol, off) => vol.some(({ inv, box, m }) => { v.copy(p); if (off) v.add(off); v.applyMatrix4(inv); const sc = m.scale, t = tol / Math.max(.001, Math.min(Math.abs(sc.x), Math.abs(sc.y), Math.abs(sc.z)));
+    return v.x >= box.min.x - t && v.x <= box.max.x + t && v.y >= box.min.y - t && v.y <= box.max.y + t && v.z >= box.min.z - t && v.z <= box.max.z + t; });
+  const touch = (a, b, off) => a.pts.some((p) => inside(p, b.vol, off)) || b.pts.some((p) => { if (!off) return inside(p, a.vol); v.copy(p).sub(off); return a.vol.some(({ inv, box }) => { const w = v.clone().applyMatrix4(inv); return w.x >= box.min.x - tol && w.x <= box.max.x + tol && w.y >= box.min.y - tol && w.y <= box.max.y + tol && w.z >= box.min.z - tol && w.z <= box.max.z + tol; }); });
+  const comp = new Array(pieces.length).fill(-1); let nc = 0;
+  for (let i = 0; i < pieces.length; i++) { if (comp[i] >= 0) continue; const st = [i]; comp[i] = nc; while (st.length) { const a2 = st.pop(); for (let j = 0; j < pieces.length; j++) if (comp[j] < 0 && touch(info[a2], info[j])) { comp[j] = nc; st.push(j); } } nc++; }
+  if (nc < 2) return;
+  const size = new Array(nc).fill(0); comp.forEach((c, i) => (size[c] += info[i].pts.length));
+  const main = size.indexOf(Math.max(...size)), iq = new THREE.Quaternion(); inner.getWorldQuaternion(iq); iq.invert();
+  const mainSet = info.filter((_, i) => comp[i] === main), mb = new THREE.Box3(); pieces.forEach((p, i) => { if (comp[i] === main) mb.union(new THREE.Box3().setFromObject(p)); });
+  const mc = mb.getCenter(new THREE.Vector3());
+  for (let i = 0; i < pieces.length; i++) {
+    if (comp[i] === main) continue;
+    const pc = new THREE.Box3().setFromObject(pieces[i]).getCenter(new THREE.Vector3()), dir = mc.clone().sub(pc), L = dir.length(); if (L < 1e-3) continue; dir.normalize();
+    const hits = (t) => { const off = dir.clone().multiplyScalar(t); return mainSet.some((m) => touch(info[i], m, off)); };
+    if (!hits(L)) continue;
+    let lo = 0, hi = L; for (let k = 0; k < 16; k++) { const mid = (lo + hi) / 2; if (hits(mid)) hi = mid; else lo = mid; }
+    const worldMove = dir.clone().multiplyScalar(hi); pieces[i].position.add(worldMove.clone().applyQuaternion(iq)); pieces[i].userData.base = pieces[i].position.clone();
+    pieces[i].updateMatrixWorld(true); info[i].pts.forEach((p) => p.add(worldMove)); info[i].vol.forEach((o) => o.inv.copy(o.m.matrixWorld).invert()); mainSet.push(info[i]);
+  }
 }
 let lastFrame = null;
 function frame(spec, size, center, instant, zoomOut) { // move the camera so the whole part fits (with the side panel and prompt bar accounted for)
@@ -437,7 +471,7 @@ function sfxBuild(n) { for (let i = 0; i < Math.min(n, 14); i++) setTimeout(() =
 /* ---------- animation loop ---------- */
 function applyExplode() {
   if (!model) return; const R = model.userData.radius || 100;
-  model.userData.inner.children.forEach((piece) => { const d = piece.userData.dir || new THREE.Vector3(0, 1, 0); piece.position.copy(d).multiplyScalar(explode * R * .55); });
+  model.userData.inner.children.forEach((piece) => { const d = piece.userData.dir || new THREE.Vector3(0, 1, 0); piece.position.copy(d).multiplyScalar(explode * R * .55); if (piece.userData.base) piece.position.add(piece.userData.base); });
 }
 const clock = new THREE.Clock();
 function loop() {
@@ -452,7 +486,7 @@ function loop() {
     buildT += dt; const pieces = model.userData.inner.children, n = pieces.length, per = Math.min(.16, 1.8 / Math.max(1, n)), R = model.userData.radius || 100, up = model.userData.up;
     pieces.forEach((piece, i) => {
       const k = Math.max(0, Math.min(1, (buildT - i * per) / .5)), e = 1 - Math.pow(1 - k, 3);
-      const d = piece.userData.dir || up; piece.position.copy(d).multiplyScalar(explode * R * .55).addScaledVector(up, (1 - e) * R * .7);
+      const d = piece.userData.dir || up; piece.position.copy(d).multiplyScalar(explode * R * .55).addScaledVector(up, (1 - e) * R * .7); if (piece.userData.base) piece.position.add(piece.userData.base);
       piece.visible = k > 0;
       piece.traverse((o) => { if (o.material) { const m = o.material; if (k < 1) { m.transparent = true; m.opacity = (o.isLineSegments ? (blueprint ? 1 : .55) : 1) * e; } if ("emissiveIntensity" in m) m.emissiveIntensity = (1 - k) * 1.2; } });
     });
