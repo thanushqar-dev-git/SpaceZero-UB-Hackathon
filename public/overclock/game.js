@@ -973,7 +973,7 @@
     const m = summary(); let plan = null, source = "built-in planner";
     if (SYS.gemini && !DEMO.on) {
       try {
-        const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 3200);
+        const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 7500);
         const r = await fetch("/api/strategy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(m), signal: ctrl.signal });
         clearTimeout(to);
         const d = await r.json();
@@ -1523,7 +1523,7 @@
     let line = fallback || fillLine(pick((bank[event] || bank.hit).filter((l) => l !== lastLine)), st);
     if (SYS.gemini) {
       try {
-        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 2800);
+        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 7500);
         const r = await fetch("/api/taunt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(st), signal: ctrl.signal });
         clearTimeout(t);
         const d = await r.json();

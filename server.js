@@ -57,6 +57,24 @@ function rateLimit(max, windowMs) {
 }
 
 /* ---------- helpers ---------- */
+/* Gemini with fallbacks: if the chosen model is busy (503/429), missing (404) or slow, try lighter models */
+const GEMINI_MODELS = [...new Set([GEMINI_MODEL, "gemini-flash-lite-latest", "gemini-flash-latest"])];
+async function geminiFetch(init) {
+  const outer = init.signal; let last;
+  for (const m of GEMINI_MODELS) {
+    if (outer?.aborted) break;
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 2400), stop = () => ctrl.abort();
+    outer?.addEventListener("abort", stop);
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, { ...init, signal: ctrl.signal });
+      if (r.ok || ![404, 429, 500, 503].includes(r.status)) return r;
+      last = r;
+    } catch (e) { last = e; } finally { clearTimeout(t); outer?.removeEventListener("abort", stop); }
+  }
+  if (last instanceof Response) return last;
+  throw last || new Error("Gemini unavailable");
+}
+
 async function withTimeout(promiseFn, ms) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
@@ -132,7 +150,7 @@ app.post("/api/taunt", rateLimit(20, 60_000), async (req, res) => {
   const stats = cleanStats(req.body);
   try {
     const data = await withTimeout(async (signal) => {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+      const r = await geminiFetch({
         method: "POST",
         signal,
         headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
@@ -144,7 +162,7 @@ app.post("/api/taunt", rateLimit(20, 60_000), async (req, res) => {
       });
       if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
       return r.json();
-    }, 2500);
+    }, 7000);
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
     let line = null;
     try { line = JSON.parse(text).line; } catch { line = null; }
@@ -233,7 +251,7 @@ app.post("/api/strategy", rateLimit(12, 60_000), async (req, res) => {
   const sum = cleanSummary(req.body);
   try {
     const data = await withTimeout(async (signal) => {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+      const r = await geminiFetch({
         method: "POST", signal,
         headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
         body: JSON.stringify({
@@ -244,7 +262,7 @@ app.post("/api/strategy", rateLimit(12, 60_000), async (req, res) => {
       });
       if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
       return r.json();
-    }, 3000);
+    }, 7000);
     let plan = null;
     try { plan = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || ""); } catch { plan = null; }
     // validate everything: unknown tactics are rejected, text is trimmed
@@ -266,7 +284,7 @@ app.post("/api/place", rateLimit(10, 60_000), async (req, res) => {
   if (q.length < 2) return res.status(400).json({ place: null, error: "Type a place name." });
   try {
     const data = await withTimeout(async (signal) => {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+      const r = await geminiFetch({
         method: "POST", signal,
         headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
         body: JSON.stringify({
@@ -277,7 +295,7 @@ app.post("/api/place", rateLimit(10, 60_000), async (req, res) => {
       });
       if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
       return r.json();
-    }, 4000);
+    }, 7000);
     let p = null;
     try { p = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || ""); } catch { p = null; }
     const lat = Number(p?.lat), lon = Number(p?.lon);
@@ -304,7 +322,7 @@ app.post("/api/sky-chat", rateLimit(12, 60_000), async (req, res) => {
   })).filter((o) => o.name);
   try {
     const data = await withTimeout(async (signal) => {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+      const r = await geminiFetch({
         method: "POST", signal,
         headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
         body: JSON.stringify({
@@ -315,7 +333,7 @@ app.post("/api/sky-chat", rateLimit(12, 60_000), async (req, res) => {
       });
       if (!r.ok) throw new Error("Gemini HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
       return r.json();
-    }, 6000);
+    }, 7000);
     let a = null;
     try { a = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || ""); } catch { a = null; }
     const target = a && objects.some((o) => o.name === a.target) ? a.target : null;
