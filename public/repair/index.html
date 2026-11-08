@@ -56,7 +56,7 @@ button{cursor:pointer}
 .steps li{background:var(--deck-2);border:3px solid var(--edge);padding:10px 12px;font-family:var(--crt);font-size:19px;line-height:1.05;color:var(--dim)}
 .steps li b{display:block;font-family:var(--pix);font-size:16px;color:var(--emp);margin-bottom:4px}
 .steps li b i{font-style:normal;color:var(--text);margin-right:6px}
-.modes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px}
+.modes{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.mode.duo[hidden]{display:none}.mode.solo{align-items:center;text-align:center;padding:18px}.mode.solo>b{font-size:24px}
 .mode{background:var(--deck-2);padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left}
 .mode>b{font-size:22px;line-height:1}
 .mode>span{font-family:var(--crt);font-size:20px;color:var(--dim);line-height:1.05}
@@ -150,15 +150,15 @@ body.alarm .scene{box-shadow:inset 0 0 0 4px var(--hurt),0 6px 0 var(--edge)}
     <div class="lcard px">
       <p class="eyebrow">COMMS RADIO · REPAIR MISSION</p>
       <h2 class="title">SPACE STATION <span>PANIC</span></h2>
-      <p class="pitch">The station is breaking down. Mission Control knows the repair code. The astronaut has the switches. Nobody can fix it alone.</p>
+      <p class="pitch">The station is breaking down. Mission Control (an AI) knows the repair code. You have the switches. Get it right before the clock runs out.</p>
       <ol class="steps">
         <li><b><i>1</i>LISTEN</b>Mission Control reads out a color code on the radio.</li>
         <li><b><i>2</i>READ IT BACK</b>Repeat it, so they can check you heard it right.</li>
         <li><b><i>3</i>PRESS</b>When they confirm, hit the switches in that order. Fast.</li>
       </ol>
       <div class="modes">
-        <button class="mode px solo" id="mSolo"><span class="tag">BEST FOR ONE PLAYER</span><b>PLAY SOLO</b><span>An AI Mission Control talks to you over the radio. You are the astronaut.</span></button>
-        <div class="mode px duo">
+        <button class="mode px solo" id="mSolo"><span class="tag">AI MISSION CONTROL</span><b>START THE MISSION &#9654;</b><span>An AI Mission Control radios you the repair code. You are the astronaut. Listen, read it back, fix it fast.</span></button>
+        <div class="mode px duo" hidden>
           <b>TWO PLAYERS</b>
           <span>Two screens. One of you is the astronaut, the other is Mission Control.</span>
           <div class="row"><button class="btn" id="mAst">I'M THE ASTRONAUT</button><button class="btn" id="mCtl">I'M MISSION CONTROL</button></div>
@@ -295,6 +295,7 @@ function onEvent(type, d) {
     if (d === "fail") { const b = $("#sceneBox"); b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); }
     if (d === "timeout") { S.log.push({ kind: "sys", role: "", text: "Out of time. The system reset with a new code." }); banner("OUT OF TIME", 1400); }
     if (d === "success") banner("SYSTEM FIXED", 1200);
+    try { if (window.SSZ_MEM && S.mode === "solo") { if (d === "success" || d === "complete") SSZ_MEM.log("radio", "fix", { level: S.st && S.st.level }, d === "complete" ? "cleared level " + ((S.st && S.st.level) || 1) + " of Space Station Panic" : null); if (d === "timeout" || d === "fail") SSZ_MEM.log("radio", d === "fail" ? "wrong" : "slow", {}, null); } } catch (e) {}
     if (d === "start") setTimeout(() => S.st && banner("LEVEL " + S.st.level + ": " + S.st.levelName.toUpperCase(), 1600), 30);
   }
 }

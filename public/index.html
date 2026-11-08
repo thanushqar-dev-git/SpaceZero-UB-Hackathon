@@ -139,7 +139,7 @@ footer{display:none}
 /* phones */
 html,body{overscroll-behavior:none}
 /* simple phone version: the main rooms only (Space Station Panic needs its own server, so phones skip it) */
-@media (max-width:600px),(max-height:500px){.skinBtn,.skinPanel,.room.r,#fsBtn,.hud .lv{display:none!important}}
+@media (max-width:600px),(max-height:500px){.skinBtn,.skinPanel,#fsBtn,.hud .lv{display:none!important}}
 button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 @media (max-width:600px){
   header .eyebrow{display:none}
@@ -205,7 +205,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     <div class="sign c" data-room="console"><b><span class="long">BATTLE </span>CONSOLE</b><small>fight the AI boss</small></div>
     <div class="sign w" data-room="window"><b><span class="long">OBSERVATION </span>WINDOW</b><small>the real sky above you</small></div>
     <div class="sign g" data-room="garage"><b>GARAGE</b><small>3D parts</small></div>
-    <div class="sign r" data-room="radio"><b>RADIO</b><small>2-player rescue</small></div>
+    <div class="sign r" data-room="radio"><b>RADIO</b><small>radio rescue</small></div>
     <div class="sign l" data-room="lounge"><b>LOUNGE</b><small>pool &amp; snooker</small></div>
     <div class="sign w skytag" data-room="window"><b>REAL SKY</b><small id="skyPlace">live above you</small></div>
     <div class="bubble" id="bubble" hidden></div>
@@ -216,7 +216,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   <div class="rooms">
     <button class="room px c" data-room="console"><span class="k">1</span><b>OVERCLOCK</b><span>Boss fight against an AI that learns your habits.</span></button>
     <button class="room px w" data-room="window"><span class="k">2</span><b>OBSERVATION DECK</b><span>The real sky above you right now. Ask it anything, from anywhere on Earth.</span></button>
-    <button class="room px r" data-room="radio"><span class="k">3</span><b>SPACE STATION PANIC</b><span>Two players on the radio: one reads the manual, one fixes the station.</span></button>
+    <button class="room px r" data-room="radio"><span class="k">3</span><b>SPACE STATION PANIC</b><span>An AI Mission Control radios you the repair code. Listen, read it back, fix it fast.</span></button>
     <button class="room px g" data-room="garage"><span class="k">4</span><b>THE GARAGE</b><span>Type any part, get a 3D model you can print.</span></button>
     <button class="room px l" data-room="lounge"><span class="k">5</span><b>THE LOUNGE</b><span>8-ball pool and snooker against the CPU or a friend.</span></button>
   </div>
