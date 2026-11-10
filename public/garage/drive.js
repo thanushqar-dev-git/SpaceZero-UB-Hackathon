@@ -240,6 +240,41 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     const xs = [...groups.values()].map((g) => g[0].wx), xMid = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0, spread = xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
     for (const g of groups.values()) { const r = Math.max(...g.map((s) => s.r)); for (const s of g) { s.r = r; s.front = spread > 200 && s.wx > xMid + spread * 0.15; } } }
   const qSteer = new THREE.Quaternion(), qSpin = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+  /* ---------- crashes and damage ----------
+     A hard hit knocks real pieces of the build off (they fly, tumble and bounce), bends what is left, costs power and grip,
+     and enough damage wrecks it. R (or a few seconds) puts it back together. */
+  const DMG = { hp: 100, wrecked: 0, lostWheels: 0, shake: 0, units: [], debris: [], puffs: [], smokeT: 0 };
+  { const byWheel = new Map();
+    for (const pc of body.children) { let key = null; pc.traverse((o) => { if (!key && o.userData && o.userData.spin === "wheel") { const wp = o.getWorldPosition(new THREE.Vector3()); key = Math.round(wp.x / 40) + "," + Math.round(wp.z / 40); } });
+      const home = { p: pc, pos: pc.position.clone(), quat: pc.quaternion.clone(), parent: pc.parent };
+      if (key) { if (!byWheel.has(key)) { const u = { wheel: true, homes: [], off: false }; byWheel.set(key, u); DMG.units.push(u); } byWheel.get(key).homes.push(home); } else DMG.units.push({ wheel: false, homes: [home], off: false }); } }
+  const puffGeo = new THREE.SphereGeometry(1, 8, 6), sparkGeo = new THREE.BoxGeometry(1, 1, 1);
+  function fling(o, vx, vy, vz, life, own) { DMG.debris.push({ o, v: new THREE.Vector3(vx, vy, vz), w: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9), life, own }); }
+  function sparks(n, power) { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? "#ffd43b" : "#ff7a2a" })); const k = 40 + Math.random() * 70; m.scale.set(k, k, k); m.position.set(st.x + (Math.random() - 0.5) * len * 0.6, st.y + sz.y * (0.2 + Math.random() * 0.6), st.z + (Math.random() - 0.5) * wid); scene.add(m);
+      fling(m, (Math.random() - 0.5) * power, 2500 + Math.random() * power * 0.6, (Math.random() - 0.5) * power, 0.7 + Math.random() * 0.6, true); } }
+  function knockOff(u, power) { if (u.off) return; u.off = true; if (u.wheel) DMG.lostWheels++; const a = Math.random() * 6.28, sp = power * (0.25 + Math.random() * 0.35), vx = fwd.x * st.v * 0.5 + Math.cos(a) * sp, vz = fwd.z * st.v * 0.5 + Math.sin(a) * sp, vy = 2500 + Math.random() * power * 0.35;
+    for (const h of u.homes) { scene.attach(h.p); fling(h.p, vx, vy, vz, 9, false); } }
+  function crash(impact) { // impact speed in mm/s
+    if (impact < 2600 || DMG.wrecked) return; const dmg = (impact - 2000) / 250; DMG.hp -= dmg; DMG.shake = Math.min(1, impact / 14000);
+    if (snd) { snd.bump(); if (impact > 7000) snd.thud(Math.min(1, impact / 16000)); } sparks(Math.min(26, 6 + Math.round(dmg / 3)), impact * 0.5);
+    const on = DMG.units.filter((u) => !u.off), want = Math.min(Math.floor(dmg / 11), Math.max(0, on.length - Math.ceil(DMG.units.length * 0.3)));
+    for (let i = 0; i < want; i++) { const live = DMG.units.filter((u) => !u.off); knockOff(live[Math.floor(Math.random() * live.length)], impact); }
+    const bend = Math.min(0.12, dmg / 400); for (const u of DMG.units) if (!u.off) for (const h of u.homes) { h.p.position.x += (Math.random() - 0.5) * bend * 500; h.p.position.y += (Math.random() - 0.5) * bend * 260; h.p.position.z += (Math.random() - 0.5) * bend * 500; h.p.rotation.x += (Math.random() - 0.5) * bend; h.p.rotation.z += (Math.random() - 0.5) * bend; } // crumple
+    if (DMG.hp <= 0) wreck(impact); paintDmg(); }
+  function wreck(impact) { DMG.hp = 0; DMG.wrecked = st.t || 0.01; const live = DMG.units.filter((u) => !u.off), keep = Math.ceil(DMG.units.length * 0.25); live.sort(() => Math.random() - 0.5).slice(keep).forEach((u) => knockOff(u, Math.max(9000, impact)));
+    sparks(40, 14000); for (let i = 0; i < 14; i++) puff(true); st.v *= 0.2; st.vl *= 0.2; if (snd) snd.thud(1); try { flash("WRECKED"); } catch (e) {} try { window.SSZ_MEM && SSZ_MEM.log("garage", "crash", { name }, "wrecked the " + name + " in a crash"); } catch (e) {} }
+  function repair() { for (const u of DMG.units) { u.off = false; for (const h of u.homes) { h.parent.add(h.p); h.p.position.copy(h.pos); h.p.quaternion.copy(h.quat); h.p.visible = true; } }
+    for (const d of DMG.debris) if (d.own) { scene.remove(d.o); d.o.material.dispose(); } DMG.debris.length = 0; DMG.hp = 100; DMG.wrecked = 0; DMG.lostWheels = 0; paintDmg(); }
+  function puff(fire) { const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: fire ? "#ff7a2a" : "#3a3a40", transparent: true, opacity: 0.7, depthWrite: false })); const k = sz.y * (0.18 + Math.random() * 0.2); m.scale.set(k, k, k);
+    m.position.set(st.x + fwd.x * len * 0.3 + (Math.random() - 0.5) * 400, st.y + sz.y * 0.7, st.z + fwd.z * len * 0.3 + (Math.random() - 0.5) * 400); scene.add(m); DMG.puffs.push({ m, life: 1.6, k }); }
+  function damageUpdate(dt, gReal) {
+    for (let i = DMG.debris.length - 1; i >= 0; i--) { const d = DMG.debris[i], o = d.o; d.v.y -= gReal * dt; o.position.addScaledVector(d.v, dt); o.rotation.x += d.w.x * dt; o.rotation.y += d.w.y * dt; o.rotation.z += d.w.z * dt;
+      const gy = groundY(o.position.x, o.position.z) + (d.own ? 30 : 150); if (o.position.y < gy) { o.position.y = gy; if (d.v.y < -900) { d.v.y *= -0.35; d.v.x *= 0.7; d.v.z *= 0.7; d.w.multiplyScalar(0.6); } else { d.v.set(d.v.x * (1 - 4 * dt), 0, d.v.z * (1 - 4 * dt)); d.w.multiplyScalar(1 - 5 * dt); } }
+      d.life -= dt; if (d.life <= 0) { if (d.own) { scene.remove(o); o.material.dispose(); } else o.visible = false; DMG.debris.splice(i, 1); } }
+    if (DMG.hp < 50) { DMG.smokeT -= dt; if (DMG.smokeT <= 0) { DMG.smokeT = DMG.hp < 20 ? 0.07 : 0.2; puff(DMG.hp < 20 && Math.random() < 0.5); } }
+    for (let i = DMG.puffs.length - 1; i >= 0; i--) { const p = DMG.puffs[i]; p.life -= dt; p.m.position.y += 1400 * dt; const s2 = p.k * (1 + (1.6 - p.life) * 1.3); p.m.scale.set(s2, s2, s2); p.m.material.opacity = Math.max(0, p.life / 1.6) * 0.65; if (p.life <= 0) { scene.remove(p.m); p.m.material.dispose(); DMG.puffs.splice(i, 1); } }
+    DMG.shake *= Math.max(0, 1 - 5 * dt); if (DMG.wrecked && st.t - DMG.wrecked > 4) { repair(); try { flash("REPAIRED"); } catch (e) {} } }
+  let dmgEl = null; function paintDmg() { if (!dmgEl) return; dmgEl.style.width = Math.max(0, DMG.hp) + "%"; dmgEl.style.background = DMG.hp > 60 ? "#63e08b" : DMG.hp > 30 ? "#ffd43b" : "#ff4f5e"; }
   scene.add(veh);
   // the rider
   let riderLook = loadLook(), rider = null, riderSpec = null;
@@ -550,7 +585,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     st.x = 0; st.z = 0; st.h = 0; st.v = 0; st.vy = 0; st.y = groundY(0, 0); st.air = false; camSnap = true; }
   const groundY = (x, z) => (kind === "water" ? 0 : H(x, z));
   const keys = new Set();
-  const down = (e) => { if (e.target && e.target.tagName === "INPUT") return; if (e.code === "Escape") { exit(); return; } keys.add(e.code); if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); if (e.code === "KeyR") reset(); if (e.code === "KeyH" && snd) snd.horn(); if (e.code === "KeyM" && snd) sndBtn.click(); if (e.code === "KeyV") setView(!st.fp); };
+  const down = (e) => { if (e.target && e.target.tagName === "INPUT") return; if (e.code === "Escape") { exit(); return; } keys.add(e.code); if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); if (e.code === "KeyR") { repair(); reset(); } if (e.code === "KeyH" && snd) snd.horn(); if (e.code === "KeyM" && snd) sndBtn.click(); if (e.code === "KeyV") setView(!st.fp); };
   const up = (e) => keys.delete(e.code);
   addEventListener("keydown", down); addEventListener("keyup", up);
   let drag = null; const cv = renderer.domElement;
@@ -564,15 +599,15 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     '<span class="dGrp">EARTH</span>' + ["desert", "forest", "plains"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '<span class="dGrp">SPACE</span>' + ["moon", "mars", "europa", "neon"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '</div><button class="dExit">EXIT <small>ESC</small></button></div>' +
     '<div class="dRace"><span class="dLap">LAP 1/3</span><span class="dPos">1ST / 4</span><span class="dTime">0:00.0</span><span class="dNext">NEXT GATE <i class="dArrow">&#10148;</i></span></div><div class="dBig"></div><div class="dRes" hidden></div><canvas class="dMap" width="180" height="180"></canvas>' +
     '<div class="dRider">' + (riderSpec ? '<span>RIDER</span><button data-g="he">HE</button><button data-g="she">SHE</button><button data-look="skin">SKIN</button><button data-look="outfit">OUTFIT</button>' : "") + '<button class="dRaceBtn">RACE AI &#9654;</button><button class="dNetBtn" hidden>RACE PARTY &#9654;</button><button class="dView">VIEW: CHASE (V)</button><button class="dSnd">SOUND: ON</button><button class="dHorn">HORN (H)</button></div>' +
-    '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>V</b> first person · <b>H</b> horn · <b>R</b> reset · drag to look around</div>" +
-    '<div class="dGauge"><b class="dSpd">0</b><small>KM/H</small><span class="dAlt"></span></div>' +
+    '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>V</b> first person · <b>H</b> horn · <b>R</b> repair and reset · crashes break things · drag to look around</div>" +
+    '<div class="dGauge"><b class="dSpd">0</b><small>KM/H</small><span class="dAlt"></span><div class="dDmg" title="Condition of your build"><i></i></div><small>CONDITION</small></div>' +
     '<div class="dPad"><button data-k="ArrowLeft">&#9664;</button><div><button data-k="ArrowUp">&#9650;</button><button data-k="ArrowDown">&#9660;</button></div><button data-k="ArrowRight">&#9654;</button><button class="dJump" data-k="Space">' + (kind === "plane" || kind === "heli" ? "UP" : kind === "rocket" ? "THRUST" : "JUMP") + "</button></div>";
   hud.querySelector(".dTitle b").textContent = name || "Your build";
   document.body.appendChild(hud);
   hud.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { biome = b.dataset.b; buildWorld(); blip(); try { window.SSZ_MEM && SSZ_MEM.log("garage", "world", { world: B.name }); } catch (e) {} }));
   hud.querySelector(".dExit").onclick = () => exit();
   hud.querySelectorAll("[data-k]").forEach((b) => { const k = b.dataset.k; b.onpointerdown = (e) => { e.preventDefault(); keys.add(k); b.setPointerCapture(e.pointerId); }; b.onpointerup = b.onpointercancel = () => keys.delete(k); });
-  const spdEl = hud.querySelector(".dSpd"), altEl = hud.querySelector(".dAlt");
+  const spdEl = hud.querySelector(".dSpd"), altEl = hud.querySelector(".dAlt"); dmgEl = hud.querySelector(".dDmg i"); paintDmg();
   const paintRiderBtns = () => hud.querySelectorAll("[data-g]").forEach((b) => b.classList.toggle("on", b.dataset.g === riderLook.g));
   hud.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { riderLook.g = b.dataset.g; saveLook(riderLook); buildRider(); paintRiderBtns(); blip(); }));
   hud.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { riderLook[b.dataset.look]++; saveLook(riderLook); buildRider(); blip(); }));
@@ -599,14 +634,16 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     const k = (c) => keys.has(c); let thr = (k("KeyW") || k("ArrowUp") ? 1 : 0) - (k("KeyS") || k("ArrowDown") ? 1 : 0), steer = (k("KeyA") || k("ArrowLeft") ? 1 : 0) - (k("KeyD") || k("ArrowRight") ? 1 : 0);
     if (autoOn && track) { const tp = pathAt(track.pts[race.pIdx].s + 24000), bx = tp.x - st.x, bz = tp.z - st.z, f0 = [Math.cos(st.h), -Math.sin(st.h)], rel = Math.atan2(f0[0] * bz - f0[1] * bx, f0[0] * bx + f0[1] * bz); steer = Math.max(-1, Math.min(1, -rel * 2.5)); thr = 1; }
     const boost = k("ShiftLeft") || k("ShiftRight") ? 1.7 : 1, upK = k("Space") && race.phase !== "count", dnK = k("KeyC") || k("ControlLeft");
-    const vmax = T.vmax * boost;
+    if (DMG.wrecked) { thr = 0; steer = 0; }
+    const hurt = 0.55 + 0.45 * DMG.hp / 100, vmax = T.vmax * boost * hurt * (1 - 0.12 * DMG.lostWheels);
+    if (DMG.lostWheels && !st.air) steer += 0.18 * DMG.lostWheels * Math.sin(st.t * 9) * Math.min(1, Math.abs(st.v) / 8000); // a missing wheel makes it wobble
     let nx, nz, latAcc = 0, longAcc = 0;
     const gf = B.g || 1, gReal = 9810 * gf;
     if (wheeled) {
       /* Real car handling. The car keeps a true velocity (forward speed + sideways slip). Steering turns the car through its wheelbase,
          the tyres can only push so hard (grip x gravity) so hard launches, braking and cornering are traction-limited, extra slip turns into a slide,
          slopes pull the car downhill, and each world has its own gravity and surface grip (ice on Europa, floaty Moon). */
-      const gT = 9810 * Math.max(0.55, Math.sqrt(gf)), grip = (B.mu || 0.9) * (kind === "bike" ? 1.05 : 1) * gT, Lw = Math.max(len * 0.6, 1500), grounded = !st.air;
+      const gT = 9810 * Math.max(0.55, Math.sqrt(gf)), grip = (B.mu || 0.9) * (kind === "bike" ? 1.05 : 1) * gT * (1 - 0.18 * DMG.lostWheels), Lw = Math.max(len * 0.6, 1500), grounded = !st.air;
       const pfx = Math.cos(st.h), pfz = -Math.sin(st.h), wvx = pfx * st.v - pfz * st.vl, wvz = pfz * st.v + pfx * st.vl;
       const saMax = Math.min(0.6, Math.atan(1.06 * grip * Lw / Math.max(1, st.v * st.v)));
       st.sa += (steer * saMax - st.sa) * Math.min(1, dt * (grounded ? 9 : 3));
@@ -639,7 +676,9 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     }
     // bumping into trees, rocks and the shoreline
     const rad = Math.min(len, wid) * 0.45;
-    if (!air || st.y - groundY(nx, nz) < 4000) for (const o of obstacles) { const dx = nx - o.x, dz = nz - o.z, d = Math.hypot(dx, dz), m = o.r + rad; if (d < m) { nx = o.x + (dx / (d || 1)) * m; nz = o.z + (dz / (d || 1)) * m; if (Math.abs(st.v) > 3000 && snd && st.t - (st.lastBump || 0) > 0.4) { snd.bump(); st.lastBump = st.t; } st.v *= 0.5; st.vl *= 0.5; } }
+    if (!air || st.y - groundY(nx, nz) < 4000) for (const o of obstacles) { const dx = nx - o.x, dz = nz - o.z, d = Math.hypot(dx, dz), m = o.r + rad; if (d < m) { nx = o.x + (dx / (d || 1)) * m; nz = o.z + (dz / (d || 1)) * m; if (Math.abs(st.v) > 3000 && snd && st.t - (st.lastBump || 0) > 0.4) { snd.bump(); st.lastBump = st.t; }
+        const ox = dx / (d || 1), oz = dz / (d || 1), wvx2 = fwd.x * st.v - fwd.z * st.vl, wvz2 = fwd.z * st.v + fwd.x * st.vl, into = -(wvx2 * ox + wvz2 * oz);
+        if (into > 0) { crash(into); const rx = wvx2 + 1.3 * into * ox, rz = wvz2 + 1.3 * into * oz; st.v = (rx * fwd.x + rz * fwd.z) * 0.8; st.vl = (-rx * fwd.z + rz * fwd.x) * 0.8; } else { st.v *= 0.9; } } }
     if (kind === "water" && H(nx, nz) > -400) { nx = st.x; nz = st.z; st.v *= -0.3; }
     const lim = WS * 0.47; if (Math.abs(nx) > lim || Math.abs(nz) > lim) { nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz)); st.v *= 0.5; }
     st.x = nx; st.z = nz;
@@ -663,7 +702,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     } else {
       const hoverH = kind === "hover" ? 700 + Math.sin(st.t * 2.2) * 120 : 0;
       if (upK && !st.air) { st.vy = Math.max(0, st.gv) + (kind === "roll" ? 5200 : 4200) * (wheeled ? Math.max(0.55, Math.sqrt(gf)) : 1); st.air = true; if (snd) snd.whoosh(); }
-      if (st.air) { st.vy -= (wheeled ? gReal : 9810) * dt; st.y += st.vy * dt; if (st.y <= gy + hoverH) { const imp = -st.vy; if (snd && imp > 1500) snd.thud(Math.min(1, imp / 6000)); st.hv -= Math.min(9000, imp) * 0.3; st.y = gy + hoverH; st.air = false; st.vy = 0; st.gv = 0; } }
+      if (st.air) { st.vy -= (wheeled ? gReal : 9810) * dt; st.y += st.vy * dt; if (st.y <= gy + hoverH) { const imp = -st.vy; if (snd && imp > 1500) snd.thud(Math.min(1, imp / 6000)); st.hv -= Math.min(9000, imp) * 0.3; if (imp > 8500) crash((imp - 5500) * 1.3); st.y = gy + hoverH; st.air = false; st.vy = 0; st.gv = 0; } }
       else if (wheeled) { // stay on the ground, unless it drops away faster than gravity can pull the car down: then it flies off the crest
         const ball = st.y + (st.gv - gReal * dt) * dt;
         if (Math.abs(st.v) > 4000 && gy < ball - 25) { st.air = true; st.vy = st.gv - gReal * dt; st.y = ball; }
@@ -703,6 +742,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     if (camSnap) { camera.position.copy(camPos); camSnap = false; } else camera.position.lerp(camPos, 1 - Math.exp(-dt * 4));
     camera.lookAt(look);
     }
+    damageUpdate(dt, gReal); if (DMG.shake > 0.02) { camera.position.x += (Math.random() - 0.5) * DMG.shake * 260; camera.position.y += (Math.random() - 0.5) * DMG.shake * 260; }
     sun.position.set(st.x + 40000, st.y + 70000, st.z + 25000); sun.target.position.set(st.x, st.y, st.z); sun.target.updateMatrixWorld();
     sunBall.position.set(st.x + 400000, st.y + 700000, st.z + 250000); stars.position.set(st.x, 0, st.z);
     if (water) water.position.set(st.x - (st.x % 1000), 0, st.z - (st.z % 1000));
@@ -723,5 +763,5 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     onExit && onExit();
   }
   buildWorld();
-  return { scene, camera, update, resize, exit, setAuto: (b) => (autoOn = b), netRace: (d) => netRace(d, false), dbg: () => ({ kmh: Math.round(st.v * 0.0036), slip: Math.round(st.vl), steer: +st.sa.toFixed(2), roll: +(st.roll + st.br).toFixed(3), pitch: +st.bp.toFixed(3), air: st.air }), raceState: () => ({ phase: race.phase, net: !!race.netOn, ghosts: race.ai.filter((a) => a.net).map((a) => ({ n: a.name, u: Math.round(a.u), done: a.done })), place: race.place, order: race.order }) };
+  return { scene, camera, update, resize, exit, setAuto: (b) => (autoOn = b), netRace: (d) => netRace(d, false), crash: (v) => crash(v), repair, dbg: () => ({ hp: Math.round(DMG.hp), debris: DMG.debris.length, off: DMG.units.filter((u) => u.off).length, units: DMG.units.length, lostWheels: DMG.lostWheels, wrecked: !!DMG.wrecked, kmh: Math.round(st.v * 0.0036), slip: Math.round(st.vl), steer: +st.sa.toFixed(2), roll: +(st.roll + st.br).toFixed(3), pitch: +st.bp.toFixed(3), air: st.air }), raceState: () => ({ phase: race.phase, net: !!race.netOn, ghosts: race.ai.filter((a) => a.net).map((a) => ({ n: a.name, u: Math.round(a.u), done: a.done })), place: race.place, order: race.order }) };
 }
