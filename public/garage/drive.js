@@ -243,6 +243,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   /* ---------- crashes and damage ----------
      A hard hit knocks real pieces of the build off (they fly, tumble and bounce), bends what is left, costs power and grip,
      and enough damage wrecks it. R (or a few seconds) puts it back together. */
+  const WRECK_SPEED = 22200; // mm/s = 80 km/h
   const DMG = { hp: 100, wrecked: 0, lostWheels: 0, shake: 0, units: [], debris: [], puffs: [], smokeT: 0 };
   { const byWheel = new Map();
     for (const pc of body.children) { let key = null; pc.traverse((o) => { if (!key && o.userData && o.userData.spin === "wheel") { const wp = o.getWorldPosition(new THREE.Vector3()); key = Math.round(wp.x / 40) + "," + Math.round(wp.z / 40); } });
@@ -255,7 +256,8 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   function knockOff(u, power) { if (u.off) return; u.off = true; if (u.wheel) DMG.lostWheels++; const a = Math.random() * 6.28, sp = power * (0.25 + Math.random() * 0.35), vx = fwd.x * st.v * 0.5 + Math.cos(a) * sp, vz = fwd.z * st.v * 0.5 + Math.sin(a) * sp, vy = 2500 + Math.random() * power * 0.35;
     for (const h of u.homes) { scene.attach(h.p); fling(h.p, vx, vy, vz, 9, false); } }
   function crash(impact) { // impact speed in mm/s
-    if (impact < 2600 || DMG.wrecked) return; const dmg = (impact - 2000) / 250; DMG.hp -= dmg; DMG.shake = Math.min(1, impact / 14000);
+    if (impact < 2600 || DMG.wrecked) return; if (impact >= WRECK_SPEED) { sparks(26, impact * 0.5); DMG.shake = 1; return wreck(impact); } // hit anything at 80 km/h or more and the build is destroyed outright
+    const dmg = (impact - 2000) / 250; DMG.hp -= dmg; DMG.shake = Math.min(1, impact / 14000);
     if (snd) { snd.bump(); if (impact > 7000) snd.thud(Math.min(1, impact / 16000)); } sparks(Math.min(26, 6 + Math.round(dmg / 3)), impact * 0.5);
     const on = DMG.units.filter((u) => !u.off), want = Math.min(Math.floor(dmg / 11), Math.max(0, on.length - Math.ceil(DMG.units.length * 0.3)));
     for (let i = 0; i < want; i++) { const live = DMG.units.filter((u) => !u.off); knockOff(live[Math.floor(Math.random() * live.length)], impact); }
@@ -732,7 +734,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     if (wheeled) { const bpT = Math.max(-0.06, Math.min(0.06, longAcc / 9810 * 0.04)), brT = kind === "bike" ? 0 : Math.max(-0.1, Math.min(0.1, -latAcc / 9810 * 0.06));
       st.bpv += ((bpT - st.bp) * 110 - st.bpv * 13) * dt; st.bp += st.bpv * dt; st.brv += ((brT - st.br) * 110 - st.brv * 13) * dt; st.br += st.brv * dt;
       st.hv += (-st.hy * 160 - st.hv * 14) * dt; st.hy = Math.max(-sz.y * 0.16, Math.min(sz.y * 0.1, st.hy + st.hv * dt)); }
-    veh.position.set(st.x, st.y, st.z); veh.rotation.set(0, st.h, 0); tilt.rotation.set(st.roll + st.br, 0, st.pitch + st.bp, "YZX"); tilt.position.y = st.hy;
+    veh.position.set(st.x, st.y, st.z); veh.rotation.set(0, st.h, 0); tilt.rotation.set(st.roll + st.br, 0, st.pitch + st.bp, "YZX"); tilt.position.y = st.hy + (spec && spec.template === "creature" && !st.air ? Math.abs(Math.sin(st.t * (5 + Math.abs(st.v) / 2500))) * Math.min(1, Math.abs(st.v) / 3000) * sz.y * 0.045 : 0); // creatures trot
     if (kind === "roll") roller.rotation.z -= st.v / Math.max(100, sz.y / 2) * dt;
     if (pad) pad.userData.glow.material.opacity = 0.4 + Math.sin(st.t * 8) * 0.15 + Math.abs(st.v) / T.vmax * 0.3;
     st.wv += ((st.air ? st.v + thr * 9000 : st.v) - st.wv) * Math.min(1, dt * (st.air ? 2 : 30)); // wheels keep spinning (and rev up) in the air

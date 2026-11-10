@@ -1388,6 +1388,44 @@ export const TEMPLATES = [
   },
   /* ===================== everyday objects ===================== */
   {
+    id: "creature", title: "Rideable creature", keys: ["ant", "giant ant", "insect", "bug", "beetle", "ladybug", "spider", "tarantula", "scorpion", "horse", "pony", "unicorn", "donkey", "zebra", "dog", "puppy", "wolf", "fox", "cat", "lion", "tiger", "bear", "cow", "bull", "pig", "deer", "dinosaur", "dragon", "animal", "creature", "elephant", "camel", "goat", "sheep"],
+    about: "A big creature you sit on and ride, with a saddle and reins: an ant or beetle (six legs, antennae, mandibles), a spider (eight legs) or a four-legged animal such as a horse or a dog.",
+    params: { style: [["ant", "spider", "horse", "dog"], "what it is"], length: [1800, 500, 5000, "body length mm"], color: ["#8a2f1c", "body colour hex"] },
+    make(P) {
+      const quad = P.style === "horse" || P.style === "dog", k = P.length / 1800, s = (v) => v * k, L = (pts) => pts.map(([x, y, w, h, e]) => [s(x), s(y), s(w), s(h), e || 2]);
+      const skin = { material: "plastic", color: P.color }, dark = { material: "plastic", color: "#17181c" }, leather = { material: "plastic", color: "#5a371f" }, parts = [];
+      const leg = (n, x, y0, zHip, knee, foot, r) => { parts.push(rod(n + " (upper)", [s(x), s(y0), s(zHip)], [s(knee[0]), s(knee[1]), s(knee[2])], s(r), { ...skin, mirror: "z" })); parts.push(rod(n + " (lower)", [s(knee[0]), s(knee[1]), s(knee[2])], [s(foot[0]), s(foot[1]), s(foot[2])], s(r * 0.75), { ...skin, mirror: "z" })); parts.push(sph(n + " joint", s(r * 1.15), [s(knee[0]), s(knee[1]), s(knee[2])], { ...skin, mirror: "z" })); };
+      let seatY, barX, barY;
+      if (!quad) { const sp = P.style === "spider";
+        parts.push(loft("Abdomen", L(sp ? [[-1000, 600, 30, 30], [-820, 660, 260, 240], [-520, 690, 360, 330], [-240, 620, 240, 210], [-130, 560, 70, 70]] : [[-930, 560, 20, 20], [-770, 610, 180, 170], [-490, 630, 270, 250], [-230, 585, 190, 170], [-130, 545, 60, 60]]), P0, skin));
+        parts.push(loft("Abdomen stripes", L((sp ? [[-760, 680, 150, 250], [-520, 700, 200, 335], [-300, 650, 140, 230]] : [[-700, 620, 110, 185], [-490, 636, 150, 256], [-300, 600, 110, 190]])), P0, dark));
+        parts.push(loft("Thorax", L([[-150, 545, 70, 70], [0, 575, 160, 150], [250, 585, 170, 160], [430, 565, 90, 90]]), P0, skin));
+        parts.push(loft("Head", L([[420, 600, 80, 80], [560, 645, 175, 155], [720, 625, 155, 125], [805, 585, 60, 50]]), P0, skin));
+        parts.push(sph("Eyes", s(sp ? 30 : 48), [s(700), s(705), s(108)], { material: "glass", color: "#0b0c0f", mirror: "z" })); if (sp) parts.push(sph("Small eyes", s(20), [s(770), s(680), s(50)], { material: "glass", color: "#0b0c0f", mirror: "z" }));
+        parts.push(rod("Mandibles", [s(780), s(575), s(60)], [s(915), s(515), s(18)], s(17), { ...dark, mirror: "z" }));
+        if (!sp) { parts.push(rod("Antennae", [s(650), s(765), s(70)], [s(830), s(985), s(150)], s(11), { ...dark, mirror: "z" })); parts.push(rod("Antenna tips", [s(830), s(985), s(150)], [s(1000), s(915), s(195)], s(9), { ...dark, mirror: "z" })); }
+        const rows = sp ? [[330, 260], [190, 90], [50, -90], [-80, -270]] : [[300, 190], [120, 0], [-60, -210]];
+        rows.forEach(([x, dx], i) => leg(["Front", "Second", "Third", "Rear"][sp ? i : i === 2 ? 3 : i] + " legs", x, 560, 120, [x + dx * 0.6, 860, 520], [x + dx * 1.5, 0, 800], 24));
+        seatY = 735; barX = 560; barY = 860;
+      } else { const dog = P.style === "dog", hb = dog ? 620 : 1150, lg = hb - 190, nk = dog ? 0.75 : 1;
+        parts.push(loft("Body", L([[-820, hb, 120, 150], [-620, hb + 30, 250, 290], [0, hb + 10, 245, 280], [480, hb + 40, 255, 295], [760, hb + 90, 160, 200]]), P0, skin));
+        parts.push(loft("Neck", L([[560, hb + 120, 150, 190], [760, hb + 330 * nk, 120, 160], [900, hb + 560 * nk, 100, 130]]), P0, skin));
+        parts.push(loft("Head", L([[820, hb + 600 * nk, 110, 120], [980, hb + 610 * nk, 125, 130], [1180, hb + 540 * nk, 95, 95], [1300, hb + 490 * nk, 60, 60]]), P0, skin));
+        parts.push(sph("Eyes", s(32), [s(1010), s(hb + 665 * nk), s(110)], { material: "glass", color: "#0b0c0f", mirror: "z" })); parts.push(sph("Nose", s(dog ? 40 : 30), [s(1310), s(hb + 490 * nk), 0], dark));
+        parts.push(cone("Ears", 0, s(55), s(dog ? 150 : 190), [s(900), s(hb + (dog ? 740 : 780) * nk), s(85)], [0, 0, dog ? -25 : -8], { ...skin, mirror: "z" }));
+        if (!dog) parts.push(loft("Mane", L([[620, hb + 330, 40, 150], [780, hb + 560, 40, 130], [900, hb + 700, 40, 90]]), P0, dark));
+        parts.push(rod("Tail", [s(-800), s(hb + 60), 0], [s(dog ? -1080 : -1050), s(dog ? hb + 330 : hb - 520), 0], s(dog ? 40 : 70), dog ? skin : dark));
+        leg("Front legs", 520, hb - 120, 170, [560, lg * 0.52, 175], [520, 0, 175], dog ? 60 : 75); leg("Rear legs", -600, hb - 120, 170, [-700, lg * 0.55, 175], [-620, 0, 175], dog ? 64 : 82);
+        parts.push(box("Hooves", s(130), s(70), s(120), [s(535), s(35), s(175)], P0, { ...dark, mirror: "z" })); parts.push(box("Rear hooves", s(130), s(70), s(120), [s(-605), s(35), s(175)], P0, { ...dark, mirror: "z" }));
+        seatY = hb + 300; barX = 620; barY = hb + 520 * nk;
+      }
+      parts.push(loft("Saddle", L([[-170, seatY - 40, 150, 50, 3], [0, seatY - 20, 190, 60, 3], [180, seatY - 30, 150, 55, 3]]), P0, leather));
+      parts.push(rod("Reins", [s(40), s(seatY + 150), s(120)], [s(barX), s(barY), s(110)], s(8), { ...leather, mirror: "z" }));
+      const nm = { ant: "Giant Ant", spider: "Giant Spider", horse: "Horse", dog: "Dog" }[P.style];
+      return { name: nm, material: "plastic", massKg: Math.round((quad ? 380 : 120) * k ** 3), rider: { pose: "sport", helmet: "moto", seat: [s(0), s(seatY + 20), 0], bars: [s(barX - 260), s(barY - 60), s(120)], feet: [s(120), s(seatY - 330), s(quad ? 290 : 210)] }, parts };
+    },
+  },
+  {
     id: "chair", title: "Chair", keys: ["chair", "office chair", "gaming chair", "dining chair", "stool", "seat"],
     about: "A chair. Styles: office (5-star base with casters, gas lift, padded seat and back, armrests) or dining (four legs, seat, slatted back).",
     params: { style: [["office", "dining"], "chair style"], color: ["#2b2e34", "seat colour hex"] },
@@ -1508,7 +1546,7 @@ function capF(n, r, len, p, rot, o) { return S("capsule", n, { radius: r, length
 const byId = Object.fromEntries(TEMPLATES.map((t) => [t.id, t]));
 export const templateIds = TEMPLATES.map((t) => t.id);
 // how each template moves in test-drive mode
-const KINDS = { car: "ground", f1: "ground", kart: "ground", truck: "ground", tank: "ground", rover: "ground", motorcycle: "bike", bicycle: "bike", wheel: "roll", airplane: "plane", helicopter: "heli", drone: "heli", rocket: "rocket", boat: "water" };
+const KINDS = { creature: "ground", car: "ground", f1: "ground", kart: "ground", truck: "ground", tank: "ground", rover: "ground", motorcycle: "bike", bicycle: "bike", wheel: "roll", airplane: "plane", helicopter: "heli", drone: "heli", rocket: "rocket", boat: "water" };
 export const kindOf = (id) => KINDS[id] || "hover";
 
 // keep every parameter inside its allowed range, falling back to the default
