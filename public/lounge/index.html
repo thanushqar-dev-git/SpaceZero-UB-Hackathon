@@ -41,6 +41,9 @@ body.zerog{background:radial-gradient(ellipse at 50% 30%,#4b1f8a 0%,transparent 
 canvas#t{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 .power{position:fixed;right:max(14px,2vw);top:50%;transform:translateY(-50%);width:22px;height:min(46vh,300px);background:#0b0814cc;border:3px solid #000;z-index:4}
 .power i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,var(--green),var(--gold),var(--red))}
+.spinW{position:fixed;right:max(8px,1.4vw);bottom:max(64px,9vh);width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#e9e3d2 60%,#b9b29c);border:3px solid #000;z-index:4;cursor:crosshair;touch-action:none;box-shadow:0 4px 0 #0008}
+.spinW i{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#1d5fe0;border:2px solid #0b1430;pointer-events:none}
+.spinW span{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-family:var(--sk);font-size:10px;color:var(--dim);pointer-events:none}
 .power span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-family:var(--sk);font-size:10px;color:var(--dim)}
 .ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#05030acc;z-index:20;padding:16px}
 .ov[hidden]{display:none}
@@ -89,6 +92,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   .hdrBtns{gap:4px}.hdrBtns button{padding:5px 7px;font-size:9px}
   #msg{white-space:normal;font-size:16px;text-align:center;line-height:1.05;padding:5px 10px;width:max-content;max-width:92vw}
   .power{width:16px;right:6px;top:auto;bottom:90px;transform:none;height:min(30vh,220px)}
+  .spinW{right:auto;left:8px;bottom:90px;width:52px;height:52px}
 }
 /* simple phone version: pool or snooker, adaptive CPU or a friend, gravity and sound */
 @media (max-width:600px),(max-height:500px){#bMusic,#opp [data-o="easy"],#opp [data-o="pro"],#callSeg,.rules,.card > p{display:none!important}.neon small{display:none}}
@@ -114,8 +118,9 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   <button class="bpZero" id="bpZero" type="button">ASK ZERO WHAT IT KNOWS &#9654;</button>
 </aside>
 <div class="power" id="power"><span>POWER</span><i id="pw"></i></div>
+<div class="spinW" id="spinW" title="Where the cue tip hits the ball: top = follow, bottom = draw back, sides = side spin. Double-click for centre."><i id="spinDot"></i><span>SPIN</span></div>
 <div id="msg">Welcome to the lounge.</div>
-<div class="hint" id="hint"><b>Move</b> to aim · <b>press and pull back</b> to set power · <b>release</b> to shoot · <b>&larr; &rarr;</b> fine aim · <b>SPACE</b> shoot</div>
+<div class="hint" id="hint"><b>Move</b> to aim · <b>press and pull back</b> to set power · <b>release</b> to shoot · <b>&larr; &rarr;</b> fine aim · <b>SPACE</b> shoot · <b>SPIN ball</b>: top follows, bottom draws back</div>
 
 <div class="ov" id="menu">
   <div class="card px">
@@ -177,6 +182,7 @@ setInterval(jazzTick,60);
 
 /* ===================== table geometry and physics ===================== */
 const W=1000,H=500,FR0=230,DRAG0=0.32,E_BALL=0.95,MAXV=3300;
+const SLIDE=780,SPIN_DEC=11,RAIL_GRIP=0.26; // cloth grip while a ball skids (px/s2), how fast side spin dies (rad/s2), how much side spin a cushion turns into speed
 let FR=FR0,DRAG=DRAG0,E_RAIL=0.75,GRAV=true; // GRAVITY OFF = zero-g: balls float, glide further and bounce harder
 /* ---------- rolling: every ball keeps a real 3D orientation (a quaternion) ---------- */
 const qmul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -196,14 +202,22 @@ function setupTable(type){
 function inRailSpanX(x){return (x>CG&&x<W/2-MG)||(x>W/2+MG&&x<W-CG)}
 function inRailSpanY(y){return y>CG&&y<H-CG}
 let balls=[],shot=null;
-function moving(){return balls.some((b)=>!b.potted&&(b.vx*b.vx+b.vy*b.vy)>4)}
+function moving(){return balls.some((b)=>!b.potted&&((b.vx*b.vx+b.vy*b.vy)>4||(GRAV&&Math.hypot(b.vx+b.wy*R,b.vy-b.wx*R)>14)))}
 function physics(dt){
   let maxS=0;for(const b of balls)if(!b.potted)maxS=Math.max(maxS,Math.hypot(b.vx,b.vy));
   const n=Math.max(2,Math.min(30,Math.ceil(maxS*dt/(R*0.35)))),h=dt/n;
   for(let k=0;k<n;k++){
-    for(const b of balls){if(b.potted)continue;const s=Math.hypot(b.vx,b.vy);if(s<1e-3){b.vx=b.vy=0;continue}
-      const ns=Math.max(0,s-(FR+DRAG*s)*h),f=ns/s;b.vx*=f;b.vy*=f;b.x+=b.vx*h;b.y+=b.vy*h;
-      if(ns>0){const ux=b.vx/ns,uy=b.vy/ns;b.q=qmul(qaxis(uy,-ux,0,ns*h/R),b.q)}}
+    /* Real ball motion. Each ball carries its speed AND its spin (wx, wy = forward/back spin, wz = side spin).
+       While the bottom of the ball is slipping on the cloth it skids: the cloth pushes back on the slip, which is what
+       makes topspin follow, backspin draw back and a stunned ball stop dead. Once the slip is gone the ball rolls and slows gently. */
+    for(const b of balls){if(b.potted)continue;
+      if(!GRAV){const s=Math.hypot(b.vx,b.vy);if(s<1e-3){b.vx=b.vy=0;continue}const ns=Math.max(0,s-(FR+DRAG*s)*h),f=ns/s;b.vx*=f;b.vy*=f;b.x+=b.vx*h;b.y+=b.vy*h;b.wz*=1-0.4*h;
+        if(ns>0){const ux=b.vx/ns,uy=b.vy/ns;b.q=qmul(qaxis(uy,-ux,0,ns*h/R),b.q)}continue}
+      const ux=b.vx+b.wy*R,uy=b.vy-b.wx*R,us=Math.hypot(ux,uy);
+      if(us>6){const a=SLIDE*h,f=Math.min(1,us/(3.5*a)),ex=ux/us,ey=uy/us;b.vx-=a*f*ex;b.vy-=a*f*ey;b.wx+=2.5*a*f/R*ey;b.wy-=2.5*a*f/R*ex}
+      else{const s=Math.hypot(b.vx,b.vy);if(s<1e-3){b.vx=b.vy=0;b.wx=b.wy=0}else{const ns=Math.max(0,s-(FR+DRAG*s)*h),f=ns/s;b.vx*=f;b.vy*=f}b.wx=b.vy/R;b.wy=-b.vx/R}
+      if(b.wz){const d=SPIN_DEC*h;b.wz=Math.abs(b.wz)<=d?0:b.wz-Math.sign(b.wz)*d}
+      b.x+=b.vx*h;b.y+=b.vy*h;const wl=Math.hypot(b.wx,b.wy,b.wz);if(wl>1e-3)b.q=qmul(qaxis(b.wx,b.wy,b.wz,wl*h),b.q)}
     // ball against ball
     for(let i=0;i<balls.length;i++){const a=balls[i];if(a.potted)continue;for(let j=i+1;j<balls.length;j++){const b=balls[j];if(b.potted)continue;
       const dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy,m=2*R;if(d2>=m*m||d2===0)continue;const d=Math.sqrt(d2),nx=dx/d,ny=dy/d,ov=m-d;
@@ -212,24 +226,24 @@ function physics(dt){
         if(shot&&shot.first===null){if(a.cue)shot.first=b;else if(b.cue)shot.first=a}}}}
     // cushions (with gaps at the pockets) and pocket jaws
     for(const b of balls){if(b.potted)continue;let hit=0;
-      if(b.y<R&&inRailSpanX(b.x)&&b.vy<0){b.y=R;hit=-b.vy;b.vy=-b.vy*E_RAIL;b.vx*=0.97}
-      if(b.y>H-R&&inRailSpanX(b.x)&&b.vy>0){b.y=H-R;hit=b.vy;b.vy=-b.vy*E_RAIL;b.vx*=0.97}
-      if(b.x<R&&inRailSpanY(b.y)&&b.vx<0){b.x=R;hit=-b.vx;b.vx=-b.vx*E_RAIL;b.vy*=0.97}
-      if(b.x>W-R&&inRailSpanY(b.y)&&b.vx>0){b.x=W-R;hit=b.vx;b.vx=-b.vx*E_RAIL;b.vy*=0.97}
+      if(b.y<R&&inRailSpanX(b.x)&&b.vy<0){b.y=R;hit=-b.vy;b.vy=-b.vy*E_RAIL;b.vx=b.vx*0.97-RAIL_GRIP*R*b.wz;b.wz*=0.55}
+      if(b.y>H-R&&inRailSpanX(b.x)&&b.vy>0){b.y=H-R;hit=b.vy;b.vy=-b.vy*E_RAIL;b.vx=b.vx*0.97+RAIL_GRIP*R*b.wz;b.wz*=0.55}
+      if(b.x<R&&inRailSpanY(b.y)&&b.vx<0){b.x=R;hit=-b.vx;b.vx=-b.vx*E_RAIL;b.vy=b.vy*0.97+RAIL_GRIP*R*b.wz;b.wz*=0.55}
+      if(b.x>W-R&&inRailSpanY(b.y)&&b.vx>0){b.x=W-R;hit=b.vx;b.vx=-b.vx*E_RAIL;b.vy=b.vy*0.97-RAIL_GRIP*R*b.wz;b.wz*=0.55}
       for(const j of jaws){const dx=b.x-j.x,dy=b.y-j.y,d=Math.hypot(dx,dy),m=R+j.r;if(d<m&&d>0){const nx=dx/d,ny=dy/d;b.x=j.x+nx*m;b.y=j.y+ny*m;const vn=b.vx*nx+b.vy*ny;if(vn<0){b.vx-=(1+E_RAIL)*vn*nx;b.vy-=(1+E_RAIL)*vn*ny;hit=Math.max(hit,-vn)}}}
       if(hit){SND.rail(hit/2200);if(shot)shot.rails++}
       for(const p of pockets){if(Math.hypot(b.x-p.x,b.y-p.y)<p.r){pot(b,p);break}}
       if(!b.potted&&(b.x<-R*3.2||b.x>W+R*3.2||b.y<-R*3.2||b.y>H+R*3.2)){let best=pockets[0],bd=1e9;for(const p of pockets){const d=Math.hypot(b.x-p.x,b.y-p.y);if(d<bd){bd=d;best=p}}pot(b,best)}}
   }
 }
-function pot(b,p){b.pocket=pockets.indexOf(p);b.potted=true;b.vx=b.vy=0;b.potAt={x:p.x,y:p.y,t:0,fx:b.x,fy:b.y};SND.pocket();if(shot)shot.potted.push(b)}
+function pot(b,p){b.pocket=pockets.indexOf(p);b.potted=true;b.vx=b.vy=0;b.wx=b.wy=b.wz=0;b.potAt={x:p.x,y:p.y,t:0,fx:b.x,fy:b.y};SND.pocket();if(shot)shot.potted.push(b)}
 
 /* ===================== balls and racks ===================== */
 const POOL_COL=["#f4f0e6","#f2c200","#1d4fd1","#d9262c","#5a2c91","#f07a12","#1a8a3a","#8c1d1d","#121212"];
 const SNK={red:["#c8151d",1],yellow:["#f4d31a",2],green:["#1a8a3a",3],brown:["#7a4a22",4],blue:["#1d5fe0",5],pink:["#ff8fb8",6],black:["#121212",7]};
 const SEQ=["yellow","green","brown","blue","pink","black"];
 let SPOTS={};
-function mk(o){return Object.assign({x:0,y:0,vx:0,vy:0,potted:false,q:randQ(),h:0,hv:0,float:14+Math.random()*26,ph:Math.random()*6.28,tumble:[Math.random()-0.5,Math.random()-0.5,Math.random()-0.5]},o)}
+function mk(o){return Object.assign({x:0,y:0,vx:0,vy:0,wx:0,wy:0,wz:0,potted:false,q:randQ(),h:0,hv:0,float:14+Math.random()*26,ph:Math.random()*6.28,tumble:[Math.random()-0.5,Math.random()-0.5,Math.random()-0.5]},o)}
 function rackPool(){
   const order=[1,2,3,4,5,6,7,9,10,11,12,13,14,15].sort(()=>Math.random()-0.5),pos=[],ax=W*0.75,ay=H/2,dx=R*2*Math.cos(Math.PI/6)+0.3;
   for(let k=0;k<5;k++)for(let j=0;j<=k;j++)pos.push([ax+k*dx,ay+(j-k/2)*(R*2+0.3)]);
@@ -362,9 +376,9 @@ function placeCue(where){const c=cueBall();c.potted=false;c.potAt=null;c.vx=c.vy
 function canPlace(x,y){if(x<R||x>W-R||y<R||y>H-R)return false;if(G.place==="kitchen"&&x>W*0.25)return false;if(G.place==="D"){const bx=W*0.2065,D=W*0.0818;if(x>bx||Math.hypot(x-bx,y-H/2)>D)return false}return free(x,y,cueBall())}
 const PHONE=()=>innerWidth<=600||innerHeight<=500;
 const needsCall=()=>G&&G.mode==="8ball"&&callOn&&!PHONE()&&!G.breakShot&&G.players[G.cur].group&&left(G.players[G.cur].group)===0;
-function shoot(angle,power){if(G.state!=="aim")return;audio();
+function shoot(angle,power,spin){if(G.state!=="aim")return;audio();spin=spin||(G.players[G.cur].cpu?{a:0,b:0.25}:SPIN);
   if(needsCall()&&G.call==null){if(!G.players[G.cur].cpu){say("Call your pocket for the 8 first: click a pocket.");SND.foul();return}}const v=Math.max(0.03,Math.min(1,power))*MAXV*(G.breakShot&&G.mode==="8ball"?1.08:1),c=cueBall();
-  c.vx=Math.cos(angle)*v;c.vy=Math.sin(angle)*v;shot={first:null,potted:[],rails:0,breakShot:G.breakShot,on:G.mode==="snooker"?snookerOn():null,power,call:G.call,cx:c.x,cy:c.y,dist:0};G.state="roll";SND.cue(power);$("msg").dataset.fresh="";}
+  c.vx=Math.cos(angle)*v;c.vy=Math.sin(angle)*v;{const ux=Math.cos(angle),uy=Math.sin(angle),k=1.25*v/R;c.wx=uy*k*spin.b;c.wy=-ux*k*spin.b;c.wz=-k*spin.a*0.8}shot={first:null,potted:[],rails:0,breakShot:G.breakShot,on:G.mode==="snooker"?snookerOn():null,power,call:G.call,cx:c.x,cy:c.y,dist:0};G.state="roll";SND.cue(power);$("msg").dataset.fresh="";}
 function finish(winner,text){G.over=true;G.state="over";updateBoard();const you=winner===0&&!G.players[0].cpu&&opp!=="2p";
   try{if(window.SSZ_MEM){const game=G.mode==="8ball"?"8-ball":"snooker",vs=G.opp==="2p"?"a friend (2 players)":G.opp==="adaptive"?"the adaptive CPU":"the "+G.opp+" CPU",won=G.opp==="2p"?null:winner===0;SSZ_MEM.log("lounge","game",{mode:game,won,text:game+" vs "+vs+": "+text,profile:aiRead().replace("AI read: ","")},(G.opp==="2p"?"played "+game+" with a friend: ":won?"beat "+vs+" at "+game+": ":winner<0?"drew with "+vs+" at "+game+": ":"lost to "+vs+" at "+game+": ")+text)}}catch(e){}
   setTimeout(()=>{$("ovT").textContent=winner<0?"DRAW":opp==="2p"?G.players[winner].name+" WINS":winner===0?"YOU WIN!":"CPU WINS";$("ovP").textContent=text;$("over").hidden=false;(winner===0||opp==="2p")&&winner>=0?SND.win():SND.foul()},700);say(text)}
@@ -400,7 +414,7 @@ function cpuTurn(){
     else{const s=bestShot(cueBall().x,cueBall().y);
       if(s)plan=s;else{const t=legalTargets().sort((a,b)=>Math.hypot(a.x-cueBall().x,a.y-cueBall().y)-Math.hypot(b.x-cueBall().x,b.y-cueBall().y))[0];plan={angle:Math.atan2(t.y-cueBall().y,t.x-cueBall().x),power:0.4}}}
     const noise=opp==="pro"?0.006:opp==="easy"?0.035:ADAPT.noise,err=noise*(Math.random()*2-1);plan.angle+=err;
-    plan.power=Math.min(1,plan.power*(1+(Math.random()-0.5)*(opp==="pro"?0.06:0.2))*(opp==="adaptive"?0.92+PROF.pow*0.2:1));
+    plan.power=Math.min(1,plan.power*1.22*(1+(Math.random()-0.5)*(opp==="pro"?0.06:0.2))*(opp==="adaptive"?0.92+PROF.pow*0.2:1));
     if(needsCall()){if(plan.pocket!=null)G.call=plan.pocket;else{const e8=balls.find((b)=>b.kind==="eight");let bi=0,bd=1e9;pockets.forEach((p,i)=>{const d=Math.hypot(p.x-e8.x,p.y-e8.y);if(d<bd){bd=d;bi=i}});G.call=bi}say(G.players[G.cur].name+" calls the "+["top-left","top-right","bottom-left","bottom-right","top-middle","bottom-middle"][G.call]+" pocket for the 8.")}
     G.cpuPlan={from:G.aim,to:plan.angle,power:plan.power,t:0};
   },650);
@@ -521,6 +535,11 @@ cv.addEventListener("pointermove",(e)=>{if(!human())return;const p=toTable(e),c=
   if(G.state!=="aim")return;
   if(G.charging){const d=(G.charging.x-p.x)*Math.cos(G.aim)+(G.charging.y-p.y)*Math.sin(G.aim);G.charging.p=Math.max(0,Math.min(1,d/260))}
   else G.aim=Math.atan2(p.y-c.y,p.x-c.x)});
+const SPIN={a:0,b:0};
+(function(){const w=$("spinW"),dot=$("spinDot");if(!w)return;const paint=()=>{dot.style.transform="translate("+(SPIN.a*22)+"px,"+(-SPIN.b*22)+"px)"};
+  const set=(e)=>{const r=w.getBoundingClientRect();let a=((e.clientX-r.left)/r.width-0.5)*2.6,b=-((e.clientY-r.top)/r.height-0.5)*2.6;const l=Math.hypot(a,b);if(l>1){a/=l;b/=l}if(Math.hypot(a,b)<0.14)a=b=0;SPIN.a=a;SPIN.b=b;paint()};
+  let dn=false;w.addEventListener("pointerdown",(e)=>{dn=true;w.setPointerCapture(e.pointerId);set(e);e.stopPropagation()});w.addEventListener("pointermove",(e)=>{if(dn)set(e)});w.addEventListener("pointerup",()=>(dn=false));w.addEventListener("dblclick",()=>{SPIN.a=SPIN.b=0;paint()});
+  window.__spin=(a,b)=>{SPIN.a=a;SPIN.b=b;paint()};paint()})();
 cv.addEventListener("pointerdown",(e)=>{audio();if(!human())return;const p=toTable(e),c=cueBall();
   if(G.state==="place"){c.x=Math.max(R,Math.min(W-R,p.x));c.y=Math.max(R,Math.min(H-R,p.y));if(canPlace(c.x,c.y)){G.state="aim";say("Cue ball placed. Aim and shoot.");tone(700,0.06,0.08,"triangle")}else say("Can't put it there.");return}
   if(G.state!=="aim")return;
@@ -632,7 +651,7 @@ window.SSZ_LOUNGE={apply:zeroSetup,state:()=>({game:mode,opp,gravity:GRAV?"on":"
 try{const q=new URLSearchParams(location.search),fromUrl={};for(const k of["game","opp","gravity"])if(q.get(k))fromUrl[k]=q.get(k);
   let pend=null;try{pend=JSON.parse(localStorage.getItem("ssz.lounge.next"));localStorage.removeItem("ssz.lounge.next")}catch(e){}
   const all=Object.assign({},pend||{},fromUrl);if(Object.keys(all).length){setTimeout(()=>zeroSetup(all),350);if(location.search)history.replaceState(null,"",location.pathname)}}catch(e){}
-window.__lounge={net:()=>NET,state:()=>G,balls:()=>balls,newGame:(m,o)=>{mode=m;opp=o;newGame()},shoot:(a,p)=>shoot(a,p),place:(x,y)=>{const c=cueBall();c.x=x;c.y=y;G.state="aim"},best:()=>bestShot(cueBall().x,cueBall().y)};
+window.__lounge={net:()=>NET,state:()=>G,balls:()=>balls,newGame:(m,o)=>{mode=m;opp=o;newGame()},shoot:(a,p,sp)=>shoot(a,p,sp),step:(dt)=>physics(dt),moving:()=>moving(),place:(x,y)=>{const c=cueBall();c.x=x;c.y=y;G.state="aim"},best:()=>bestShot(cueBall().x,cueBall().y)};
 })();
 </script>
 <script src="../zero.js"></script>
