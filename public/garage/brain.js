@@ -364,7 +364,7 @@ const EVERYDAY = [
     bx("Right modifier", 20.9, 9, 16.5, [60.3, 19.5, 36], Z, { color: "#b9bec8", array: { count: 4, step: [23.125, 0, 0] } }), bx("Escape key", 16.9, 9.6, 16.9, [-133, 19.5, -40], Z, { color: "#d8262f" }), bx("Enter key", 17, 9.6, 35.8, [133, 19.5, -11.5], Z, { color: "#27c7e6" })]; } },
   { re: /\b((computer|gaming|pc|wireless|optical) )?(mouse|mice)\b/, win: true, name: "Computer Mouse", material: "plastic", description: "A computer mouse with two buttons, a scroll wheel and a cable.", make: (c) => [
     lo("Body", [[-58, 10, 8, 8, 2.5], [-50, 14, 24, 13, 2.5], [-25, 19, 31, 19, 2.5], [10, 19, 32, 19, 2.5], [40, 15, 29, 14, 2.6], [55, 11, 22, 9, 2.6], [60, 9, 10, 6, 2.5]], Z, [0, -90, 0], { color: c || "#e8eaee" }),
-    bx("Button split", 1.6, 4, 44, [0, 28.6, 38], [22, 0, 0], { color: DG }), cy("Scroll wheel", 8, 8, 7, [0, 28, 30], [0, 0, 90], { color: DG }), bx("Button seam", 60, 3, 1.6, [0, 36, 8], Z, { color: DG }),
+    cy("Scroll wheel", 8, 8, 7, [0, 28, 30], [0, 0, 90], { color: DG }), bx("Button split", 1.2, 2, 22, [0, 23.5, 49], [24, 0, 0], { color: DG }),
     cap("Cable", 2, 70, [0, 8, 96], [90, 0, 0], { color: K })] },
   { re: /\b((loud|bluetooth |smart |bookshelf )?speaker|subwoofer|boom ?box)s?\b/, name: "Speaker", material: "plastic", description: "A bookshelf speaker with a woofer, tweeter and bass port.", make: (c) => { const b = c || "#2b2e34"; return [
     cy("Foot", 12, 14, 10, [78, 5, 78], Z, { color: K, mirror: "xz" }), rb("Cabinet", 200, 340, 200, 14, [0, 180, 0], Z, { color: b }), cy("Woofer ring", 78, 78, 8, [0, 130, 101], [90, 0, 0], { material: "steel" }),
@@ -375,8 +375,9 @@ const EVERYDAY = [
     arc("Bumper", 168, 13, 180, [0, 40, 0], Z, { color: "#6b7078" }), cy("Lidar turret", 46, 46, 22, [0, 100, -50], Z, { color: sh(b, .8) }), cy("Turret cap", 38, 38, 4, [0, 113, -50], Z, { color: "#d8262f" }),
     cy("Start button", 15, 15, 5, [0, 91, 70], Z, { color: W }), to("Button glow", 21, 2.4, [0, 90.5, 70], Z, { color: "#45f0ff" }), s("Side brush", "cylinder", { radiusTop: 42, radiusBottom: 42, height: 3, sides: 3 }, [105, 9, 118], Z, { color: "#f2c90f" })]; } },
   /* ----- music ----- */
-  { re: /\b(guitar|ukulele|banjo)s?\b/, name: "Guitar", material: "plastic", description: "An acoustic guitar: curved body, sound hole, fretted neck, six strings and tuners.", make: (c) => { const b = c || "#c98d52", hw = [[0, 60], [8, 100], [35, 150], [85, 186], [150, 196], [220, 186], [280, 156], [325, 134], [365, 136], [410, 150], [455, 142], [490, 104], [508, 45]];
-    const out = hw.map(([y, w]) => [w, y]).concat(hw.slice().reverse().map(([y, w]) => [-w, y])); return [
+  { re: /\b(guitar|ukulele|banjo)s?\b/, name: "Guitar", material: "plastic", description: "An acoustic guitar: curved body, sound hole, fretted neck, six strings and tuners.", make: (c) => { const b = c || "#c98d52", hw = [[0, 70], [10, 120], [45, 165], [100, 192], [165, 196], [230, 180], [285, 148], [325, 128], [365, 130], [410, 146], [455, 142], [490, 108], [508, 50]];
+    const fine = []; for (let i = 0; i < hw.length - 1; i++) for (let j = 0; j < 4; j++) { const t = j / 4, a = hw[Math.max(0, i - 1)], p0 = hw[i], p1 = hw[i + 1], e = hw[Math.min(hw.length - 1, i + 2)], cr = (k) => .5 * (2 * p0[k] + (p1[k] - a[k]) * t + (2 * a[k] - 5 * p0[k] + 4 * p1[k] - e[k]) * t * t + (3 * p0[k] - a[k] - 3 * p1[k] + e[k]) * t * t * t); fine.push([cr(0), cr(1)]); } fine.push(hw[hw.length - 1]);
+    const out = fine.map(([y, w]) => [w, y]).concat(fine.slice().reverse().map(([y, w]) => [-w, y])); return [
     pf("Body", out, 100, 22, Z, Z, { color: b }), cy("Sound hole", 46, 46, 4, [0, 340, 49], [90, 0, 0], { color: K }), to("Rosette", 52, 3, [0, 340, 50], [90, 0, 0], { color: "#f2e2b8" }),
     bx("Bridge", 120, 20, 10, [0, 150, 54], Z, { color: "#3a2416" }), bx("Neck", 52, 450, 24, [0, 725, 40], Z, { color: "#3a2416" }), bx("Fret", 52, 3, 3, [0, 540, 52], Z, { material: "steel", array: { count: 11, step: [0, 36, 0] } }),
     rb("Headstock", 74, 135, 18, 12, [0, 1010, 36], Z, { color: sh(b, .7) }), cy("Tuner", 6, 6, 16, [44, 975, 36], [0, 0, 90], { material: "steel", mirror: "x", array: { count: 3, step: [0, 32, 0] } }),
@@ -479,21 +480,19 @@ const EVERYDAY = [
   { re: /\b(gold ?|clown ?)?fish(es)?\b/, name: "Fish", material: "plastic", description: "A fish with a forked tail, fins and big round eyes.", make: (c) => { const b = c || "#f28c1b", f = sh(b, .78); return [
     lo("Body", [[-62, 60, 4, 8, 2], [-42, 60, 10, 22, 2], [0, 60, 20, 42, 2], [45, 60, 22, 46, 2], [85, 60, 17, 34, 2], [108, 60, 9, 17, 2], [116, 60, 3, 6, 2]], Z, Z, { color: b }),
     pf("Tail", [[-52, 60], [-116, 108], [-100, 60], [-116, 12]], 5, 2, Z, Z, { color: f }), pf("Dorsal fin", [[-22, 96], [8, 128], [52, 114], [58, 98]], 5, 2, Z, Z, { color: f }), pf("Belly fin", [[22, 24], [4, -4], [38, 16]], 5, 2, Z, Z, { color: f }),
-    pf("Side fin", [[40, 56], [6, 40], [12, 64]], 4, 1.5, [0, 0, 21], [0, -18, 0], { color: f, mirror: "z" }), sp("Eye", 7, [84, 70, 14], { color: W, mirror: "z" }), sp("Pupil", 3.6, [86, 70, 18.5], { color: K, mirror: "z" }),
-    bx("Stripe", 7, 70, 42, [30, 60, 0], Z, { color: W })]; } },
+    pf("Side fin", [[40, 56], [6, 40], [12, 64]], 4, 1.5, [0, 0, 21], [0, -18, 0], { color: f, mirror: "z" }), sp("Eye", 7, [84, 70, 14], { color: W, mirror: "z" }), sp("Pupil", 3.6, [86, 70, 18.5], { color: K, mirror: "z" })]; } },
   { re: /\b(bird|parrot|robin|sparrow|canary|bluebird|pigeon|chick)s?\b/, name: "Bird", material: "plastic", description: "A little songbird with a beak, folded wings, a fan tail and thin legs.", make: (c) => { const b = c || "#3b8fe0", d = sh(b, .72); return [
     lo("Body", [[-72, 62, 3, 5, 2], [-52, 64, 16, 16, 2], [-16, 66, 30, 30, 2], [20, 72, 30, 30, 2], [45, 82, 22, 22, 2], [62, 92, 9, 9, 2]], Z, Z, { color: b }), sp("Head", 24, [52, 108, 0], { color: b }),
     cy("Beak", 0, 7, 22, [84, 106, 0], [0, 0, -90], { color: "#f2a516" }), sp("Eye", 4, [64, 114, 19], { color: K, mirror: "z" }), pf("Tail", [[-58, 68], [-128, 54], [-128, 44], [-60, 56]], 34, 2, Z, Z, { color: d }),
     lo("Wing", [[-48, 0, 3, 6, 2], [-22, 2, 7, 17, 2], [14, 4, 8, 21, 2], [36, 6, 3, 8, 2]], [-2, 70, 27], Z, { color: d, mirror: "z" }), eg("Breast", 22, 26, [22, 62, 0], Z, { color: "#f6e9c8" }),
     cy("Leg", 2.2, 2.2, 42, [6, 21, 10], Z, { color: "#f2a516", mirror: "z" }), bx("Foot", 24, 3, 10, [11, 1.5, 10], Z, { color: "#f2a516", mirror: "z" })]; } },
-  { re: /\b(snake|serpent|python|cobra|viper)s?\b/, name: "Snake", material: "plastic", description: "A slithering snake with a wavy body, a flat head, eyes and a forked tongue.", make: (c) => { const b = c || "#2ea84a", r = [3, 7, 11, 14, 16, 16, 16, 16, 16, 16, 15, 14, 12], st = r.map((w, i) => [-300 + 50 * i, 60 * Math.cos((-300 + 50 * i) / 300 * 2 * Math.PI) - 60, w, w, 2]); return [
-    lo("Body", st, [0, 16, 0], [90, 0, 0], { color: b }), lo("Head", [[-6, 0, 11, 10, 2.5], [18, 1, 21, 13, 2.5], [44, 0, 18, 11, 2.5], [60, -2, 8, 6, 2.5]], [300, 17, 0], Z, { color: sh(b, .85) }),
-    sp("Eye", 4, [338, 25, 12], { color: "#f2c90f", mirror: "z" }), bx("Tongue", 26, 1.6, 3, [370, 13, 0], Z, { color: "#d8262f" }), bx("Tongue fork", 12, 1.6, 2, [386, 13, 3], [0, -24, 0], { color: "#d8262f", mirror: "z" }),
-    to("Band", 16.4, 2, [-50, 16, -90], [0, 0, 90], { color: "#f2c90f", array: { count: 3, step: [150, 0, 0] } })]; } },
+  { re: /\b(snake|serpent|python|cobra|viper)s?\b/, name: "Snake", material: "plastic", description: "A slithering snake with a wavy body, a flat head, eyes and a forked tongue.", make: (c) => { const b = c || "#2ea84a", r = [4, 10, 16, 20, 23, 24, 24, 24, 24, 24, 22, 20, 17], st = r.map((w, i) => [-300 + 50 * i, 60 * Math.cos((-300 + 50 * i) / 300 * 2 * Math.PI) - 60, w, w, 2]); return [
+    lo("Body", st, [0, 24, 0], [90, 0, 0], { color: b }), lo("Head", [[-8, 0, 16, 15, 2.5], [18, 2, 30, 19, 2.5], [48, 0, 25, 16, 2.5], [68, -3, 10, 8, 2.5]], [300, 25, 0], Z, { color: sh(b, .85) }),
+    sp("Eye", 5.5, [340, 38, 17], { color: "#f2c90f", mirror: "z" }), bx("Tongue", 30, 2, 4, [380, 20, 0], Z, { color: "#d8262f" }), bx("Tongue fork", 14, 2, 3, [398, 20, 4], [0, -24, 0], { color: "#d8262f", mirror: "z" })]; } },
   { re: /\b(turtle|tortoise|terrapin)s?\b/, name: "Turtle", material: "plastic", description: "A turtle with a domed patterned shell, four legs, a head and a little tail.", make: (c) => { const b = c || "#2f7d4a", sk = "#8fbf6a"; return [
     lo("Belly plate", [[-112, 24, 8, 5, 2], [-95, 24, 52, 9, 2.5], [0, 24, 92, 10, 2.5], [95, 24, 52, 9, 2.5], [112, 24, 8, 5, 2]], Z, Z, { color: "#d9c27a" }),
     lo("Shell", [[-106, 30, 6, 6, 2], [-95, 36, 42, 22, 2.2], [-55, 46, 73, 40, 2.2], [0, 50, 82, 46, 2.2], [55, 46, 73, 40, 2.2], [95, 36, 42, 22, 2.2], [106, 30, 6, 6, 2]], Z, Z, { color: b }),
-    s("Shell plate", "cylinder", { radiusTop: 22, radiusBottom: 26, height: 6, sides: 6 }, [0, 95, 0], Z, { color: sh(b, .75) }), s("Side plate", "cylinder", { radiusTop: 17, radiusBottom: 20, height: 6, sides: 6 }, [0, 82, 0], [0, 0, -28], { color: sh(b, .75), repeat: { count: 6, radius: 45 } }),
+    s("Shell plate", "cylinder", { radiusTop: 22, radiusBottom: 26, height: 6, sides: 6 }, [0, 95, 0], Z, { color: sh(b, .75) }), s("Side plate", "cylinder", { radiusTop: 16, radiusBottom: 19, height: 8, sides: 6 }, [0, 80, 0], [0, 0, -38], { color: sh(b, .75), repeat: { count: 6, radius: 50 } }),
     cap("Neck", 13, 22, [110, 32, 0], [0, 0, 78], { color: sk }), sp("Head", 23, [134, 38, 0], { color: sk }), sp("Eye", 4, [147, 46, 17], { color: K, mirror: "z" }),
     cap("Leg", 14, 30, [72, 15, 74], [0, -45, 90], { color: sk, mirror: "xz" }), cy("Tail", 0, 8, 32, [-122, 24, 0], [0, 0, 90], { color: sk })]; } },
 ];
@@ -518,7 +517,7 @@ function mysteryBox(raw) {
     bx("Ribbon", 44, 181, 242, [0, 90, 0], Z, { color: rib }), bx("Ribbon across", 242, 181, 44, [0, 90, 0], Z, { color: rib }), bx("Lid ribbon", 44, 52, 258, [0, 200, 0], Z, { color: rib }), bx("Lid ribbon across", 258, 52, 44, [0, 200, 0], Z, { color: rib }),
     s("Bow loop", "torus", { radius: 34, tube: 11 }, [38, 248, 0], [90, 0, 28], { color: rib, mirror: "x" }), sp("Bow knot", 19, [0, 236, 0], { color: sh(rib, .85) }),
     bx("Ribbon tail", 22, 6, 70, [26, 228, 50], [-12, 24, 0], { color: rib, mirror: "x" }),
-    s("Question mark hook", "torus", { radius: 26, tube: 7, arc: 250 }, [70, 110, 122], [90, -20, 0], { color: W }), cy("Question mark stem", 7, 7, 30, [70, 72, 122], Z, { color: W }), sp("Question mark dot", 9, [70, 38, 122], { color: W })] };
+    s("Question mark hook", "torus", { radius: 26, tube: 7, arc: 250 }, [70, 112, 122], [90, 180, 0], { color: W }), cy("Question mark stem", 7, 7, 26, [78, 74, 122], Z, { color: W }), sp("Question mark dot", 9, [78, 42, 122], { color: W })] };
 }
 const strip = (t) => t.replace(/^\s*(please\s+)?(can you\s+)?(make|build|design|create|give|show|generate|print)\s+(me\s+)?/i, "").replace(/^\s*(a|an|the|some|my)\s+/i, "").trim();
 function one(text) { const q = norm(text), hit = matchTemplate(q); return hit ? { template: hit.t.id, params: readParams(hit.t, q), typo: hit.typo } : null; }
