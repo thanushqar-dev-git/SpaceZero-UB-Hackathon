@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chess · Game Zone</title>
+<meta name="description" content="Chess in the Game Zone against an adaptive CPU or a friend.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body>
+<div class="kStage"><canvas id="c" aria-label="Chess game"></canvas></div>
+<script src="kit.js"></script>
+<script>
+(function () {
+  "use strict";
+  const K = KIT, SQ = 70, W = 560, H = 560, cv = K.$("c"), g = cv.getContext("2d"), map = K.fitCanvas(cv, W, H);
+  let S = null, lvl = K.store.get("ssz.chess.lvl", 2), ON = false, ME = "w", OPP = "CPU";
+  const isW = (p) => p && p === p.toUpperCase(), col = (p) => (p ? (isW(p) ? "w" : "b") : null), inb = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+  const fresh = () => ({ b: "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR".split("").map((x) => (x === "." ? "" : x)), turn: "w", cr: { K: true, Q: true, k: true, q: true }, ep: -1 });
+  const N8 = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]], K8 = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]], DG = [[-1, -1], [-1, 1], [1, -1], [1, 1]], ST = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  function attacked(b, sq, by) { const r = sq >> 3, c = sq & 7, P = by === "w" ? "P" : "p", pd = by === "w" ? 1 : -1; // is this square attacked by that colour?
+    for (const dc of [-1, 1]) if (inb(r + pd, c + dc) && b[(r + pd) * 8 + c + dc] === P) return true;
+    for (const [dr, dc] of N8) if (inb(r + dr, c + dc) && b[(r + dr) * 8 + c + dc] === (by === "w" ? "N" : "n")) return true;
+    for (const [dr, dc] of K8) if (inb(r + dr, c + dc) && b[(r + dr) * 8 + c + dc] === (by === "w" ? "K" : "k")) return true;
+    for (const [dirs, set] of [[DG, by === "w" ? "BQ" : "bq"], [ST, by === "w" ? "RQ" : "rq"]]) for (const [dr, dc] of dirs) { let rr = r + dr, cc = c + dc; while (inb(rr, cc)) { const p = b[rr * 8 + cc]; if (p) { if (set.includes(p)) return true; break; } rr += dr; cc += dc; } }
+    return false; }
+  const kingSq = (b, c) => b.indexOf(c === "w" ? "K" : "k");
+  const inCheck = (s, c) => attacked(s.b, kingSq(s.b, c), c === "w" ? "b" : "w");
+  function pseudo(s, c) { const out = [], b = s.b, add = (f, t, x) => out.push(Object.assign({ f, t }, x));
+    for (let i = 0; i < 64; i++) { const p = b[i]; if (!p || col(p) !== c) continue; const r = i >> 3, cc = i & 7, u = p.toUpperCase();
+      if (u === "P") { const d = c === "w" ? -1 : 1, start = c === "w" ? 6 : 1, last = c === "w" ? 0 : 7, one = (r + d) * 8 + cc;
+        if (inb(r + d, cc) && !b[one]) { add(i, one, r + d === last ? { pr: 1 } : null); if (r === start && !b[one + d * 8]) add(i, one + d * 8, { dbl: 1 }); }
+        for (const dc of [-1, 1]) if (inb(r + d, cc + dc)) { const t = (r + d) * 8 + cc + dc; if (b[t] && col(b[t]) !== c) add(i, t, r + d === last ? { pr: 1 } : null); else if (t === s.ep) add(i, t, { ep: 1 }); } }
+      else if (u === "N" || u === "K") { for (const [dr, dc] of u === "N" ? N8 : K8) if (inb(r + dr, cc + dc)) { const t = (r + dr) * 8 + cc + dc; if (col(b[t]) !== c) add(i, t); }
+        if (u === "K") { const row = c === "w" ? 7 : 0, en = c === "w" ? "b" : "w"; if (i === row * 8 + 4 && !attacked(b, i, en)) {
+          if (s.cr[c === "w" ? "K" : "k"] && !b[i + 1] && !b[i + 2] && b[i + 3] === (c === "w" ? "R" : "r") && !attacked(b, i + 1, en)) add(i, i + 2, { cs: "k" });
+          if (s.cr[c === "w" ? "Q" : "q"] && !b[i - 1] && !b[i - 2] && !b[i - 3] && b[i - 4] === (c === "w" ? "R" : "r") && !attacked(b, i - 1, en)) add(i, i - 2, { cs: "q" }); } } }
+      else for (const [dr, dc] of u === "B" ? DG : u === "R" ? ST : K8) { let rr = r + dr, c2 = cc + dc; while (inb(rr, c2)) { const t = rr * 8 + c2; if (b[t]) { if (col(b[t]) !== c) add(i, t); break; } add(i, t); rr += dr; c2 += dc; } } }
+    return out; }
+  function apply(s, m) { const b = s.b.slice(), p = b[m.f], c = col(p), cr = Object.assign({}, s.cr); b[m.f] = ""; b[m.t] = m.pr ? (c === "w" ? "Q" : "q") : p;
+    if (m.ep) b[m.t + (c === "w" ? 8 : -8)] = ""; if (m.cs === "k") { b[m.t - 1] = b[m.t + 1]; b[m.t + 1] = ""; } if (m.cs === "q") { b[m.t + 1] = b[m.t - 2]; b[m.t - 2] = ""; }
+    if (p === "K") cr.K = cr.Q = false; if (p === "k") cr.k = cr.q = false; for (const [sq, k] of [[63, "K"], [56, "Q"], [7, "k"], [0, "q"]]) if (m.f === sq || m.t === sq) cr[k] = false;
+    return { b, turn: c === "w" ? "b" : "w", cr, ep: m.dbl ? (m.f + m.t) / 2 : -1 }; }
+  const legal = (s, c) => pseudo(s, c).filter((m) => !inCheck(apply(s, m), c));
+  const VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
+  function evalB(b) { let v = 0; for (let i = 0; i < 64; i++) { const p = b[i]; if (!p) continue; const r = i >> 3, c = i & 7, u = p.toUpperCase(), ctr = 3.5 - Math.max(Math.abs(r - 3.5), Math.abs(c - 3.5)), x = VAL[u] + (u === "P" ? (isW(p) ? 6 - r : r - 1) * 6 + ctr * 4 : u === "K" ? -ctr * 6 : ctr * 8); v += isW(p) ? x : -x; } return v; } // + is good for white
+  function search(s, d, a, be) { const c = s.turn, ms = pseudo(s, c); let any = false, best = c === "w" ? -1e9 : 1e9; ms.sort((x, y) => (s.b[y.t] ? 1 : 0) - (s.b[x.t] ? 1 : 0));
+    for (const m of ms) { const n = apply(s, m); if (inCheck(n, c)) continue; any = true; const v = d <= 1 ? evalB(n.b) : search(n, d - 1, a, be);
+      if (c === "w") { if (v > best) best = v; if (best > a) a = best; } else { if (v < best) best = v; if (best < be) be = best; } if (a >= be) break; }
+    if (!any) return inCheck(s, c) ? (c === "w" ? -99999 - d : 99999 + d) : 0; return best; }
+  function start() { ON = false; ME = "w"; OPP = "CPU"; begin(); }
+  function begin() { S = Object.assign(fresh(), { sel: -1, last: null, mine: 0, done: false, moves: [] }); S.moves = legal(S, "w"); hud(); K.say(ME === "w" ? "Your move. You are white." : OPP + " moves first. You are black."); }
+  function hud() { K.score((S.turn === ME ? "YOUR MOVE" : OPP + " TO MOVE") + (ON ? "" : " · LVL " + lvl)); }
+  function finish(text, won, draw) { S.done = true; if (!ON && !draw) { lvl = Math.max(1, Math.min(4, lvl + (won ? 1 : -1))); K.store.set("ssz.chess.lvl", lvl); }
+    setTimeout(() => K.over(draw ? "DRAW" : won ? "YOU WIN" : OPP + " WINS", text, won && !ON ? S.mine : null, won), 600); }
+  function play(m) { const cap = S.b[m.t] || m.ep; Object.assign(S, apply(S, m)); S.last = m; S.sel = -1; cap ? K.SFX.hit(1) : K.SFX.tick(); S.moves = legal(S, S.turn); const chk = inCheck(S, S.turn); hud();
+    if (!S.moves.length) return finish(chk ? (S.turn === ME ? "Checkmate. " + OPP + " got your king." : "Checkmate in " + S.mine + " moves!") : "Stalemate: no legal moves, so it is a draw.", chk && S.turn !== ME, !chk);
+    if (S.turn !== ME) { K.say(OPP + (chk ? " is in check." : " is thinking...")); if (!ON) setTimeout(cpu, 350); } else K.say(chk ? "Check! Get your king safe." : "Your move."); }
+  function cpu() { if (S.done) return; if (K.paused()) return setTimeout(cpu, 400); let best = null, bv = 1e9; const c = S.turn;
+    for (const m of S.moves) { const n = apply(S, m), v = (lvl <= 1 ? evalB(n.b) : search(n, lvl - 1, -1e9, 1e9)) * (c === "b" ? 1 : -1) + Math.random() * (lvl <= 1 ? 60 : 8); if (v < bv) { bv = v; best = m; } } play(best); }
+  const V = (i) => (ME === "b" ? 63 - i : i);
+  cv.addEventListener("pointerdown", (e) => { K.audio(); if (!S || S.done || S.turn !== ME || K.paused()) return; const p = map(e), i = V(Math.floor(p.y / SQ) * 8 + Math.floor(p.x / SQ));
+    if (S.sel >= 0) { const m = S.moves.find((x) => x.f === S.sel && x.t === i); if (m) { S.mine++; if (ON) K.send("move", { f: m.f, t: m.t }); return play(m); } }
+    S.sel = S.moves.some((x) => x.f === i) ? i : -1; if (S.sel >= 0) K.SFX.tick(); });
+  const GLYPH = { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞", P: "♟" };
+  function draw() { g.clearRect(0, 0, W, H);
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { g.fillStyle = (r + c) % 2 ? "#5b4a8a" : "#e6dcc6"; g.fillRect(c * SQ, r * SQ, SQ, SQ); }
+    if (!S) return; const hi = (i, c2) => { i = V(i); g.fillStyle = c2; g.fillRect((i & 7) * SQ, (i >> 3) * SQ, SQ, SQ); };
+    if (S.last) { hi(S.last.f, "#ffd43b55"); hi(S.last.t, "#ffd43b55"); } if (!S.done && inCheck(S, S.turn)) hi(kingSq(S.b, S.turn), "#ff4f5eaa"); if (S.sel >= 0) hi(S.sel, "#6fe3ff88");
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = '54px "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols2", "DejaVu Sans", serif';
+    for (let i = 0; i < 64; i++) { const p = S.b[i]; if (!p) continue; const v = V(i), x = (v & 7) * SQ + SQ / 2, y = (v >> 3) * SQ + SQ / 2 + 3, ch = GLYPH[p.toUpperCase()]; g.lineWidth = 5; g.strokeStyle = isW(p) ? "#1b1430" : "#000"; g.strokeText(ch, x, y); g.fillStyle = isW(p) ? "#fbf7ee" : "#2a2440"; g.fillText(ch, x, y); if (!isW(p)) { g.lineWidth = 1.5; g.strokeStyle = "#8f86c4"; g.strokeText(ch, x, y); } }
+    if (S.sel >= 0) for (const m of S.moves) if (m.f === S.sel) { const v = V(m.t); g.fillStyle = S.b[m.t] ? "#ff4f5ecc" : "#63e08bcc"; g.beginPath(); g.arc((v & 7) * SQ + SQ / 2, (v >> 3) * SQ + SQ / 2, S.b[m.t] ? 13 : 10, 0, 7); g.fill(); }
+    g.font = '15px "VT323", monospace'; g.fillStyle = "#00000088"; for (let k = 0; k < 8; k++) { g.fillText(ME === "b" ? "hgfedcba"[k] : "abcdefgh"[k], k * SQ + SQ - 8, H - 8); g.fillText(ME === "b" ? k + 1 : 8 - k, 8, k * SQ + 10); } }
+  function loop() { draw(); requestAnimationFrame(loop); }
+  K.page({ game: "chess", title: "CHESS", sub: "The full game, against a CPU that adjusts to you or a friend online.", onStart: start,
+    onNet: (seat, name) => { ON = true; ME = seat === 0 ? "w" : "b"; OPP = name.toUpperCase(); begin(); }, onNetEnd: () => { ON = false; if (S) S.done = true; },
+    onMsg: (t, d) => { if (t !== "move" || !S || S.done || S.turn === ME) return; const m = S.moves.find((x) => x.f === d.f && x.t === d.t); if (m) play(m); },
+    how: ["Tap one of your pieces, then tap a dot to move it. Green dots are free squares, red dots capture.", "All the real rules are here: castling, en passant, and a pawn that reaches the far row becomes a queen.", "Your king glows red when it is in check. Checkmate wins; no legal moves without check is a draw.", "The CPU thinks further ahead after you win and eases off after you lose. Fewest moves to win goes on the leaderboard."] });
+  window.__game = { state: () => S, legal, play, start, perft: (d) => { const go = (s, n) => { if (!n) return 1; let t = 0; for (const m of legal(s, s.turn)) t += go(apply(s, m), n - 1); return t; }; return go(fresh(), d); } };
+  requestAnimationFrame(loop);
+})();
+</script>
+<script src="../zero.js"></script>
+<script src="../mp.js"></script>
+</body>
+</html>

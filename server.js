@@ -569,7 +569,7 @@ const SB_WHY = !SB_RAW_URL && !SB_RAW_KEY ? "no SUPABASE_URL or SUPABASE_ANON_KE
 /* ---------- leaderboard ----------
    Shared for everyone when the station database is switched on (same SUPABASE_URL + SUPABASE_ANON_KEY as online play, plus a "scores" table).
    Without it the pages keep scores on each device, and this just answers { shared: false }. */
-const SCORE_GAMES = { airhockey: ["desc", 0, 7], darts: ["asc", 6, 400], bowling: ["desc", 0, 300], checkers: ["asc", 4, 400] };
+const SCORE_GAMES = { airhockey: ["desc", 0, 7], darts: ["asc", 6, 400], bowling: ["desc", 0, 300], checkers: ["asc", 4, 400], chess: ["asc", 2, 400] };
 const sbHeaders = () => ({ apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json" });
 const sbOn = () => Boolean(SB_URL && SB_KEY);
 const sbBase = () => SB_URL + "/rest/v1/scores";

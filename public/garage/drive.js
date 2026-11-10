@@ -374,7 +374,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
       const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(WS / 24000, WS / 24000); tx.anisotropy = 4; tx.colorSpace = THREE.SRGBColorSpace; terrain.material.emissive.set("#ffffff"); terrain.material.emissiveMap = tx; terrain.material.emissiveIntensity = 0.9; terrain.material.needsUpdate = true; }
     if (lakeOn) { water = new THREE.Mesh(new THREE.PlaneGeometry(WS, WS, 1, 1), new THREE.MeshStandardMaterial({ color: biome === "moon" ? "#7fb6d9" : "#2f7fc4", roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.82 })); water.rotation.x = -Math.PI / 2; water.position.y = 0; water.receiveShadow = true; scene.add(water); }
     // scenery: trees, cacti, rocks
-    const place = (count, minD, fn) => { let n = 0, guard = 0; while (n < count && guard++ < count * 6) { const x = (R() - 0.5) * WS * 0.96, z = (R() - 0.5) * WS * 0.96; if (Math.hypot(x, z) < minD || nearTrack(x, z, 17000)) continue; const y = H(x, z); if (lakeOn && y < 300) continue; fn(x, y, z, n++); } };
+    const place = (count, minD, fn) => { let n = 0, guard = 0; while (n < count && guard++ < count * 6) { const x = (R() - 0.5) * WS * 0.96, z = (R() - 0.5) * WS * 0.96; if (Math.hypot(x, z) < minD || nearTrack(x, z, 26000)) continue; const y = H(x, z); if (lakeOn && y < 300) continue; fn(x, y, z, n++); } };
     const inst = (geo2, mat, count) => { mat.envMapIntensity = 0.25; const m = new THREE.InstancedMesh(geo2, mat, count); m.castShadow = true; m.receiveShadow = true; m.count = 0; scene.add(m); scenery.push(m); return m; };
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
     const put = (mesh, x, y, z, sx, sy, sz2, ry, color) => { Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry || 0); M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz2)); mesh.setMatrixAt(mesh.count, M); if (color) mesh.setColorAt(mesh.count, C.set(color)); mesh.count++; };
@@ -424,11 +424,11 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
 
 
   /* ---------- race track: a closed loop with a road, checkpoint gates and a start/finish arch ---------- */
-  let track = null; const TRACK_N = 120, GATE_EVERY = 15, LAPS = 2, ROAD_W = 8000;
+  let track = null; const TRACK_N = 120, GATE_EVERY = 15, LAPS = 2, ROAD_W = 14000; // road half-width: 28 m wide
   const AIR = kind === "plane" || kind === "heli" || kind === "rocket";
   function buildTrack() {
     if (track) for (const m of track.meshes) { scene.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
-    const base = kind === "water" ? 150000 : AIR ? 260000 : 200000, pts = [];
+    const base = kind === "water" ? 220000 : AIR ? 330000 : 330000, pts = []; // a bigger loop: about 2 km a lap
     for (let i = 0; i < TRACK_N; i++) { const a = (i / TRACK_N) * Math.PI * 2, r = base * (1 + 0.2 * Math.sin(2 * a + 0.6) + 0.1 * Math.sin(3 * a + 1.7)); pts.push({ x: r * Math.cos(a), z: -r * Math.sin(a), a }); }
     for (const p of pts) p.y = AIR ? H(p.x, p.z) + 16000 + 5000 * Math.sin(3 * p.a) : kind === "water" ? 0 : H(p.x, p.z);
     let sAcc = 0; pts.forEach((p, i) => { const n = pts[(i + 1) % TRACK_N], q = pts[(i - 1 + TRACK_N) % TRACK_N], dx = n.x - q.x, dz = n.z - q.z, l = Math.hypot(dx, dz); p.tx = dx / l; p.tz = dz / l; p.s = sAcc; sAcc += Math.hypot(n.x - p.x, n.z - p.z); });
@@ -442,6 +442,14 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
       ribbon(-ROAD_W, ROAD_W, 120, new THREE.MeshStandardMaterial({ color: neon ? "#140d33" : space ? "#3b3a44" : "#2a2c31", roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: 0.1 }));
       const edge = new THREE.MeshBasicMaterial({ color: neon ? "#ff3fd8" : space ? "#6fe3ff" : "#f2f2f4", side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
       ribbon(-ROAD_W - 500, -ROAD_W + 300, 150, edge); ribbon(ROAD_W - 300, ROAD_W + 500, 150, edge.clone());
+      ribbon(-120, 120, 140, new THREE.MeshBasicMaterial({ color: neon ? "#3df2ff" : "#ffd43b", side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 })); // centre line
+      // the border: red and white kerbs always, and solid barriers that stand up while a race is on
+      const striped = (off, w, lift, h) => { const pos = [], col = [], cA = new THREE.Color(neon ? "#ff3fd8" : "#d8262f"), cB = new THREE.Color(neon ? "#3df2ff" : "#f4f5f7");
+        for (let j = 0; j < road.length; j++) { const r = road[j], q = road[(j + 1) % road.length], c = Math.floor(j / 2) % 2 ? cA : cB, P = (rr, o, up) => { const l = Math.hypot(rr.tx, rr.tz) || 1, x = rr.x + rr.tz / l * o, z = rr.z - rr.tx / l * o; return [x, H(x, z) + lift + up, z]; };
+          const a = P(r, off, 0), b2 = P(q, off, 0), c2 = h ? P(r, off, h) : P(r, off + w, 0), d = h ? P(q, off, h) : P(q, off + w, 0); pos.push(...a, ...b2, ...c2, ...c2, ...b2, ...d); for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b); }
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5 })); scene.add(m); track.meshes.push(m); return m; };
+      striped(ROAD_W + 500, 1300, 160, 0); striped(-ROAD_W - 500, -1300, 160, 0);
+      track.walls = [striped(ROAD_W + 1900, 0, 0, 1300), striped(-ROAD_W - 1900, 0, 0, 1300)]; track.walls.forEach((w) => (w.visible = false));
     }
     const checker = (() => { const c = document.createElement("canvas"); c.width = 64; c.height = 16; const x = c.getContext("2d"); for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? "#111" : "#fff"; x.fillRect(i * 4, j * 4, 4, 4); } const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return t; })();
     for (let gi = 0; gi < TRACK_N / GATE_EVERY; gi++) {
@@ -599,7 +607,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     '<span class="dGrp">EARTH</span>' + ["desert", "forest", "plains"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '<span class="dGrp">SPACE</span>' + ["moon", "mars", "europa", "neon"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '</div><button class="dExit">EXIT <small>ESC</small></button></div>' +
     '<div class="dRace"><span class="dLap">LAP 1/3</span><span class="dPos">1ST / 4</span><span class="dTime">0:00.0</span><span class="dNext">NEXT GATE <i class="dArrow">&#10148;</i></span></div><div class="dBig"></div><div class="dRes" hidden></div><canvas class="dMap" width="180" height="180"></canvas>' +
     '<div class="dRider">' + (riderSpec ? '<span>RIDER</span><button data-g="he">HE</button><button data-g="she">SHE</button><button data-look="skin">SKIN</button><button data-look="outfit">OUTFIT</button>' : "") + '<button class="dRaceBtn">RACE AI &#9654;</button><button class="dNetBtn" hidden>RACE PARTY &#9654;</button><button class="dView">VIEW: CHASE (V)</button><button class="dSnd">SOUND: ON</button><button class="dHorn">HORN (H)</button></div>' +
-    '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>V</b> first person · <b>H</b> horn · <b>R</b> repair and reset · crashes break things · drag to look around</div>" +
+    '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>V</b> first person · <b>H</b> horn · <b>R</b> repair · drag to look</div>" +
     '<div class="dGauge"><b class="dSpd">0</b><small>KM/H</small><span class="dAlt"></span><div class="dDmg" title="Condition of your build"><i></i></div><small>CONDITION</small></div>' +
     '<div class="dPad"><button data-k="ArrowLeft">&#9664;</button><div><button data-k="ArrowUp">&#9650;</button><button data-k="ArrowDown">&#9660;</button></div><button data-k="ArrowRight">&#9654;</button><button class="dJump" data-k="Space">' + (kind === "plane" || kind === "heli" ? "UP" : kind === "rocket" ? "THRUST" : "JUMP") + "</button></div>";
   hud.querySelector(".dTitle b").textContent = name || "Your build";
@@ -680,6 +688,10 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
         const ox = dx / (d || 1), oz = dz / (d || 1), wvx2 = fwd.x * st.v - fwd.z * st.vl, wvz2 = fwd.z * st.v + fwd.x * st.vl, into = -(wvx2 * ox + wvz2 * oz);
         if (into > 0) { crash(into); const rx = wvx2 + 1.3 * into * ox, rz = wvz2 + 1.3 * into * oz; st.v = (rx * fwd.x + rz * fwd.z) * 0.8; st.vl = (-rx * fwd.z + rz * fwd.x) * 0.8; } else { st.v *= 0.9; } } }
     if (kind === "water" && H(nx, nz) > -400) { nx = st.x; nz = st.z; st.v *= -0.3; }
+    if (track && track.walls) { const racing = race.phase === "run" || race.phase === "count"; for (const w of track.walls) w.visible = racing;
+      if (racing && !st.air) { const p = track.pts[race.pIdx || 0], tl = Math.hypot(p.tx, p.tz) || 1, bnx = p.tz / tl, bnz = -p.tx / tl, off = (nx - p.x) * bnx + (nz - p.z) * bnz, edge = ROAD_W + 1900 - Math.min(wid, len) * 0.45;
+        if (Math.abs(off) > edge && Math.abs(off) < edge + 9000) { const sg = Math.sign(off), over = Math.abs(off) - edge; nx -= bnx * sg * over; nz -= bnz * sg * over; // the barrier: slide along it, lose speed, take damage if you hit it hard
+          const vx2 = fwd.x * st.v - fwd.z * st.vl, vz2 = fwd.z * st.v + fwd.x * st.vl, into = (vx2 * bnx + vz2 * bnz) * sg; if (into > 0) { crash(into * 0.9); const rx = vx2 - 1.35 * into * bnx * sg, rz = vz2 - 1.35 * into * bnz * sg; st.v = (rx * fwd.x + rz * fwd.z) * 0.92; st.vl = (-rx * fwd.z + rz * fwd.x) * 0.92; if (snd && into > 1500 && st.t - (st.lastBump || 0) > 0.4) { snd.bump(); st.lastBump = st.t; } } } } }
     const lim = WS * 0.47; if (Math.abs(nx) > lim || Math.abs(nz) > lim) { nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz)); st.v *= 0.5; }
     st.x = nx; st.z = nz;
     const gy = groundY(st.x, st.z);

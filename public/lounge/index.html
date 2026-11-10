@@ -147,6 +147,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     <a class="hubGame px" href="darts.html"><b>DARTS</b><small>301 vs the CPU</small></a>
     <a class="hubGame px" href="bowling.html"><b>BOWLING</b><small>Ten frames</small></a>
     <a class="hubGame px" href="checkers.html"><b>CHECKERS</b><small>Adaptive CPU</small></a>
+    <a class="hubGame px" href="chess.html"><b>CHESS</b><small>The full game</small></a>
     <a class="hubGame px exitBtn" href="../index.html#lounge"><b style="color:#fff">&#10005; EXIT</b><small style="color:#fff">To the station</small></a>
   </div>
 </div>
@@ -407,7 +408,8 @@ const PHONE=()=>innerWidth<=600||innerHeight<=500;
 const needsCall=()=>G&&G.mode==="8ball"&&callOn&&!PHONE()&&!G.breakShot&&G.players[G.cur].group&&left(G.players[G.cur].group)===0;
 function shoot(angle,power,spin){if(G.state!=="aim")return;audio();spin=spin||(G.players[G.cur].cpu?{a:0,b:0.25}:SPIN);
   if(needsCall()&&G.call==null){if(!G.players[G.cur].cpu){say("Call your pocket for the 8 first: click a pocket.");SND.foul();return}}const v=Math.max(0.03,Math.min(1,power))*MAXV*(G.breakShot&&G.mode==="8ball"?1.08:1),c=cueBall();
-  c.vx=Math.cos(angle)*v;c.vy=Math.sin(angle)*v;{const ux=Math.cos(angle),uy=Math.sin(angle),k=1.25*v/R;c.wx=uy*k*spin.b;c.wy=-ux*k*spin.b;c.wz=-k*spin.a*0.8}shot={first:null,potted:[],rails:0,breakShot:G.breakShot,on:G.mode==="snooker"?snookerOn():null,power,call:G.call,cx:c.x,cy:c.y,dist:0};G.state="roll";SND.cue(power);$("msg").dataset.fresh="";}
+  c.vx=Math.cos(angle)*v;c.vy=Math.sin(angle)*v;{const ux=Math.cos(angle),uy=Math.sin(angle),k=1.25*v/R;c.wx=uy*k*spin.b;c.wy=-ux*k*spin.b;c.wz=-k*spin.a*0.8}shot={first:null,potted:[],rails:0,breakShot:G.breakShot,on:G.mode==="snooker"?snookerOn():null,power,call:G.call,cx:c.x,cy:c.y,dist:0};G.state="roll";SND.cue(power);
+  if(NET.on&&G.cur===NET.seat&&window.SSZ_MP){const pk={p:power,v:[c.vx,c.vy,c.wx,c.wy,c.wz],b:balls.filter(b=>!b.potted).map(b=>[b.id,b.x,b.y])};SSZ_MP.send("pool-shot",pk);setTimeout(()=>NET.on&&G.state==="roll"&&SSZ_MP.send("pool-shot",pk),160)}$("msg").dataset.fresh="";}
 function finish(winner,text){G.over=true;G.state="over";updateBoard();const you=winner===0&&!G.players[0].cpu&&opp!=="2p";
   try{if(window.SSZ_MEM){const game=G.mode==="8ball"?"8-ball":"snooker",vs=G.opp==="2p"?"a friend (2 players)":G.opp==="adaptive"?"the adaptive CPU":"the "+G.opp+" CPU",won=G.opp==="2p"?null:winner===0;SSZ_MEM.log("lounge","game",{mode:game,won,text:game+" vs "+vs+": "+text,profile:aiRead().replace("AI read: ","")},(G.opp==="2p"?"played "+game+" with a friend: ":won?"beat "+vs+" at "+game+": ":winner<0?"drew with "+vs+" at "+game+": ":"lost to "+vs+" at "+game+": ")+text)}}catch(e){}
   setTimeout(()=>{$("ovT").textContent=winner<0?"DRAW":opp==="2p"?G.players[winner].name+" WINS":winner===0?"YOU WIN!":"CPU WINS";$("ovP").textContent=text;$("over").hidden=false;(winner===0||opp==="2p")&&winner>=0?SND.win():SND.foul()},700);say(text)}
@@ -527,7 +529,7 @@ function drawAim(){
       const legal=legalTargets().includes(rc.ball);g.strokeStyle=legal?"rgba(99,224,139,.95)":"rgba(255,79,94,.95)";g.lineWidth=2.4;g.beginPath();g.moveTo(rc.ball.x,rc.ball.y);g.lineTo(rc.ball.x+bx*170*dot,rc.ball.y+by*170*dot);g.stroke();
       const tx=ux-bx*dot,ty=uy-by*dot;g.strokeStyle="rgba(111,227,255,.7)";g.lineWidth=1.6;g.beginPath();g.moveTo(gx,gy);g.lineTo(gx+tx*120,gy+ty*120);g.stroke()}}
   // the cue stick
-  const pull=R*1.6+(G.charging?G.charging.p*110:G.cpuPlan&&G.cpuPlan.t>0.7?(G.cpuPlan.t-0.7)/0.3*G.cpuPlan.power*110:0),L=560;
+  const pull=R*1.6+(G.charging?G.charging.p*110:NET.on&&G.cur!==NET.seat&&NET.pw?NET.pw*110:G.cpuPlan&&G.cpuPlan.t>0.7?(G.cpuPlan.t-0.7)/0.3*G.cpuPlan.power*110:0),L=560;
   const sx=c.x-ux*pull,sy=c.y-uy*pull,ex=sx-ux*L,ey=sy-uy*L;
   g.save();g.lineCap="round";g.strokeStyle="rgba(0,0,0,.35)";g.lineWidth=9;g.beginPath();g.moveTo(sx+6,sy+9);g.lineTo(ex+6,ey+9);g.stroke();
   const cg=g.createLinearGradient(sx,sy,ex,ey);cg.addColorStop(0,"#3b7bd8");cg.addColorStop(0.012,"#f4efe2");cg.addColorStop(0.04,"#f4efe2");cg.addColorStop(0.045,"#e3c48e");cg.addColorStop(0.62,"#c99556");cg.addColorStop(0.64,"#1b1b1b");cg.addColorStop(0.7,"#7a1e1e");cg.addColorStop(1,"#2a0d0d");
@@ -537,8 +539,9 @@ let last=performance.now();
 function frame(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
   g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,innerWidth,innerHeight);
   if(G){
-    if(NET.on&&G.cur!==NET.seat){for(const b of balls)if(b.nx!=null&&!b.potted){b.x+=(b.nx-b.x)*Math.min(1,dt*9);b.y+=(b.ny-b.y)*Math.min(1,dt*9)}}
-    else if(G.state==="roll"){physics(dt);if(!moving()){for(const b of balls)b.vx=b.vy=0;endShot()}}
+    if(NET.on&&G.cur!==NET.seat&&!NET.sim){if(NET.aimT!=null){let da=NET.aimT-G.aim;da=Math.atan2(Math.sin(da),Math.cos(da));G.aim+=da*Math.min(1,dt*12)}
+      for(const b of balls)if(b.nx!=null&&!b.potted){b.x+=(b.nx-b.x)*Math.min(1,dt*9);b.y+=(b.ny-b.y)*Math.min(1,dt*9)}}
+    else if(G.state==="roll"){physics(dt);if(!moving()){for(const b of balls)b.vx=b.vy=0;if(NET.sim){NET.sim=false;G.state="wait";for(const b of balls)b.nx=null}else endShot()}}
     // CPU aiming animation
     if(G.cpuPlan&&G.state==="aim"){const p=G.cpuPlan;p.t+=dt/1.1;let d=p.to-p.from;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;G.aim=p.from+d*Math.min(1,p.t/0.7*(2-Math.min(1,p.t/0.7)));
       if(p.t>=1){G.cpuPlan=null;G.aim=p.to;shoot(p.to,p.power)}}
@@ -628,9 +631,9 @@ requestAnimationFrame(frame);
    other player (and anyone watching); when the shot ends, the result is sent and the turn passes. */
 var NET={on:false,seat:-1,opp:null,n:0,last:null,seen:0};
 const MPok=()=>window.SSZ_MP&&SSZ_MP.inParty();
-function netSnap(final){const st=G.state;return{n:++NET.n,final:!!final,b:balls.map(b=>[b.id,Math.round(b.x*10)/10,Math.round(b.y*10)/10,b.potted?1:0,b.pocket==null?-1:b.pocket]),cur:G.cur,state:st,bs:G.breakShot,pl:G.players.map(P=>({g:P.group,s:P.score})),place:G.place,oc:G.onColour,aim:G.aim,pw:G.charging?G.charging.p:G.power,call:G.call,over:G.over,msg:$("msg").textContent,win:NET.win||null}}
+function netSnap(final){const st=G.state;return{n:++NET.n,final:!!final,b:balls.map(b=>[b.id,Math.round(b.x*10)/10,Math.round(b.y*10)/10,b.potted?1:0,b.pocket==null?-1:b.pocket]),cur:G.cur,state:st,bs:G.breakShot,pl:G.players.map(P=>({g:P.group,s:P.score})),place:G.place,oc:G.onColour,aim:G.aim,pw:G.charging?G.charging.p:G.power,ch:G.charging?1:0,call:G.call,over:G.over,msg:$("msg").textContent,win:NET.win||null}}
 function netApply(d,exact){for(const r of d.b){const b=balls.find(x=>x.id===r[0]);if(!b)continue;if(r[3]&&!b.potted){b.potted=true;b.pocket=r[4];b.vx=b.vy=0;const pk=pockets[r[4]];if(pk){b.potAt={x:pk.x,y:pk.y,t:0,fx:b.x,fy:b.y};SND.pocket()}}else if(!r[3]){if(b.potted){b.potted=false;b.potAt=null;b.x=r[1];b.y=r[2]}b.nx=r[1];b.ny=r[2];if(exact||d.final){b.x=r[1];b.y=r[2]}b.vx=b.vy=0}}
-  G.breakShot=d.bs;G.place=d.place;G.onColour=d.oc;G.aim=d.aim;G.power=d.pw;G.call=d.call;d.pl.forEach((q,i)=>{G.players[i].group=q.g;G.players[i].score=q.s});
+  G.breakShot=d.bs;G.place=d.place;G.onColour=d.oc;NET.aimT=d.aim;if(d.final||NET.aimT==null)G.aim=d.aim;NET.pw=d.ch?d.pw:0;G.power=d.pw;G.call=d.call;d.pl.forEach((q,i)=>{G.players[i].group=q.g;G.players[i].score=q.s});
   const mine=d.cur===NET.seat&&G.cur!==NET.seat;G.cur=d.cur;G.state=d.state==="over"?"over":d.state;
   if(d.msg&&d.msg!==$("msg").textContent)say(d.msg);
   if(d.over&&!G.over&&d.win)finish(d.win.w,d.win.t);
@@ -658,7 +661,9 @@ addEventListener("ssz-mp",e=>{const m=e.detail,d=m.data;
     say(seat<0?"Watching "+d.names[0]+" vs "+d.names[1]+".":G.cur===seat?"Your shot.":d.names[G.cur]+" is at the table.");return}
   if(m.type==="pool-grav"){if(GRAV!==!!d){setGravity(!!d,true);say(m.name+(d?" switched gravity back on for the party.":" switched gravity off for the whole party."))}return}
   if(!NET.on)return;
-  if(m.type==="pool"){if(G.cur===NET.seat&&!G.over)return;if(d.n<=NET.seen)return;NET.seen=d.n;NET.t=performance.now();netApply(d,false);return}
+  if(m.type==="pool-shot"){if(G.cur===NET.seat||G.over||NET.sim||G.state==="roll")return;for(const r of d.b){const b=balls.find(x=>x.id===r[0]);if(b&&!b.potted){b.x=r[1];b.y=r[2];b.nx=null;b.vx=b.vy=0;b.wx=b.wy=b.wz=0}}
+    const c=cueBall();c.vx=d.v[0];c.vy=d.v[1];c.wx=d.v[2];c.wy=d.v[3];c.wz=d.v[4];shot=null;NET.sim=true;NET.pw=0;G.state="roll";SND.cue(d.p||0.5);return}
+  if(m.type==="pool"){if(G.cur===NET.seat&&!G.over)return;if(d.n<=NET.seen)return;if(NET.sim&&!d.final)return;if(d.final)NET.sim=false;NET.seen=d.n;NET.t=performance.now();netApply(d,false);return}
   if(m.type==="pool-again"&&NET.seat===0){NET.opp=m.from;netStart();return}
   if(m.type==="pool-sync"&&NET.last&&G.cur!==NET.seat){SSZ_MP.send("pool",Object.assign({},NET.last,{n:++NET.n}));return}
   if(m.type==="pool-quit"&&(m.from===NET.opp||NET.seat<0)){NET.on=false;NET.seat=-1;say(m.name+" left the game.");$("menu").hidden=false}
@@ -667,7 +672,7 @@ addEventListener("ssz-mp",e=>{const m=e.detail,d=m.data;
 {const _end=endShot;endShot=function(){const mine=NET.on&&G.cur===NET.seat;_end();if(mine){NET.last=netSnap(true);SSZ_MP.send("pool",NET.last);setTimeout(()=>NET.on&&SSZ_MP.send("pool",Object.assign({},NET.last,{n:++NET.n})),350);setTimeout(()=>NET.on&&SSZ_MP.send("pool",Object.assign({},NET.last,{n:++NET.n})),900)}};
  const _fin=finish;finish=function(w,t){if(NET.on&&G.cur===NET.seat&&!G.over)NET.win={w,t};_fin(w,t)}}
 let netTick=0;setInterval(()=>{if(!NET.on||!G||!MPok())return;netTick++;
-  if(G.cur===NET.seat&&!G.over){if(netTick%(G.state==="roll"?2:4)===0)SSZ_MP.send("pool",netSnap(false))} // 5 updates a second while balls roll, fewer while aiming: stays under the realtime service's limits
+  if(G.cur===NET.seat&&!G.over){if(G.state!=="roll"&&netTick%(G.charging?2:4)===0)SSZ_MP.send("pool",netSnap(false))} // 5 updates a second while balls roll, fewer while aiming: stays under the realtime service's limits
   else if(!G.over&&NET.t&&performance.now()-NET.t>5000){NET.t=performance.now();SSZ_MP.send("pool-sync")}},100);
 try{if(new URLSearchParams(location.search).get("online")){history.replaceState(null,"",location.pathname);let tries=0;const iv=setInterval(()=>{if(MPok()){clearInterval(iv);setTimeout(netArrive,700)}else if(++tries>40){clearInterval(iv)}},250)}}catch(e){}
 

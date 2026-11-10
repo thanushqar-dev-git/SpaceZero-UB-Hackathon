@@ -11,7 +11,7 @@
     { id: "darts", name: "DARTS", sub: "301 against the CPU", x: 92, y: 50, w: 58, h: 58, href: "darts.html" },
     { id: "bowl", name: "BOWLING", sub: "ten frames, real pin physics", x: 196, y: 236, w: 152, h: 32, href: "bowling.html" },
     { id: "check", name: "CHECKERS", sub: "against an adaptive CPU", x: 30, y: 184, w: 92, h: 70, href: "checkers.html" },
-    { id: "arcade", name: "COMING SOON", sub: "a new game is being built", x: 22, y: 86, w: 44, h: 90, soon: true },
+    { id: "chess", name: "CHESS", sub: "the full game, vs the CPU or a friend", x: 16, y: 110, w: 58, h: 66, href: "chess.html" },
     { id: "exit", name: "EXIT", sub: "back to the station", x: 424, y: 60, w: 48, h: 94, href: "../index.html#lounge" },
   ];
   let hover = null, going = null, t = 0, last = 0;
@@ -46,8 +46,11 @@
     // dartboard
     C(121, 79, 26, "#0b0814"); C(121, 79, 23, "#1a8a3a"); C(121, 79, 21, "#efe6cf"); for (let i = 0; i < 20; i += 2) { g.fillStyle = "#1d1d22"; g.beginPath(); g.moveTo(121, 79); g.arc(121, 79, 21, i * Math.PI / 10, (i + 1) * Math.PI / 10); g.fill(); } g.strokeStyle = "#d9262c"; g.lineWidth = 2; g.beginPath(); g.arc(121, 79, 13, 0, 7); g.stroke(); C(121, 79, 4, "#1a8a3a"); C(121, 79, 2, "#d9262c");
     R(130, 70, 9, 2, "#27c7e6"); R(138, 69, 3, 4, "#ffd43b"); R(112, 86, 8, 2, "#ff4f5e"); R(110, 85, 3, 4, "#ffd43b");
-    // arcade cabinet (coming soon)
-    R(24, 92, 40, 82, "#120d22"); R(22, 88, 44, 8, "#3a2a66"); R(28, 100, 32, 26, "#050312"); g.fillStyle = Math.sin(t * 3) > 0 ? "#6fe3ff" : "#3a6f80"; g.font = '18px "Tiny5", monospace'; g.fillText("?", 44, 114); R(28, 130, 32, 10, "#2a1d44"); C(36, 135, 3, "#ff4f5e"); C(46, 135, 2, "#ffd43b"); C(53, 135, 2, "#63e08b"); R(24, 168, 40, 6, "#0b0814");
+    // chess table by the wall
+    g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(45, 176, 30, 4, 0, 0, 7); g.fill();
+    R(42, 150, 6, 26, "#3a2412"); R(20, 116, 50, 36, "#7a4a24"); R(20, 148, 50, 5, "#5a371f"); for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) R(24 + c * 7, 120 + r * 7, 7, 7, (r + c) % 2 ? "#5b4a8a" : "#e6dcc6");
+    for (const [c, r, col] of [[0, 0, "#2a2440"], [2, 0, "#2a2440"], [4, 0, "#2a2440"], [3, 1, "#2a2440"], [1, 3, "#fbf7ee"], [3, 3, "#fbf7ee"], [5, 3, "#fbf7ee"], [2, 2, "#fbf7ee"]]) { R(26 + c * 7, 121 + r * 7, 3, 5, col); R(25 + c * 7, 125 + r * 7, 5, 2, col); }
+    C(14, 160, 6, "#63e08b"); R(12, 165, 4, 12, "#17181c"); C(76, 160, 6, "#ffd43b"); R(74, 165, 4, 12, "#17181c");
     // exit door
     R(426, 66, 44, 84, "#0b0814"); R(430, 70, 36, 80, "#2b2e44"); R(430, 70, 36, 3, "#3a3d5a"); R(447, 70, 2, 80, "#0b0814"); R(434, 104, 6, 10, "#6fe3ff"); R(430, 54, 36, 11, "#ff4f5e"); g.fillStyle = "#fff"; g.font = '8px "Silkscreen", monospace'; g.fillText("EXIT", 448, 60);
     // pool table
