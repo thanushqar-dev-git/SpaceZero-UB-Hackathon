@@ -27,3 +27,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .kTop{width:100%;border-collapse:collapse;font-family:var(--crt);font-size:19px}.kTop td{padding:2px 6px;text-align:left}.kTop td:last-child{text-align:right;color:var(--gold)}.kTop td:first-child{color:var(--dim);width:28px}
 .kTop tr.me td{color:var(--cyan)}.kNote{font-family:var(--sk)!important;font-size:10px!important;color:var(--dim)}
 @media (max-width:640px){.kMsg{padding:0 60px 0 8px;bottom:6px}.kStage{inset:52px 0 40px 0}.kCard{padding:14px}}
+.kStage::before{content:"";position:absolute;left:50%;top:-10%;width:min(120vh,110vw);height:120%;transform:translateX(-50%);background:radial-gradient(ellipse at 50% 0%,rgba(255,212,59,.13),transparent 62%);pointer-events:none}
+.kStage canvas{position:relative;box-shadow:0 0 0 4px #000,0 0 0 7px #3a2a66,0 18px 50px #000c;border-radius:4px}
+.kConf{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}.kConf i{position:absolute;top:-20px;animation:kFall linear forwards}
+@keyframes kFall{to{transform:translateY(110vh) rotate(720deg)}}

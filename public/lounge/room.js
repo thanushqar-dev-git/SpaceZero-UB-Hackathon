@@ -9,12 +9,24 @@
     { id: "pool", name: "POOL TABLE", sub: "8-ball and snooker, vs the CPU or a friend", x: 166, y: 156, w: 150, h: 78, go: () => window.__openPool && window.__openPool() },
     { id: "air", name: "AIR HOCKEY", sub: "fast puck, first to 7", x: 338, y: 150, w: 108, h: 64, href: "airhockey.html" },
     { id: "darts", name: "DARTS", sub: "301 against the CPU", x: 92, y: 50, w: 58, h: 58, href: "darts.html" },
-    { id: "bowl", name: "BOWLING", sub: "ten frames, real pin physics", x: 322, y: 224, w: 152, h: 36, href: "bowling.html" },
+    { id: "bowl", name: "BOWLING", sub: "ten frames, real pin physics", x: 196, y: 236, w: 152, h: 32, href: "bowling.html" },
     { id: "check", name: "CHECKERS", sub: "against an adaptive CPU", x: 30, y: 184, w: 92, h: 70, href: "checkers.html" },
     { id: "arcade", name: "COMING SOON", sub: "a new game is being built", x: 22, y: 86, w: 44, h: 90, soon: true },
     { id: "exit", name: "EXIT", sub: "back to the station", x: 424, y: 60, w: 48, h: 94, href: "../index.html#lounge" },
   ];
   let hover = null, going = null, t = 0, last = 0;
+  // you: the station astronaut walks in through the door and over to whatever you pick
+  const A = { x: 448, y: 158, tx: 400, ty: 236, dir: -1, moving: true, then: null };
+  const foot = (o) => ({ x: Math.max(20, Math.min(460, o.x + o.w / 2 + (o.id === "pool" ? -92 : o.id === "air" ? -66 : o.id === "bowl" ? -88 : 0))), y: o.y + o.h < 150 ? 160 : Math.min(262, Math.max(160, o.id === "pool" || o.id === "air" ? o.y + o.h - 14 : o.id === "bowl" ? o.y + 20 : o.y + o.h + 6)) });
+  function astronaut() {
+    const x = Math.round(A.x), y = Math.round(A.y), st = A.moving ? Math.sin(t * 16) : 0, bob = A.moving ? Math.abs(Math.sin(t * 16)) * 1.5 : Math.sin(t * 2) * 0.6;
+    g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(x, y, 9, 2.5, 0, 0, 7); g.fill();
+    R(x - 5, y - 8 - bob + Math.max(0, st) * 2, 4, 8 - Math.max(0, st) * 2, "#cfd3da"); R(x + 1, y - 8 - bob + Math.max(0, -st) * 2, 4, 8 - Math.max(0, -st) * 2, "#cfd3da"); R(x - 6, y - 2, 5, 2, "#3a3d5a"); R(x + 1, y - 2, 5, 2, "#3a3d5a");
+    R(x - 7, y - 22 - bob, 14, 15, "#f2f2f4"); R(x - 7, y - 10 - bob, 14, 3, "#cfd3da"); R(x - 10, y - 20 - bob + st, 3, 9, "#f2f2f4"); R(x + 7, y - 20 - bob - st, 3, 9, "#f2f2f4"); R(x - 2, y - 17 - bob, 4, 4, "#ff7ad9");
+    R(x - 8, y - 35 - bob, 16, 14, "#f2f2f4"); R(x - 6, y - 37 - bob, 12, 2, "#f2f2f4"); R(x - 5 + A.dir * 2, y - 32 - bob, 10, 7, "#16264f"); R(x - 3 + A.dir * 3, y - 31 - bob, 4, 2, "#6fe3ff"); R(x - (A.dir > 0 ? 9 : -7), y - 24 - bob, 2, 8, "#9aa0a8");
+  }
+  function walk(dt) { const dx = A.tx - A.x, dy = A.ty - A.y, d = Math.hypot(dx, dy); if (d < 1.5) { if (A.moving) { A.moving = false; if (A.then) { const o = A.then; A.then = null; going = { o, t: 0 }; try { window.__loungeSfx && window.__loungeSfx(o.id === "exit" ? 300 : 420); } catch (e) {} } } return; }
+    const s = Math.min(d, 190 * dt); A.x += dx / d * s; A.y += dy / d * s; if (Math.abs(dx) > 1) A.dir = dx > 0 ? 1 : -1; A.moving = true; }
   const stars = Array.from({ length: 40 }, () => [Math.random() * 96, Math.random() * 52, Math.random() * 6]);
 
   function scene() {
@@ -48,8 +60,10 @@
     R(346, 206, 7, 12, "#17181c"); R(431, 206, 7, 12, "#17181c"); R(340, 154, 104, 50, "#1f5fd0"); R(340, 200, 104, 8, "#16264f"); R(345, 159, 94, 40, "#e9f6fb"); R(391, 159, 2, 40, "#ff4f5e"); g.strokeStyle = "#ff4f5e"; g.lineWidth = 1; g.beginPath(); g.arc(392, 179, 9, 0, 7); g.stroke();
     C(356, 179 + Math.sin(t * 2.1) * 8, 5, "#27c7e6"); C(428, 179 + Math.sin(t * 2.6 + 1) * 8, 5, "#ff4f5e"); const pt = (t * 0.6) % 2, px = pt < 1 ? pt : 2 - pt; C(366 + px * 52, 179 + Math.sin(t * 3.3) * 12, 3, "#17181c");
     // bowling lane
+    g.save(); g.translate(-126, 11);
     R(322, 226, 152, 32, "#0b0814"); R(326, 230, 144, 24, "#e2b278"); for (let y = 234; y < 254; y += 5) R(326, y, 144, 1, "#c98d52"); R(326, 230, 144, 2, "#17181c"); R(326, 252, 144, 2, "#17181c");
     for (let r = 0; r < 3; r++) for (let i = 0; i <= r; i++) { const x = 446 + r * 6, y = 242 + (i - r / 2) * 6; C(x, y, 2.4, "#fbf7ee"); R(x - 1, y - 1, 2, 1, "#d9262c"); } const bx = 340 + ((t * 26) % 96); C(bx, 242, 5, "#1f3fa8"); C(bx - 1.5, 240.5, 1.5, "#8fb0ff");
+    g.restore();
     // checkers table and stools
     g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(76, 252, 44, 6, 0, 0, 7); g.fill();
     R(73, 228, 6, 24, "#3a2412"); C(40, 232, 8, "#ff4f5e"); R(38, 238, 4, 14, "#17181c"); C(112, 232, 8, "#27c7e6"); R(110, 238, 4, 14, "#17181c");
@@ -59,12 +73,13 @@
   function draw(ts) {
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; t += dt;
     if (cv.offsetParent === null && !going) return requestAnimationFrame(draw); // hidden while a game is on
-    g.clearRect(0, 0, W, H); scene();
+    g.clearRect(0, 0, W, H); scene(); if (!going || going.t < 0.5) { walk(dt); astronaut(); }
     for (const o of OBJ) { // markers so it is obvious what can be clicked
       const on = hover === o || (going && going.o === o), cx = o.x + o.w / 2, by = o.y - 6 + Math.sin(t * 3 + o.x) * 2;
       if (on) { g.strokeStyle = o.id === "exit" ? "#ff4f5e" : o.soon ? "#9f97c2" : "#ffd43b"; g.lineWidth = 2; g.setLineDash([6, 4]); g.lineDashOffset = -t * 14; g.strokeRect(o.x - 3, o.y - 3, o.w + 6, o.h + 6); g.setLineDash([]); }
-      else if (!o.soon) { g.fillStyle = o.id === "exit" ? "#ff4f5e" : "#ffd43b"; g.beginPath(); g.moveTo(cx - 4, by - 5); g.lineTo(cx + 4, by - 5); g.lineTo(cx, by); g.fill(); }
+
     }
+    for (const o of OBJ) if (o.sign) { o.sign.classList.toggle("on", hover === o || A.then === o); o.sign.style.opacity = going ? 0 : 1; }
     if (going) { going.t += dt; const k = Math.min(1, going.t / 0.75), e = k * k * (3 - 2 * k), o = going.o; cv.style.transformOrigin = ((o.x + o.w / 2) / W * 100) + "% " + ((o.y + o.h / 2) / H * 100) + "%"; cv.style.transform = "scale(" + (1 + e * 4.2) + ")"; cv.style.filter = "brightness(" + (1 - Math.max(0, k - 0.55) / 0.45) + ")";
       if (k >= 1) { const o2 = going.o; going = null; if (o2.href) { location.href = o2.href; return; } cv.style.transform = ""; cv.style.filter = ""; o2.go(); } }
     requestAnimationFrame(draw);
@@ -73,7 +88,9 @@
   function label(o) { if (!o) { tag.hidden = true; return; } tag.hidden = false; tag.innerHTML = "<b>" + o.name + "</b><small>" + o.sub + "</small>"; tag.style.left = Math.max(12, Math.min(88, (o.x + o.w / 2) / W * 100)) + "%"; tag.style.top = Math.max(2, (o.y - 14) / H * 100) + "%"; tag.className = "roomTag" + (o.id === "exit" ? " ex" : o.soon ? " soon" : ""); }
   cv.addEventListener("pointermove", (e) => { if (going) return; hover = at(e); cv.style.cursor = hover && !hover.soon ? "pointer" : "default"; label(hover); });
   cv.addEventListener("pointerleave", () => { if (!going) { hover = null; label(null); } });
-  function enter(o) { if (!o || going) return; label(o); if (o.soon) return; going = { o, t: 0 }; hover = null; tag.hidden = true; try { window.__loungeSfx && window.__loungeSfx(o.id === "exit" ? 300 : 420); } catch (e) {} }
+  function enter(o) { if (!o || going || A.then) return; label(o); if (o.soon) return; hover = o; const f = foot(o); A.tx = f.x; A.ty = f.y; A.then = o; A.moving = true; setTimeout(() => { tag.hidden = true; }, 500); }
+  // name plates over every game, like the signs on the main deck
+  const wrap = cv.parentElement; for (const o of OBJ) { const s = document.createElement("div"); s.className = "roomSign" + (o.id === "exit" ? " ex" : o.soon ? " soon" : ""); s.textContent = o.name; s.style.left = (o.x + o.w / 2) / W * 100 + "%"; s.style.top = (o.y - 5) / H * 100 + "%"; wrap.appendChild(s); o.sign = s; }
   cv.addEventListener("click", (e) => enter(at(e)));
   addEventListener("keydown", (e) => { if (cv.offsetParent === null || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return; const i = "12345".indexOf(e.key); if (i >= 0) enter(OBJ[i]); });
   window.LOUNGE_ROOM = { enter: (id) => enter(OBJ.find((o) => o.id === id)), objects: OBJ };

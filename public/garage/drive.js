@@ -229,7 +229,8 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   // spinning bits: wheels roll with speed, rotors and propellers whirl
   const spinners = [];
   veh.updateMatrixWorld(true);
-  body.traverse((o) => { if (o.userData && o.userData.spin) { const q = o.getWorldQuaternion(new THREE.Quaternion()), ax = new THREE.Vector3(0, 1, 0).applyQuaternion(q); const r = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y / 2 || 300; spinners.push({ o, kind: o.userData.spin, sign: Math.sign(ax.z) || 1, r }); } });
+  body.traverse((o) => { if (o.userData && o.userData.spinSelf) spinners.push({ o, kind: o.userData.spinSelf, self: true, rate: o.userData.spinRate || 1, sign: 1, r: 300 });
+    if (o.userData && o.userData.spin) { const q = o.getWorldQuaternion(new THREE.Quaternion()), ax = new THREE.Vector3(0, 1, 0).applyQuaternion(q); const r = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y / 2 || 300; spinners.push({ o, kind: o.userData.spin, sign: Math.sign(ax.z) || 1, r }); } });
   const wheeled = kind === "ground" || kind === "bike" || kind === "roll";
   { const wp = new THREE.Vector3(), groups = new Map();
     for (const s of spinners) { if (s.kind !== "wheel") continue; s.o.getWorldPosition(wp); s.wx = wp.x; s.wz = wp.z; s.wy = wp.y;
@@ -686,7 +687,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     st.wv += ((st.air ? st.v + thr * 9000 : st.v) - st.wv) * Math.min(1, dt * (st.air ? 2 : 30)); // wheels keep spinning (and rev up) in the air
     for (const s of spinners) { if (s.kind === "wheel") { s.ang -= s.sign * st.wv / s.r * dt; qSteer.setFromAxisAngle(Y, s.front ? st.sa * (kind === "bike" ? 0.5 : 1) : 0); qSpin.setFromAxisAngle(Y, s.ang);
         s.o.quaternion.copy(s.qpInv).multiply(qSteer).multiply(s.qw0).multiply(qSpin);
-        const travel = Math.max(-s.r * 0.3, Math.min(s.r * 0.3, s.wz * Math.tan(st.br) - s.wx * Math.tan(st.bp) - st.hy)); s.o.position.copy(s.p0).addScaledVector(s.up, kind === "roll" ? 0 : travel); } else s.o.rotateY(dt * (kind === "plane" ? 8 + Math.abs(st.v) / 2000 : kind === "heli" ? (st.air || upK ? 26 : 10) : 6)); }
+        const travel = Math.max(-s.r * 0.3, Math.min(s.r * 0.3, s.wz * Math.tan(st.br) - s.wx * Math.tan(st.bp) - st.hy)); s.o.position.copy(s.p0).addScaledVector(s.up, kind === "roll" ? 0 : travel); } else if (s.self) s.o.quaternion.premultiply(qSpin.setFromAxisAngle(Y, dt * s.rate * (kind === "heli" ? (st.air || upK ? 30 : 12) : kind === "water" ? 4 + Math.abs(st.v) / 1500 : 9))); else s.o.rotateY(dt * (s.o.userData.spinRate || 1) * (kind === "plane" ? 8 + Math.abs(st.v) / 2000 : kind === "heli" ? (st.air || upK ? 26 : 10) : 6)); }
     // camera: first person (eyes on top of the build, looking where it points) or chase
     if (st.fp) {
       if (rider && rider.g.visible) rider.g.visible = false;

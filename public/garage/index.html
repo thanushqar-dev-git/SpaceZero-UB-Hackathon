@@ -449,7 +449,7 @@ function materialFor(p, spec, blueprint) {
 
 /* ---------- build a part from a spec ---------- */
 let GROUP = [], SPEC = null, blueprint = false, explode = 0, explodeWant = 0, spin = !reduced, buildT = -1, hoverIdx = -1;
-const TABLE_H = 14;
+const TABLE_H = 14, BENCH_Q = new THREE.Quaternion(), BENCH_Y = new THREE.Vector3(0, 1, 0);
 function copiesOf(p) { // every placement of a part: radial repeat x straight array x mirror
   const out = [], rc = (p.repeat && p.repeat.count) || 1, rad = (p.repeat && p.repeat.radius) || 0, ac = (p.array && p.array.count) || 1, st = (p.array && p.array.step) || [0, 0, 0];
   const mirrors = [[1, 1]]; if (p.mirror === "x" || p.mirror === "xz") mirrors.push([-1, 1]); if (p.mirror === "z" || p.mirror === "xz") mirrors.push([1, -1]); if (p.mirror === "xz") mirrors.push([-1, -1]);
@@ -462,12 +462,13 @@ function makePieces(spec, offset, edgeMat) { // one Group per part, with every c
     const geo = geometryFor(p), edges = new THREE.EdgesGeometry(geo, blueprint ? 25 : 32);
     const piece = new THREE.Group(); piece.userData = { i, dir: new THREE.Vector3() };
     let holder = piece; // a part can sit in its own frame (e.g. a wheel turned onto a car's axle)
-    if (p.frame) { holder = new THREE.Group(); holder.position.fromArray(p.frame.position || [0, 0, 0]); const fr = p.frame.rotation || [0, 0, 0]; holder.rotation.set(fr[0] * DEG, fr[1] * DEG, fr[2] * DEG); holder.userData.spin = p.spin || null; piece.add(holder); }
+    if (p.frame) { holder = new THREE.Group(); holder.position.fromArray(p.frame.position || [0, 0, 0]); const fr = p.frame.rotation || [0, 0, 0]; holder.rotation.set(fr[0] * DEG, fr[1] * DEG, fr[2] * DEG); holder.userData.spin = p.spin || null; holder.userData.spinRate = p.spinRate || 1; piece.add(holder); }
     for (const cp of copiesOf(p)) {
       const pivot = new THREE.Group(); pivot.rotation.y = cp.yaw;
       const mesh = new THREE.Mesh(geo, materialFor(p, spec, blueprint));
       mesh.position.set(cp.x, cp.y, cp.z);
       mesh.rotation.set((p.rotation[0] || 0) * DEG, (p.rotation[1] || 0) * DEG * cp.mx * cp.mz, (p.rotation[2] || 0) * DEG * cp.mx);
+      if (p.spin && !p.frame) { mesh.userData.spinSelf = p.spin; mesh.userData.spinRate = p.spinRate || 1; } // turns on the spot about the part's upright axis
       if (cp.mx < 0 || cp.mz < 0) { mesh.scale.set(cp.mx, 1, cp.mz); mesh.material.side = THREE.DoubleSide; }
       mesh.castShadow = !blueprint; mesh.receiveShadow = !blueprint; mesh.userData.part = i;
       mesh.add(new THREE.LineSegments(edges, edgeMat)); // crisp CAD-style outlines
@@ -725,6 +726,9 @@ addEventListener("ssz-mp", (e) => { const m = e.detail; if (m.type !== "race-go"
 function loop() {
   const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
   if (DRIVE) { DRIVE.update(dt); renderer.render(DRIVE.scene, DRIVE.camera); requestAnimationFrame(loop); return; }
+  if (model && !reduced) { // on the bench, propellers, rotors, fans and gears turn
+    if (!model.userData.spins) { model.userData.spins = []; model.traverse((o) => { const k = o.userData && (o.userData.spinSelf || o.userData.spin); if (k && k !== "wheel") model.userData.spins.push(o); }); }
+    for (const o of model.userData.spins) { const a = dt * 9 * (o.userData.spinRate || 1); if (o.userData.spinSelf) o.quaternion.premultiply(BENCH_Q.setFromAxisAngle(BENCH_Y, a)); else o.rotateY(a); } }
   if (camTween) { camTween.t = Math.min(1, camTween.t + dt / 1.1); const k = 1 - Math.pow(1 - camTween.t, 3); camera.position.lerpVectors(camTween.from, camTween.to, k); controls.target.lerpVectors(camTween.tf, camTween.tt, k); if (camTween.t >= 1) camTween = null; }
   controls.update();
   if (spin && !grabbing) spinner.rotation.y += dt * .35;

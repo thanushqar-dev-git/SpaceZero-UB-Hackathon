@@ -1527,9 +1527,15 @@ export function makeFromTemplate(id, rawParams, meta = {}) {
   const t = byId[id]; if (!t) return null;
   const P = cleanParams(t, rawParams), spec = t.make(P);
   spec.parts.forEach((p) => { p.position = p.position || [0, 0, 0]; p.rotation = p.rotation || [0, 0, 0]; if (p.repeat === undefined) delete p.repeat; });
+  // things that turn in real life turn here too: propellers, fans, turbines and meshing gears (rate is a multiplier, negative = the other way)
+  const rule = SPIN_RULES[id]; if (rule) for (const p of spec.parts) for (const [re, rate] of rule) if (re.test(p.name) && !p.spin) { p.spin = "rotor"; p.spinRate = typeof rate === "function" ? rate(P) : rate; }
   const first = t.about.split(". ")[0].replace(/\.$/, "") + ".";
   return { assemblyRotation: [0, 0, 0], ...spec, name: meta.name || spec.name, description: meta.description || first, template: id, params: P };
 }
+const SPIN_RULES = {
+  drone: [[/^(Propellers|Prop nuts)$/, 1]], propeller: [[/^(Blades|Hub|Spinner)$/, 0.6]], jet: [[/^(Fan blades|Fan disk|Spinner)$/, 0.8]], turbo: [[/^Compressor wheel$/, 1.4]], radiator: [[/^Fan blades$/, 0.8]], boat: [[/^Boat propeller$/, 1]],
+  gear: [[/^(Main gear|Hub|Shaft)$/, 0.12], [/^Pinion (gear|hub|shaft)$/, (P) => -0.12 * P.teeth / P.teeth2]],
+};
 // keyword match, used when Gemini is offline
 export function pickTemplate(text) {
   const q = " " + String(text || "").toLowerCase().replace(/[^a-z0-9 -]/g, " ") + " ";

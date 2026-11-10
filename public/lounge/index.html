@@ -21,8 +21,10 @@ header{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:1
 .exitBtn{background:#ff4f5e!important;color:#fff!important}
 .hubGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.hubGame{text-decoration:none;background:#120d22;border:3px solid #000;box-shadow:0 0 0 2px #3a2a66;color:var(--text);padding:14px 10px;font-family:var(--sk);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-height:150px;justify-content:center}
 .hubGame b{font-size:14px;color:var(--gold)}.hubGame small{font-family:var(--crt);font-size:17px;color:var(--dim);line-height:1.1}.hubGame:hover:not(:disabled){box-shadow:0 0 0 2px var(--gold),0 0 22px #ffd43b55}.hubGame:disabled{opacity:.45;cursor:default}.hubGame .ico{font-size:34px;line-height:1}
-#hub.hubScene{background:#07050e;flex-direction:column;gap:10px;padding:60px 10px 12px;overflow:auto}
-.roomWrap{position:relative;width:min(96vw,calc((100vh - 130px)*16/9));aspect-ratio:16/9;overflow:hidden;background:#000;flex:none}
+#hub.hubScene{background:radial-gradient(ellipse at 50% 0%,#2a1140 0%,#07050e 60%);flex-direction:column;align-items:center;gap:8px;padding:10px 10px 12px;overflow:auto;justify-content:center}
+.roomSign{position:absolute;transform:translate(-50%,-100%);font-family:var(--sk);font-size:clamp(8px,.85vw,12px);letter-spacing:.06em;color:var(--gold);background:#0b0814d9;border:2px solid #3a2a66;padding:2px 7px;pointer-events:none;white-space:nowrap;transition:opacity .2s}
+.roomSign.on{border-color:var(--gold);background:var(--gold);color:#1b1300}.roomSign.ex{color:var(--red)}.roomSign.ex.on{background:var(--red);border-color:var(--red);color:#fff}.roomSign.soon{color:var(--dim)}
+.roomWrap{position:relative;width:min(98vw,calc((100vh - 104px)*16/9));aspect-ratio:16/9;overflow:hidden;background:#000;flex:none}
 .roomWrap canvas{display:block;width:100%;height:100%;image-rendering:pixelated;will-change:transform}
 .roomTag{position:absolute;transform:translate(-50%,-100%);background:#0b0814f2;border:2px solid var(--gold);padding:4px 10px;pointer-events:none;text-align:center;white-space:nowrap;z-index:2}
 .roomTag b{display:block;font-family:var(--sk);font-size:12px;color:var(--gold)}.roomTag small{font-family:var(--crt);font-size:16px;color:var(--text)}
@@ -137,7 +139,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 <div class="hint" id="hint"><b>Move</b> to aim · <b>press and pull back</b> to set power · <b>release</b> to shoot · <b>&larr; &rarr;</b> fine aim · <b>SPACE</b> shoot · <b>SPIN ball</b>: top follows, bottom draws back</div>
 
 <div class="ov hubScene" id="hub">
-  <p class="roomHint"><b>WELCOME TO THE GAME ZONE</b> · click a game to walk up to it</p>
+  <p class="roomHint"><b>GAME ZONE</b> · click a game and your astronaut walks over to play it</p>
   <div class="roomWrap px"><canvas id="room" aria-label="The lounge: a pool table, air hockey table, dartboard, bowling lane and checkers table you can click"></canvas><div class="roomTag" id="roomTag" hidden></div></div>
   <div class="hubGrid hubList">
     <button class="hubGame px" id="hubPool"><b>POOL TABLE</b><small>8-ball and snooker</small></button>

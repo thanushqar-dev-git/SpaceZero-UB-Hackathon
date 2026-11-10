@@ -69,7 +69,7 @@
     $("kBoard").innerHTML = await SCORES.html(cfg.game);
   }
   async function over(titleText, text, score, won) {
-    const ov = $("kOv"); ov.hidden = false; won ? SFX.win() : SFX.bad();
+    const ov = $("kOv"); ov.hidden = false; won ? SFX.win() : SFX.bad(); if (won) confetti();
     ov.innerHTML = '<div class="kCard px"><h1>' + esc(titleText) + "</h1><p>" + esc(text) + '</p><div><button class="kGo px" id="kAgain">PLAY AGAIN</button><a class="kGo alt px" href="index.html" style="text-decoration:none;display:inline-block">ALL GAMES</a></div><h2>TOP SCORES</h2><div id="kBoard"><p class="kNote">LOADING...</p></div></div>';
     $("kAgain").onclick = () => { audio(); ov.hidden = true; if (NET.on) { netSend("again"); cfg.onNet(NET.seat, NET.name); } else cfg.onStart(); };
     if (NET.on) score = null; // only games against the CPU count for the leaderboard
@@ -77,6 +77,9 @@
     try { window.SSZ_MEM && SSZ_MEM.log("lounge", "game", { mode: cfg.title.toLowerCase(), won: !!won, text }, (won ? "won at " : "played ") + cfg.title.toLowerCase() + " in the Game Zone: " + text); } catch (e) {}
     $("kBoard").innerHTML = await SCORES.html(cfg.game, score);
   }
+  function confetti() { const box = document.createElement("div"); box.className = "kConf"; const cols = ["#ffd43b", "#ff7ad9", "#6fe3ff", "#63e08b", "#ff4f5e"];
+    for (let i = 0; i < 70; i++) { const p = document.createElement("i"); p.style.cssText = "left:" + Math.random() * 100 + "%;background:" + cols[i % 5] + ";animation-delay:" + Math.random() * 0.5 + "s;animation-duration:" + (1.6 + Math.random() * 1.4) + "s;width:" + (6 + Math.random() * 6) + "px;height:" + (6 + Math.random() * 8) + "px"; box.appendChild(p); }
+    document.body.appendChild(box); setTimeout(() => box.remove(), 3600); }
   // fit a canvas with a fixed logical size into the stage, sharp on any screen; returns a function mapping pointer events to logical coordinates
   function fitCanvas(cv, W, H) {
     const fit = () => { const st = cv.parentElement.getBoundingClientRect(), k = Math.min(st.width / W, st.height / H), dpr = Math.min(2, window.devicePixelRatio || 1); cv.style.width = W * k + "px"; cv.style.height = H * k + "px"; cv.width = Math.round(W * k * dpr); cv.height = Math.round(H * k * dpr); cv.getContext("2d").setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); };
