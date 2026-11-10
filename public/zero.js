@@ -8,7 +8,7 @@
   const path = location.pathname;
   const ROOM = /\/garage\//.test(path) ? "garage" : /\/overclock\//.test(path) ? "overclock" : /\/lounge\//.test(path) ? "lounge" : /\/sky\//.test(path) ? "sky" : "station";
   const BASE = ROOM === "station" ? "" : "../";
-  const ROOM_NAME = { station: "the main deck", overclock: "OVERCLOCK (the boss fight)", garage: "the Garage", lounge: "the Lounge (pool and snooker)", sky: "the Observation Deck (star map)" };
+  const ROOM_NAME = { station: "the main deck", overclock: "OVERCLOCK (the boss fight)", garage: "the Garage", lounge: "the Game Zone (pool and snooker)", sky: "the Observation Deck (star map)" };
   const HREF = { station: "index.html", overclock: "overclock/index.html", garage: "garage/index.html", lounge: "lounge/index.html", sky: "sky/index.html" };
 
   /* ===================== station memory ===================== */
@@ -179,7 +179,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
     L = $("zLaunch"), P = $("zPanel"), log = $("zLog"), inp = $("zIn"), send = $("zSend");
   const CKEY = "ssz.zero.chat"; let msgs = []; try { msgs = JSON.parse(sessionStorage.getItem(CKEY)) || []; } catch (e) {}
   const saveChat = () => { try { sessionStorage.setItem(CKEY, JSON.stringify(msgs.slice(-30))); } catch (e) {} };
-  const GREET = { station: "Oh great. A visitor. Ask me something, or tell me where you want to go. I remember everything you do on this station, by the way.", overclock: "Back in the arena? I've been watching your fights. Ask me how to beat the boss.", garage: "The Garage. Tell me what to build, or ask how anything here works.", lounge: "The Lounge. I've seen your pool game. Want tips, or want to be roasted?", sky: "Star map. Ask me what's up there, or tell me a city to look from.", };
+  const GREET = { station: "Oh great. A visitor. Ask me something, or tell me where you want to go. I remember everything you do on this station, by the way.", overclock: "Back in the arena? I've been watching your fights. Ask me how to beat the boss.", garage: "The Garage. Tell me what to build, or ask how anything here works.", lounge: "The Game Zone. I've seen your pool game. Want tips, or want to be roasted?", sky: "Star map. Ask me what's up there, or tell me a city to look from.", };
   const CHIPS = { station: ["what have I done so far?", "zero-g pool with a friend", "build me a rocket", "how am I doing?"], overclock: ["how do I beat the boss?", "what's my weakness?", "take me to the garage"], garage: ["build a red sports car", "what can I race?", "what have I built?"], lounge: ["turn off the gravity", "snooker vs the CPU", "2 player 8-ball", "how good am I?"], sky: ["what's up tonight?", "show me Tokyo's sky", "take me back to the deck"] }[ROOM];
   const QUIPS = {
     fightL: ["Noted. Filed under 'predictable'.", "I'll remember that one forever.", "Your habits are showing.", "The boss and I compared notes."],
@@ -243,7 +243,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
   const loungeText = (a) => [a.game === "snooker" ? "SNOOKER" : a.game === "8ball" ? "8-BALL" : "", a.opp === "2p" ? "2 PLAYERS" : a.opp ? "VS CPU" + (a.opp !== "adaptive" ? " (" + a.opp.toUpperCase() + ")" : "") : "", a.gravity === "off" ? "ZERO-G" : a.gravity === "on" ? "GRAVITY ON" : ""].filter(Boolean).join(" · ");
   function doAction(a) {
     if (!a) return;
-    // Lounge settings: apply now if we're in the Lounge, otherwise save them for the next visit (or carry them there)
+    // Lounge settings: apply now if we're in the Game Zone, otherwise save them for the next visit (or carry them there)
     if (loungeBits(a)) {
       const set = { game: a.game, opp: a.opp, gravity: a.gravity };
       if (ROOM === "lounge" && window.SSZ_LOUNGE) { window.SSZ_LOUNGE.apply(set); open(false); return; }
@@ -284,7 +284,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
     if (!offline) return null; t = t.toLowerCase();
     const b = t.match(/\b(?:build|make|design)(?: me)?(?: an?| the)? (.{2,60})/); if (b) return { go: "garage", build: b[1].replace(/[^\w\s-]/g, "").trim() };
     if (!/\b(take|go|bring|open|show|play|send|teleport)\b/.test(t)) return null;
-    const pick = [["overclock", /overclock|boss|fight|battle/], ["garage", /garage|car|drive|race/], ["lounge", /lounge|pool|snooker|8.?ball/], ["sky", /sky|star|telescope|observ/], ["station", /station|deck|home|back/]].find((p) => p[1].test(t));
+    const pick = [["overclock", /overclock|boss|fight|battle/], ["garage", /garage|car|drive|race/], ["lounge", /lounge|game ?zone|games?\b|pool|snooker|8.?ball|hockey|darts|bowling|checkers/], ["sky", /sky|star|telescope|observ/], ["station", /station|deck|home|back/]].find((p) => p[1].test(t));
     return pick && pick[0] !== ROOM ? { go: pick[0] } : null;
   }
   let busy = false;
@@ -313,7 +313,7 @@ body.driving .zLearn{top:auto;bottom:max(90px,env(safe-area-inset-bottom,0px))}
           setTimeout(() => { if (!P.hidden && document.body.contains(go)) open(false); }, 3200); // step aside so the map's answer shows
         }
         if (action && !HREF[action.go] && loungeBits(action)) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = (ROOM === "lounge" ? "SET IT: " : "SAVED FOR YOUR NEXT GAME: ") + loungeText(action) + (ROOM === "lounge" ? " \u25B6" : " \u2713"); go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => doAction(action), ROOM === "lounge" ? 1200 : 0); }
-        if (action && HREF[action.go]) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = action.go === "lounge" && loungeBits(action) ? "TO THE LOUNGE: " + loungeText(action) + " \u25B6" : action.build ? "BUILD “" + action.build.toUpperCase().slice(0, 30) + "” ▶" : action.place ? "SHOW ME THE SKY OVER " + action.place.toUpperCase().slice(0, 24) + " ▶" : "TAKE ME TO " + ({ station: "THE DECK", overclock: "OVERCLOCK", garage: "THE GARAGE", lounge: "THE LOUNGE", sky: "THE STAR MAP" }[action.go]) + " ▶"; go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => { if (document.body.contains(go)) doAction(action); }, 1600); } } };
+        if (action && HREF[action.go]) { const go = document.createElement("button"); go.className = "zAct"; go.textContent = action.go === "lounge" && loungeBits(action) ? "TO GAME ZONE: " + loungeText(action) + " \u25B6" : action.build ? "BUILD “" + action.build.toUpperCase().slice(0, 30) + "” ▶" : action.place ? "SHOW ME THE SKY OVER " + action.place.toUpperCase().slice(0, 24) + " ▶" : "TAKE ME TO " + ({ station: "THE DECK", overclock: "OVERCLOCK", garage: "THE GARAGE", lounge: "GAME ZONE", sky: "THE STAR MAP" }[action.go]) + " ▶"; go.onclick = () => doAction(action); log.appendChild(go); log.scrollTop = log.scrollHeight; setTimeout(() => { if (document.body.contains(go)) doAction(action); }, 1600); } } };
     step();
   }
   function open(o) { P.hidden = !o; L.hidden = o; L.setAttribute("aria-expanded", String(o)); if (o) { render(); setTimeout(() => (matchMedia("(pointer: coarse)").matches || inp.focus({ preventScroll: true })), 60); const ping = L.querySelector(".zPing"); if (ping) ping.remove(); } else L.focus({ preventScroll: true }); }

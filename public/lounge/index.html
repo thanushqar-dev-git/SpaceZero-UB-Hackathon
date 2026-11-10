@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Zero Lounge · Space Station Zero</title>
+<title>Game Zone · Space Station Zero</title>
 <meta name="description" content="The station lounge: 8-ball pool and snooker against the computer or a friend.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
@@ -118,7 +118,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 <canvas id="t" aria-label="Pool table seen from above"></canvas>
 <header>
   <a class="back px exitBtn" id="back" href="../index.html#lounge" title="Exit this game">&#10005; EXIT</a>
-  <div class="neon">ZERO LOUNGE<small>POOL &middot; SNOOKER</small></div>
+  <div class="neon">GAME ZONE<small>POOL &middot; SNOOKER</small></div>
   <div class="hdrBtns"><button class="px" id="bGrav" title="Antigravity switch (G)">GRAVITY: ON</button><button class="px" id="bMusic">JAZZ: ON</button><button class="px" id="bSound">SOUND: ON</button><button class="px" id="bBrain" aria-pressed="false" title="See what the CPU has learned about you">BRAIN</button><button class="px" id="bMenu">MENU</button></div>
 </header>
 <div class="board" id="board">
@@ -133,11 +133,11 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 </aside>
 <div class="power" id="power"><span>POWER</span><i id="pw"></i></div>
 <div class="spinW" id="spinW" title="Where the cue tip hits the ball: top = follow, bottom = draw back, sides = side spin. Double-click for centre."><i id="spinDot"></i><span>SPIN</span></div>
-<div id="msg">Welcome to the lounge.</div>
+<div id="msg">Welcome to the Game Zone.</div>
 <div class="hint" id="hint"><b>Move</b> to aim · <b>press and pull back</b> to set power · <b>release</b> to shoot · <b>&larr; &rarr;</b> fine aim · <b>SPACE</b> shoot · <b>SPIN ball</b>: top follows, bottom draws back</div>
 
 <div class="ov hubScene" id="hub">
-  <p class="roomHint"><b>WELCOME TO THE LOUNGE</b> · click a game to walk up to it</p>
+  <p class="roomHint"><b>WELCOME TO THE GAME ZONE</b> · click a game to walk up to it</p>
   <div class="roomWrap px"><canvas id="room" aria-label="The lounge: a pool table, air hockey table, dartboard, bowling lane and checkers table you can click"></canvas><div class="roomTag" id="roomTag" hidden></div></div>
   <div class="hubGrid hubList">
     <button class="hubGame px" id="hubPool"><b>POOL TABLE</b><small>8-ball and snooker</small></button>
@@ -151,7 +151,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 <div class="ov" id="menu" hidden>
   <div class="card px">
     <button class="hubBack" id="menuBack" type="button">&#9664; ALL GAMES</button>
-    <h1 class="neon">ZERO LOUNGE<small>RACK 'EM UP</small></h1>
+    <h1 class="neon">GAME ZONE<small>RACK 'EM UP</small></h1>
     <p>Pick a game and who you're playing.</p>
     <div class="modes">
       <button class="mode px on" data-g="8ball"><canvas width="120" height="64" id="ic8"></canvas><b>8-BALL POOL</b><small>Solids vs stripes, then sink the 8</small></button>
@@ -603,7 +603,7 @@ $("start").onclick=()=>{audio();newGame()};
 document.querySelectorAll("#callSeg button").forEach((b)=>b.onclick=()=>{callOn=b.dataset.c==="1";store.set("lounge.call",callOn);audio();tone(700,0.06,0.08,"triangle");paintMenu()});
 $("again").onclick=()=>{audio();if(NET.on){if(NET.seat===0)netStart();else{SSZ_MP.send("pool-again");say("Asked the host for a rematch...");$("over").hidden=true}}else newGame()};
 $("toMenu").onclick=()=>{netQuit();$("over").hidden=true;$("menu").hidden=false};
-/* the Lounge opens on a game picker; EXIT in a game comes back here, EXIT on the picker leaves for the station */
+/* the Game Zone opens on a game picker; EXIT in a game comes back here, EXIT on the picker leaves for the station */
 const showHub=()=>{netQuit();$("menu").hidden=true;$("over").hidden=true;$("hub").hidden=false};
 window.__openPool=()=>{audio();$("hub").hidden=true;$("menu").hidden=false};window.__loungeSfx=(f)=>{audio();tone(f,0.1,0.5,"sine",f*2.4)};$("hubPool").onclick=window.__openPool;$("menuBack").onclick=showHub;
 $("back").addEventListener("click",(e)=>{if($("hub").hidden){e.preventDefault();e.stopImmediatePropagation();showHub()}},true);
@@ -636,12 +636,12 @@ function netApply(d,exact){for(const r of d.b){const b=balls.find(x=>x.id===r[0]
   updateBoard()}
 function netSeats(){G.players[0].name=NET.names[0];G.players[1].name=NET.names[1];G.players[0].cpu=NET.seat!==0;G.players[1].cpu=NET.seat!==1;G.cur=0;updateBoard()}
 function netStart(){ // host only
-  const me=SSZ_MP.me(),o=SSZ_MP.peers().find(p=>p.id===NET.opp);if(!o){say("Your friend left the Lounge.");return}
+  const me=SSZ_MP.me(),o=SSZ_MP.peers().find(p=>p.id===NET.opp);if(!o){say("Your friend left the Game Zone.");return}
   opp="2p";NET.on=false;newGame();NET.on=true;NET.seat=0;NET.win=null;NET.names=[me.name,o.name];netSeats();
   say(me.name+" breaks. Place the cue ball behind the line.");SSZ_MP.send("pool-start",{mode,names:NET.names,ids:[me.id,o.id],snap:netSnap(true)})}
 function netQuit(){if(!NET.on)return;NET.on=false;NET.seat=-1;try{SSZ_MP.send("pool-quit")}catch(e){}}
 function netArrive(){if(!MPok()){if(window.SSZ_MP){SSZ_MP.open();SSZ_MP.toast("Make or join a party first, then invite your friend to pool.")}return}
-  $("menu").hidden=true;$("hub").hidden=true;$("over").hidden=true;NET.waiting=true;say("Waiting for your friend to come to the Lounge...");SSZ_MP.send("pool-hi")}
+  $("menu").hidden=true;$("hub").hidden=true;$("over").hidden=true;NET.waiting=true;say("Waiting for your friend to come to the Game Zone...");SSZ_MP.send("pool-hi")}
 $("goOnline").onclick=()=>{audio();netArrive()};
 addEventListener("ssz-mp",e=>{const m=e.detail,d=m.data;
   if(m.type==="here"&&d==="pool")return netArrive();
@@ -668,7 +668,7 @@ let netTick=0;setInterval(()=>{if(!NET.on||!G||!MPok())return;netTick++;
   else if(!G.over&&NET.t&&performance.now()-NET.t>5000){NET.t=performance.now();SSZ_MP.send("pool-sync")}},100);
 try{if(new URLSearchParams(location.search).get("online")){history.replaceState(null,"",location.pathname);let tries=0;const iv=setInterval(()=>{if(MPok()){clearInterval(iv);setTimeout(netArrive,700)}else if(++tries>40){clearInterval(iv)}},250)}}catch(e){}
 
-/* ZERO, the station brain, can set the Lounge up: gravity on or off, 8-ball or snooker, CPU or 2 players.
+/* ZERO, the station brain, can set the Game Zone up: gravity on or off, 8-ball or snooker, CPU or 2 players.
    It arrives as ?game=&opp=&gravity= (when ZERO walks you here) or as a saved request (asked for on another deck). */
 function zeroSetup(a){
   if(!a)return;const txt=[],newRack=!!(a.game||a.opp);

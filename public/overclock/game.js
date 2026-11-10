@@ -1955,7 +1955,7 @@
   function aiHint() {
     if (SYS.gemini && SYS.voice) return "AI boss is ON: Gemini writes the trash talk, ElevenLabs gives it a voice.";
     if (SYS.gemini) return "Gemini trash talk is ON. Voice uses your browser. Add ElevenLabs with SET UP AI VOICE.";
-    return "Trash talk uses built-in lines. Double-click SET UP AI VOICE in the overclock folder to turn on Gemini and ElevenLabs.";
+    return ""; // players do not need the developer setup note
   }
   /* ===================== LOBBY ===================== */
   const TITLE = ["OVER", "CLOCK"];

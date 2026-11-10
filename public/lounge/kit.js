@@ -1,4 +1,4 @@
-/* Shared kit for the Lounge's games: header with EXIT, how-to-play screen, sounds, game-over screen and the leaderboard. */
+/* Shared kit for the Game Zone's games: header with EXIT, how-to-play screen, sounds, game-over screen and the leaderboard. */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -28,12 +28,30 @@
         '<p class="kNote">' + (d.shared ? "STATION LEADERBOARD: EVERYONE SEES THIS" : "SCORES ON THIS DEVICE (SHARED BOARD NOT SWITCHED ON YET)") + "</p>"; },
   };
 
+  /* ---------- online play: two people in the same party open the same game; the lower party id hosts (seat 0) ---------- */
+  let cfg = null, NET = { on: false, seat: -1, opp: null, name: "", waiting: false };
+  const MP = () => window.SSZ_MP;
+  function netSend(type, data) { if (MP() && cfg) MP().send(cfg.game + ":" + type, data); }
+  function netArrive() { if (!cfg || !cfg.onNet) return; if (!MP() || !MP().inParty()) { if (MP()) MP().open(); say2("To play a friend: make or join a party with PLAY WITH FRIENDS, then press ONLINE again."); return; }
+    NET.waiting = true; $("kOv").hidden = true; if (cfg.onPause) cfg.onPause(false); say2("Waiting for your friend to open " + cfg.title + "... (they can press the same button, or JOIN on your invite)"); netSend("hi"); MP().send("invite", cfg.game); }
+  function netBegin(seat, opp, name) { NET = { on: true, seat, opp, name, waiting: false }; $("kOv").hidden = true; SFX.good(); cfg.onNet(seat, name); }
+  const say2 = (t) => { const m = $("kMsg"); if (m) m.textContent = t; };
+  addEventListener("ssz-mp", (e) => { const m = e.detail; if (!cfg || !m || typeof m.type !== "string") return; if (m.type === "here" && m.data === cfg.game) return netArrive();
+    if (!m.type.startsWith(cfg.game + ":")) return; const t = m.type.slice(cfg.game.length + 1), me = MP().me(); if (!me) return;
+    if (t === "hi") { if (NET.on) return; if (!NET.waiting) return MP().toast(m.name + " is waiting to play " + cfg.title + " with you.", { text: "PLAY", fn: netArrive }, 12000); if (me.id < m.from) { netSend("start", { guest: m.from }); netBegin(0, m.from, m.name); } else netSend("hi"); }
+    else if (t === "start") { if (!NET.on && m.data && m.data.guest === me.id) netBegin(1, m.from, m.name); }
+    else if (!NET.on || m.from !== NET.opp) return;
+    else if (t === "quit") { NET.on = false; say2(m.name + " left the game."); if (cfg.onNetEnd) cfg.onNetEnd(); }
+    else if (t === "again") { $("kOv").hidden = true; cfg.onNet(NET.seat, NET.name); }
+    else if (cfg.onMsg) cfg.onMsg(t, m.data); });
+  addEventListener("pagehide", () => { if (NET.on) netSend("quit"); });
+  setTimeout(() => { if (/[?&]online=1/.test(location.search)) netArrive(); }, 900);
+
   /* ---------- page furniture ---------- */
-  let cfg = null;
   function page(c) {
-    cfg = c; document.title = c.title + " · Zero Lounge";
+    cfg = c; document.title = c.title + " · Game Zone";
     const h = document.createElement("div"); h.className = "kHead";
-    h.innerHTML = '<a class="kExit px" href="index.html" title="Exit to the Lounge">&#10005; EXIT</a><div class="kTitle">' + esc(c.title) + '</div><div class="kScore" id="kScore"></div><button class="kBtn px" id="kHowBtn">HOW TO PLAY</button><button class="kBtn px" id="kSnd"></button>';
+    h.innerHTML = '<a class="kExit px" href="index.html" title="Exit to the Game Zone">&#10005; EXIT</a><div class="kTitle">' + esc(c.title) + '</div><div class="kScore" id="kScore"></div><button class="kBtn px" id="kHowBtn">HOW TO PLAY</button><button class="kBtn px" id="kSnd"></button>';
     document.body.appendChild(h);
     const m = document.createElement("div"); m.className = "kMsg"; m.id = "kMsg"; document.body.appendChild(m);
     const ov = document.createElement("div"); ov.className = "kOv"; ov.id = "kOv"; document.body.appendChild(ov);
@@ -45,16 +63,18 @@
     const ov = $("kOv"); ov.hidden = false; if (cfg.onPause) cfg.onPause(true);
     ov.innerHTML = '<div class="kCard px"><h1>' + esc(cfg.title) + "</h1><p>" + esc(cfg.sub || "") + '</p><h2>HOW TO PLAY</h2><ul class="kHow">' + cfg.how.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>" +
       (resume ? "" : '<h2>YOUR NAME (FOR THE LEADERBOARD)</h2><input class="kName" id="kName" maxlength="16" placeholder="PLAYER" value="' + esc(myName()) + '">') +
-      '<div><button class="kGo px" id="kPlay">' + (resume ? "BACK TO THE GAME" : "PLAY") + '</button></div><h2>TOP SCORES</h2><div id="kBoard"><p class="kNote">LOADING...</p></div></div>';
-    $("kPlay").onclick = () => { audio(); const n = $("kName"); if (n && n.value.trim()) store.set("ssz.name", n.value.trim().slice(0, 16)); ov.hidden = true; if (cfg.onPause) cfg.onPause(false); if (!resume) cfg.onStart(); };
+      '<div><button class="kGo px" id="kPlay">' + (resume ? "BACK TO THE GAME" : cfg.onNet ? "PLAY VS CPU" : "PLAY") + "</button>" + (!resume && cfg.onNet ? '<button class="kGo px" id="kOnline" style="background:var(--green)">PLAY A FRIEND ONLINE</button>' : "") + '</div><h2>TOP SCORES</h2><div id="kBoard"><p class="kNote">LOADING...</p></div></div>';
+    $("kPlay").onclick = () => { audio(); const n = $("kName"); if (n && n.value.trim()) store.set("ssz.name", n.value.trim().slice(0, 16)); ov.hidden = true; if (cfg.onPause) cfg.onPause(false); if (!resume) { if (NET.on) { netSend("quit"); NET.on = false; } NET.waiting = false; cfg.onStart(); } };
+    if ($("kOnline")) $("kOnline").onclick = () => { audio(); const n = $("kName"); if (n && n.value.trim()) store.set("ssz.name", n.value.trim().slice(0, 16)); netArrive(); };
     $("kBoard").innerHTML = await SCORES.html(cfg.game);
   }
   async function over(titleText, text, score, won) {
     const ov = $("kOv"); ov.hidden = false; won ? SFX.win() : SFX.bad();
     ov.innerHTML = '<div class="kCard px"><h1>' + esc(titleText) + "</h1><p>" + esc(text) + '</p><div><button class="kGo px" id="kAgain">PLAY AGAIN</button><a class="kGo alt px" href="index.html" style="text-decoration:none;display:inline-block">ALL GAMES</a></div><h2>TOP SCORES</h2><div id="kBoard"><p class="kNote">LOADING...</p></div></div>';
-    $("kAgain").onclick = () => { audio(); ov.hidden = true; cfg.onStart(); };
+    $("kAgain").onclick = () => { audio(); ov.hidden = true; if (NET.on) { netSend("again"); cfg.onNet(NET.seat, NET.name); } else cfg.onStart(); };
+    if (NET.on) score = null; // only games against the CPU count for the leaderboard
     if (score != null) await SCORES.submit(cfg.game, score);
-    try { window.SSZ_MEM && SSZ_MEM.log("lounge", "game", { mode: cfg.title.toLowerCase(), won: !!won, text }, (won ? "won at " : "played ") + cfg.title.toLowerCase() + " in the Lounge: " + text); } catch (e) {}
+    try { window.SSZ_MEM && SSZ_MEM.log("lounge", "game", { mode: cfg.title.toLowerCase(), won: !!won, text }, (won ? "won at " : "played ") + cfg.title.toLowerCase() + " in the Game Zone: " + text); } catch (e) {}
     $("kBoard").innerHTML = await SCORES.html(cfg.game, score);
   }
   // fit a canvas with a fixed logical size into the stage, sharp on any screen; returns a function mapping pointer events to logical coordinates
@@ -63,5 +83,5 @@
     fit(); addEventListener("resize", fit);
     return (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
   }
-  window.KIT = { $, store, audio, tone, noise, SFX, SCORES, page, over, fitCanvas, say: (t) => { const m = $("kMsg"); if (m) m.textContent = t; }, score: (t) => { const s = $("kScore"); if (s) s.innerHTML = t; }, paused: () => !$("kOv").hidden, name: myName };
+  window.KIT = { net: () => NET, send: netSend, $, store, audio, tone, noise, SFX, SCORES, page, over, fitCanvas, say: (t) => { const m = $("kMsg"); if (m) m.textContent = t; }, score: (t) => { const s = $("kScore"); if (s) s.innerHTML = t; }, paused: () => !$("kOv").hidden, name: myName };
 })();

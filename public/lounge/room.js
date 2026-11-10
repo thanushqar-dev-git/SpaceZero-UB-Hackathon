@@ -1,4 +1,4 @@
-/* The Lounge as a room you can look around: every game is an object in it. Hover to see what it is, click and the view pushes in to it. */
+/* The Game Zone as a room you can look around: every game is an object in it. Hover to see what it is, click and the view pushes in to it. */
 (function () {
   "use strict";
   const cv = document.getElementById("room"), tag = document.getElementById("roomTag"); if (!cv) return;
@@ -25,7 +25,7 @@
     R(186, 36, 108, 64, "#0b0814"); R(192, 42, 96, 52, "#050312"); for (const s of stars) { const a = 0.4 + 0.6 * Math.abs(Math.sin(t * 0.8 + s[2])); g.fillStyle = "rgba(255,255,255," + a.toFixed(2) + ")"; g.fillRect(192 + s[0], 42 + s[1], 1, 1); }
     C(262, 62, 9, "#d9a56a"); g.strokeStyle = "#e8d8b0"; g.lineWidth = 1; g.beginPath(); g.ellipse(262, 62, 15, 4, -0.3, 0, 7); g.stroke(); R(239, 42, 2, 52, "#0b0814"); R(192, 67, 96, 2, "#0b0814");
     // neon sign
-    const fl = Math.sin(t * 9) > -0.96 ? 1 : 0.35; g.globalAlpha = fl; g.font = '16px "Tiny5", monospace'; g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "#ff7ad9"; g.shadowBlur = 10; g.fillStyle = "#ff7ad9"; g.fillText("ZERO LOUNGE", 240, 21); g.shadowBlur = 0; g.globalAlpha = 1;
+    const fl = Math.sin(t * 9) > -0.96 ? 1 : 0.35; g.globalAlpha = fl; g.font = '16px "Tiny5", monospace'; g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "#ff7ad9"; g.shadowBlur = 10; g.fillStyle = "#ff7ad9"; g.fillText("GAME ZONE", 240, 21); g.shadowBlur = 0; g.globalAlpha = 1;
     // hanging lamps over the tables
     for (const [x, len] of [[241, 108], [392, 104]]) { R(x, 6, 1, len - 6, "#3a2a66"); R(x - 12, len, 25, 5, "#ffd43b"); R(x - 8, len - 4, 17, 4, "#c9a52b"); const gr = g.createLinearGradient(0, len + 5, 0, len + 70); gr.addColorStop(0, "rgba(255,212,59,.16)"); gr.addColorStop(1, "rgba(255,212,59,0)"); g.fillStyle = gr; g.beginPath(); g.moveTo(x - 12, len + 5); g.lineTo(x + 13, len + 5); g.lineTo(x + 62, len + 70); g.lineTo(x - 61, len + 70); g.fill(); }
     // plant and wall lights

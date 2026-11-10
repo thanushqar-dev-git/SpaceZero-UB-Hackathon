@@ -177,6 +177,12 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   .sign{font-size:9px}
 }
 
+/* phones held upright: the rooms become four big cards under the scene instead of tiny chips */
+@media (max-width:520px) and (orientation:portrait){
+  .rooms{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:94vw;bottom:max(14px,env(safe-area-inset-bottom,0px))}
+  .room{display:grid;grid-template-columns:1fr;gap:3px;padding:10px 12px;align-items:start;text-align:left;border-width:3px;box-shadow:0 4px 0 var(--edge)}
+  .room b{font-size:15px;white-space:normal}.room > span:last-child{display:block;font-size:15px;line-height:1.05}
+}
 </style>
 </head>
 <body>
@@ -209,7 +215,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     <button class="spot" data-room="window" data-box="214,82,292,154" aria-label="Telescope: look at the real sky"></button>
     <button class="spot" data-room="zero" aria-label="ZERO core: see what the station brain knows about you"></button>
     <button class="spot" data-room="garage" aria-label="Garage door: design 3D parts"></button>
-    <button class="spot" data-room="lounge" aria-label="Floor hatch to the lounge: play pool and snooker"></button>
+    <button class="spot" data-room="lounge" aria-label="Floor hatch to the Game Zone: pool, air hockey, darts, bowling and checkers"></button>
     <button class="skinBtn px" id="skinBtn" aria-expanded="false" aria-controls="skinPanel">SKINS</button>
     <div class="skinPanel px" id="skinPanel" hidden><b>Pick a suit</b><div class="skinGrid" id="skinGrid"></div></div>
     <div class="astroHit" id="astroHit" title="Grab me! Spin me around!" aria-hidden="true"></div>
@@ -217,7 +223,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     <div class="sign w" data-room="window"><b><span class="long">OBSERVATION </span>WINDOW</b><small>the real sky above you</small></div>
     <div class="sign g" data-room="garage"><b>GARAGE</b><small>3D parts</small></div>
     <div class="sign z" data-room="zero"><b>ZERO CORE</b><small>the station brain</small></div>
-    <div class="sign l" data-room="lounge"><b>LOUNGE</b><small>pool &amp; snooker</small></div>
+    <div class="sign l" data-room="lounge"><b>GAME ZONE</b><small>6 games inside</small></div>
     <div class="sign w skytag" data-room="window"><b>REAL SKY</b><small id="skyPlace">live above you</small></div>
     <div class="bubble" id="bubble" hidden></div>
     <div class="crt" id="crt"><i></i></div>
@@ -228,7 +234,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     <button class="room px c" data-room="console"><span class="k">1</span><b>OVERCLOCK</b><span>Boss fight against an AI that learns your habits.</span></button>
     <button class="room px w" data-room="window"><span class="k">2</span><b>OBSERVATION DECK</b><span>The real sky above you right now. Ask it anything, from anywhere on Earth.</span></button>
         <button class="room px g" data-room="garage"><span class="k">3</span><b>THE GARAGE</b><span>Type any part, get a 3D model you can print.</span></button>
-    <button class="room px l" data-room="lounge"><span class="k">4</span><b>THE LOUNGE</b><span>8-ball pool and snooker against the CPU or a friend.</span></button>
+    <button class="room px l" data-room="lounge"><span class="k">4</span><b>GAME ZONE</b><span>Pool, air hockey, darts, bowling and checkers. Solo or with a friend.</span></button>
   </div>
   <footer>Made at UB Hacking 2026 · press 1 to 5</footer>
 </main>

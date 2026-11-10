@@ -8,7 +8,7 @@
   const path = location.pathname;
   const ROOM = /\/garage\//.test(path) ? "garage" : /\/overclock\/versus/.test(path) ? "versus" : /\/overclock\//.test(path) ? "overclock" : /\/lounge\//.test(path) ? "lounge" : /\/sky\//.test(path) ? "sky" : "station";
   const BASE = ROOM === "station" ? "" : "../";
-  const ROOM_NAME = { station: "main deck", overclock: "OVERCLOCK", versus: "OVERCLOCK versus", garage: "Garage", lounge: "Lounge", sky: "star map" };
+  const ROOM_NAME = { station: "main deck", overclock: "OVERCLOCK", versus: "OVERCLOCK versus", garage: "Garage", lounge: "Game Zone", sky: "star map" };
   const COLORS = ["#6fe3ff", "#ff7ad9", "#ffd43b", "#63e08b", "#ff9a3c", "#b07cff", "#ff4f5e", "#9be7ff"];
   const KEY = "ssz.party", rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
   let P = null; try { P = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
@@ -116,7 +116,7 @@ body.driving .mpBtn,html.phone.fighting .mpBtn{display:none}
     if (status === "off") h += "<p>Online play isn't switched on for this site yet. The site owner needs to add the Supabase keys (SUPABASE_URL and SUPABASE_ANON_KEY).</p>" + (P ? '<button class="mpB red" id="mpLeave">LEAVE PARTY</button>' : "");
     else if (!P) h += '<p>Make a party and send the code to your friends. Then play pool, race or duel from any device.</p><input id="mpName" maxlength="14" placeholder="Your name" value="' + esc(myName) + '"><button class="mpB" id="mpNew">CREATE A PARTY</button><div class="mpRow"><input id="mpCodeIn" maxlength="5" placeholder="CODE" style="text-transform:uppercase;letter-spacing:.2em"><button class="mpB alt" id="mpJoin">JOIN</button></div>';
     else h += '<div class="mpCode" title="Share this code">' + P.code + '</div><div class="mpRow"><button class="mpB alt" id="mpCopy">COPY INVITE LINK</button><button class="mpB red" id="mpLeave" style="flex:0 0 auto">LEAVE</button></div><div class="mpMem" id="mpMem"></div>' +
-      '<p>Invite the party to play:</p><div class="mpGames"><button class="mpB" data-g="pool">POOL</button><button class="mpB" data-g="race">RACE</button><button class="mpB" data-g="versus">VERSUS DUEL</button><button class="mpB alt" data-g="station">MEET ON DECK</button></div>' +
+      '<p>Invite the party to play:</p><div class="mpGames"><button class="mpB" data-g="pool">POOL</button><button class="mpB" data-g="airhockey">AIR HOCKEY</button><button class="mpB" data-g="darts">DARTS</button><button class="mpB" data-g="bowling">BOWLING</button><button class="mpB" data-g="checkers">CHECKERS</button><button class="mpB" data-g="race">RACE</button><button class="mpB" data-g="versus">VERSUS DUEL</button><button class="mpB alt" data-g="station">MEET ON DECK</button></div>' +
       '<div class="mpChat" id="mpChat"></div><form class="mpRow" id="mpChatF" autocomplete="off"><input id="mpChatIn" maxlength="200" placeholder="Say something"><button class="mpB" style="flex:0 0 auto">SEND</button></form>';
     panel.innerHTML = h + "</div>";
     const $ = (id) => document.getElementById(id);
@@ -133,9 +133,10 @@ body.driving .mpBtn,html.phone.fighting .mpBtn{display:none}
   function paintChat() { const el = document.getElementById("mpChat"); if (!el) return; el.innerHTML = chat.map((c) => '<div><b style="color:' + esc(c.c || "#fff") + '">' + esc(c.n) + ":</b> " + esc(c.m) + "</div>").join("") || "<div style='color:#6f6a92'>Party chat</div>"; el.scrollTop = el.scrollHeight; }
   const saveChat = () => { try { sessionStorage.setItem("ssz.party.chat", JSON.stringify(chat.slice(-40))); } catch (e) {} };
   function addChat(n, m, c) { chat.push({ n, m, c }); if (chat.length > 40) chat.shift(); saveChat(); if (panel.hidden) toast(n + ": " + m, null); else paintChat(); }
-  const DEST = { pool: "lounge/index.html?online=1", race: "garage/index.html?online=1", versus: "overclock/versus.html", station: "index.html" };
-  const GNAME = { pool: "play pool", race: "race in the Garage", versus: "duel in OVERCLOCK", station: "meet on the main deck" };
-  function go(g) { const here = { pool: "lounge", race: "garage", versus: "versus", station: "station" }[g]; if (here === ROOM) { emit("ssz-mp", { type: "here", data: g }); open(false); return; } location.href = BASE + DEST[g]; }
+  const DEST = { airhockey: "lounge/airhockey.html?online=1", darts: "lounge/darts.html?online=1", bowling: "lounge/bowling.html?online=1", checkers: "lounge/checkers.html?online=1", pool: "lounge/index.html?online=1", race: "garage/index.html?online=1", versus: "overclock/versus.html", station: "index.html" };
+  const GNAME = { airhockey: "play air hockey", darts: "play darts", bowling: "go bowling", checkers: "play checkers", pool: "play pool", race: "race in the Garage", versus: "duel in OVERCLOCK", station: "meet on the main deck" };
+  const PAGE = (path.match(/lounge\/(airhockey|darts|bowling|checkers)/) || [])[1] || { lounge: "pool", garage: "race", versus: "versus", station: "station" }[ROOM] || "";
+  function go(g) { if (g === PAGE) { emit("ssz-mp", { type: "here", data: g }); open(false); return; } location.href = BASE + DEST[g]; }
   function invite(from, g) { if (!DEST[g]) return; toast(from.name + " wants to " + GNAME[g] + ".", { text: "JOIN", fn: () => go(g) }, 12000); }
   let tEl, tT;
   function toast(text, action, ms) {

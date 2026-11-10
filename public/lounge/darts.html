@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Darts · Zero Lounge</title>
+<title>Darts · Game Zone</title>
 <meta name="description" content="301 darts in the station lounge against the CPU.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
@@ -17,20 +17,22 @@
   "use strict";
   const K = KIT, W = 600, H = 620, CX = 300, CY = 310, R = 230, cv = K.$("c"), g = cv.getContext("2d"), map = K.fitCanvas(cv, W, H);
   const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5], PI = Math.PI;
-  let S = null, t = 0, last = 0;
+  let S = null, t = 0, last = 0, ON = false, ME = 0, OPP = "CPU"; // online: seat 0 throws first
+  const nm = (w) => (w === ME ? "YOU" : OPP), Nm = (w) => (w === ME ? "You" : OPP);
   function scoreAt(x, y) { const dx = x - CX, dy = y - CY, r = Math.hypot(dx, dy) / R; if (r <= 0.037) return { s: 50, l: "BULLSEYE 50" }; if (r <= 0.094) return { s: 25, l: "OUTER BULL 25" }; if (r > 1) return { s: 0, l: "MISS" };
     let a = Math.atan2(dx, -dy); if (a < 0) a += 2 * PI; const n = ORDER[Math.floor((a + PI / 20) / (PI / 10)) % 20], m = r >= 0.582 && r <= 0.629 ? 3 : r >= 0.953 ? 2 : 1; return { s: n * m, l: (m === 3 ? "TRIPLE " : m === 2 ? "DOUBLE " : "") + n + (m > 1 ? " = " + n * m : "") }; }
   const spot = (n, rr) => { const a = ORDER.indexOf(n) * PI / 10; return { x: CX + Math.sin(a) * R * rr, y: CY - Math.cos(a) * R * rr }; };
-  function start() { S = { sc: [301, 301], turn: 0, left: 3, startSc: 301, darts: [], mine: 0, aim: { x: CX, y: CY }, busy: false, done: false }; hud(); K.say("Your throw. The sight sways: click when it crosses your target."); }
-  function hud() { K.score("YOU " + S.sc[0] + " · CPU " + S.sc[1]); }
+  function start() { ON = false; ME = 0; OPP = "CPU"; begin(); }
+  function begin() { S = { sc: [301, 301], turn: 0, left: 3, startSc: 301, darts: [], mine: 0, aim: { x: CX, y: CY }, busy: false, done: false }; hud(); K.say(ME === 0 ? "Your throw. The sight sways: click when it crosses your target." : OPP + " throws first."); }
+  function hud() { K.score("YOU " + S.sc[ME] + " · " + OPP + " " + S.sc[1 - ME]); }
   function reticle() { return { x: S.aim.x + Math.sin(t * 2.3) * 22 + Math.sin(t * 5.1) * 7, y: S.aim.y + Math.cos(t * 1.9) * 22 + Math.cos(t * 4.3) * 7 }; }
-  function endTurn() { S.busy = true; setTimeout(() => { S.darts = []; S.turn = 1 - S.turn; S.left = 3; S.startSc = S.sc[S.turn]; S.busy = false; if (S.turn === 1) { K.say("CPU is throwing..."); cpu(); } else K.say("Your throw. " + S.sc[0] + " left."); }, 1100); }
+  function endTurn() { S.busy = true; setTimeout(() => { S.darts = []; S.turn = 1 - S.turn; S.left = 3; S.startSc = S.sc[S.turn]; S.busy = false; if (S.turn !== ME) { K.say(OPP + " is throwing..."); if (!ON) cpu(); } else K.say("Your throw. " + S.sc[ME] + " left."); }, 1100); }
   function land(x, y) {
-    const who = S.turn, res = scoreAt(x, y), nv = S.sc[who] - res.s; S.darts.push({ x, y, who, age: 0 }); if (who === 0) S.mine++; K.SFX.hit(0.9); S.left--;
-    if (nv < 0) { S.sc[who] = S.startSc; hud(); K.SFX.bad(); K.say((who ? "CPU" : "You") + " hit " + res.l + ": BUST. Score goes back to " + S.startSc + "."); return endTurn(); }
+    const who = S.turn, res = scoreAt(x, y), nv = S.sc[who] - res.s; S.darts.push({ x, y, who, age: 0 }); if (who === ME) S.mine++; K.SFX.hit(0.9); S.left--;
+    if (nv < 0) { S.sc[who] = S.startSc; hud(); K.SFX.bad(); K.say(Nm(who) + " hit " + res.l + ": BUST. Score goes back to " + S.startSc + "."); return endTurn(); }
     S.sc[who] = nv; hud();
-    if (nv === 0) { S.done = true; const won = who === 0; return setTimeout(() => K.over(won ? "YOU WIN" : "CPU WINS", won ? "You finished 301 in " + S.mine + " darts." : "The CPU checked out first. You had " + S.sc[0] + " left.", won ? S.mine : null, won), 700); }
-    K.say((who ? "CPU: " : "You: ") + res.l + ". " + nv + " left."); if (res.s >= 40) K.SFX.good(); if (S.left <= 0) endTurn();
+    if (nv === 0) { S.done = true; const won = who === ME; return setTimeout(() => K.over(won ? "YOU WIN" : OPP + " WINS", won ? "You finished 301 in " + S.mine + " darts." : OPP + " checked out first. You had " + S.sc[ME] + " left.", won ? S.mine : null, won), 700); }
+    K.say(Nm(who) + ": " + res.l + ". " + nv + " left."); if (res.s >= 40) K.SFX.good(); if (S.left <= 0) endTurn();
   }
   function cpu() { const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15; let i = 0;
     const one = () => { if (S.done || S.turn !== 1 || S.left <= 0 || K.paused()) { if (!S.done && S.turn === 1 && S.left > 0) setTimeout(one, 400); return; } const rem = S.sc[1];
@@ -39,7 +41,7 @@
       land(tg.x + gauss() * sig, tg.y + gauss() * sig); if (++i < 3 && !S.done && S.turn === 1 && S.left > 0) setTimeout(one, 750); };
     setTimeout(one, 700); }
   cv.addEventListener("pointermove", (e) => { if (S) S.aim = map(e); }); cv.addEventListener("pointerdown", (e) => { K.audio(); if (S) S.aim = map(e); });
-  cv.addEventListener("pointerup", () => { if (!S || S.done || S.busy || S.turn !== 0 || S.left <= 0 || K.paused()) return; const r = reticle(); land(r.x + (Math.random() - 0.5) * 8, r.y + (Math.random() - 0.5) * 8); });
+  cv.addEventListener("pointerup", () => { if (!S || S.done || S.busy || S.turn !== ME || S.left <= 0 || K.paused()) return; const r = reticle(), x = r.x + (Math.random() - 0.5) * 8, y = r.y + (Math.random() - 0.5) * 8; if (ON) K.send("throw", { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }); land(x, y); });
   function ring(r0, r1, col, i) { const a0 = (i - 0.5) * PI / 10 - PI / 2, a1 = (i + 0.5) * PI / 10 - PI / 2; g.fillStyle = col; g.beginPath(); g.arc(CX, CY, R * r1, a0, a1); g.arc(CX, CY, R * r0, a1, a0, true); g.closePath(); g.fill(); }
   function draw() {
     g.clearRect(0, 0, W, H); g.fillStyle = "#0b0814"; g.beginPath(); g.arc(CX, CY, R * 1.24, 0, 7); g.fill();
@@ -48,12 +50,14 @@
     g.fillStyle = "#1a8a3a"; g.beginPath(); g.arc(CX, CY, R * 0.094, 0, 7); g.fill(); g.fillStyle = "#d9262c"; g.beginPath(); g.arc(CX, CY, R * 0.037, 0, 7); g.fill();
     g.strokeStyle = "#9aa0a8"; g.lineWidth = 1; for (const rr of [0.094, 0.582, 0.629, 0.953, 1]) { g.beginPath(); g.arc(CX, CY, R * rr, 0, 7); g.stroke(); }
     if (!S) return;
-    for (const d of S.darts) { d.age = Math.min(1, d.age + 0.12); const k = 1 + (1 - d.age) * 2.2; g.strokeStyle = d.who ? "#ff4f5e" : "#27c7e6"; g.lineWidth = 4; g.beginPath(); g.moveTo(d.x, d.y); g.lineTo(d.x + 14 * k, d.y + 20 * k); g.stroke(); g.fillStyle = "#ffd43b"; g.beginPath(); g.arc(d.x, d.y, 4, 0, 7); g.fill(); g.fillStyle = d.who ? "#ff4f5e" : "#27c7e6"; g.fillRect(d.x + 12 * k, d.y + 17 * k, 9, 9); }
-    if (S.turn === 0 && !S.done && !S.busy) { const r = reticle(); g.strokeStyle = "#6fe3ff"; g.lineWidth = 2; g.beginPath(); g.arc(r.x, r.y, 13, 0, 7); g.moveTo(r.x - 20, r.y); g.lineTo(r.x + 20, r.y); g.moveTo(r.x, r.y - 20); g.lineTo(r.x, r.y + 20); g.stroke(); }
-    g.fillStyle = "#9f97c2"; g.font = '20px "VT323", monospace'; g.textAlign = "left"; g.fillText((S.turn ? "CPU" : "YOU") + " · darts left: " + Math.max(0, S.left), 10, H - 14);
+    for (const d of S.darts) { d.age = Math.min(1, d.age + 0.12); const k = 1 + (1 - d.age) * 2.2; g.strokeStyle = d.who !== ME ? "#ff4f5e" : "#27c7e6"; g.lineWidth = 4; g.beginPath(); g.moveTo(d.x, d.y); g.lineTo(d.x + 14 * k, d.y + 20 * k); g.stroke(); g.fillStyle = "#ffd43b"; g.beginPath(); g.arc(d.x, d.y, 4, 0, 7); g.fill(); g.fillStyle = d.who !== ME ? "#ff4f5e" : "#27c7e6"; g.fillRect(d.x + 12 * k, d.y + 17 * k, 9, 9); }
+    if (S.turn === ME && !S.done && !S.busy) { const r = reticle(); g.strokeStyle = "#6fe3ff"; g.lineWidth = 2; g.beginPath(); g.arc(r.x, r.y, 13, 0, 7); g.moveTo(r.x - 20, r.y); g.lineTo(r.x + 20, r.y); g.moveTo(r.x, r.y - 20); g.lineTo(r.x, r.y + 20); g.stroke(); }
+    g.fillStyle = "#9f97c2"; g.font = '20px "VT323", monospace'; g.textAlign = "left"; g.fillText(nm(S.turn) + " · darts left: " + Math.max(0, S.left), 10, H - 14);
   }
   function loop(ts) { const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; if (!K.paused()) t += dt; draw(); requestAnimationFrame(loop); }
-  K.page({ game: "darts", title: "DARTS", sub: "301. Take turns of three darts against the CPU.", onStart: start,
+  K.page({ game: "darts", title: "DARTS", sub: "301. Take turns of three darts against the CPU or a friend online.", onStart: start,
+    onNet: (seat, name) => { ON = true; ME = seat; OPP = name.toUpperCase(); begin(); }, onNetEnd: () => { ON = false; if (S) S.done = true; },
+    onMsg: (t2, d) => { if (t2 === "throw" && S && !S.done && S.turn !== ME && S.left > 0) land(+d.x, +d.y); },
     how: ["Point at the board. Your sight sways, so time your click (or lift your finger) as it crosses the target.", "Each dart takes its points off your 301. The thin inner ring is triple, the outer ring is double.", "Land on exactly zero to win. Going below zero is a bust and the turn is undone.", "Fewest darts to finish goes on the leaderboard."] });
   window.__game = { state: () => S, land, scoreAt, start };
   requestAnimationFrame(loop);

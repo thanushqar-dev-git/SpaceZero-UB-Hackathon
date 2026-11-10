@@ -38,7 +38,7 @@ button{cursor:pointer}
 .glass{background:var(--glass);border:1px solid var(--edge);border-radius:12px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 
 .top{position:absolute;left:max(16px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 14px);width:min(344px,calc(100% - 32px));display:flex;flex-direction:column;gap:8px;z-index:3}
-.brand{display:flex;align-items:baseline;gap:10px;padding:0 2px}
+.brand{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:0 2px}.brand .back{flex:none}.brand span{white-space:nowrap}
 .brand h1{margin:0;font-family:var(--display);font-weight:600;font-size:30px;letter-spacing:.01em;line-height:1;color:var(--ink);text-shadow:0 1px 12px rgba(0,0,0,.6)}
 .back{white-space:nowrap;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--lamp);text-decoration:none;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;background:var(--glass);align-self:center}
 .back:hover{border-color:rgba(243,196,107,.6)}

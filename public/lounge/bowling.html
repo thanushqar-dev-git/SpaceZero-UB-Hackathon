@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bowling · Zero Lounge</title>
+<title>Bowling · Game Zone</title>
 <meta name="description" content="Ten-pin bowling in the station lounge with real pin physics.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
@@ -16,11 +16,13 @@
 (function () {
   "use strict";
   const K = KIT, W = 420, H = 900, LX = 70, RX = 350, cv = K.$("c"), g = cv.getContext("2d"), map = K.fitCanvas(cv, W, H);
-  const BR = 22, PR = 12, Y0 = 820; let S = null, last = 0;
+  const BR = 22, PR = 12, Y0 = 820; let S = null, last = 0, ON = false, OPP = null; // online: each bowls their own lane, scores shared after every ball
   const rack = () => { const out = []; for (let r = 0; r < 4; r++) for (let i = 0; i <= r; i++) out.push({ x: 210 + (i - r / 2) * 44, y: 160 - r * 38, vx: 0, vy: 0, hit: false, gone: false, ox: 0, oy: 0 }); out.forEach((p) => { p.ox = p.x; p.oy = p.y; }); return out; };
   function frames(r) { const fr = []; let s = 0, i = 0; for (let f = 0; f < 10; f++) { if (r[i] == null) break; if (r[i] === 10) { if (r[i + 2] == null) break; s += 10 + r[i + 1] + r[i + 2]; i += 1; } else { if (r[i + 1] == null) break; if (r[i] + r[i + 1] === 10) { if (r[i + 2] == null) break; s += 10 + r[i + 2]; } else s += r[i] + r[i + 1]; i += 2; } fr.push(s); } return fr; }
-  function start() { S = { rolls: [], frame: 0, ballNo: 0, t10: [], pins: rack(), ball: null, bx: 210, drag: null, spin: 0, state: "aim", timer: 0, done: false, banner: "", bt: 0 }; hud(); K.say("Slide to position, then press, pull back and release to bowl."); }
-  function hud() { const fr = frames(S.rolls); K.score("FRAME " + Math.min(10, S.frame + 1) + " · " + (fr.length ? fr[fr.length - 1] : 0)); const b = K.$("hookBtn"); if (b) b.textContent = "HOOK: " + (S.spin < 0 ? "LEFT" : S.spin > 0 ? "RIGHT" : "NONE"); }
+  function start() { ON = false; OPP = null; begin(); }
+  function result() { const fr = frames(S.rolls), tot = fr[fr.length - 1] || 0, won = tot > OPP.total; K.over(tot === OPP.total ? "DRAW" : won ? "YOU WIN" : OPP.name + " WINS", "You bowled " + tot + ", " + OPP.name + " bowled " + OPP.total + ".", null, won); }
+  function begin() { S = { rolls: [], frame: 0, ballNo: 0, t10: [], pins: rack(), ball: null, bx: 210, drag: null, spin: 0, state: "aim", timer: 0, done: false, banner: "", bt: 0 }; hud(); K.say("Slide to position, then press, pull back and release to bowl."); }
+  function hud() { const fr = frames(S.rolls); K.score("FRAME " + Math.min(10, S.frame + 1) + " · " + (fr.length ? fr[fr.length - 1] : 0) + (ON && OPP ? "<br><small style=\"font-size:.7em;color:#ff7ad9\">" + OPP.name + " " + OPP.total + (OPP.done ? " (done)" : " · F" + Math.min(10, OPP.frame + 1)) + "</small>" : "")); const b = K.$("hookBtn"); if (b) b.textContent = "HOOK: " + (S.spin < 0 ? "LEFT" : S.spin > 0 ? "RIGHT" : "NONE"); }
   const standing = () => S.pins.filter((p) => !p.gone);
   function resetPins() { S.pins = rack(); }
   function clearDown() { S.pins = S.pins.filter((p) => !p.hit && !p.gone); S.pins.forEach((p) => { p.x = p.ox; p.y = p.oy; p.vx = p.vy = 0; }); }
@@ -31,6 +33,8 @@
     else { S.t10.push(down); const t = S.t10; if (t.length === 1) { if (all) { banner("STRIKE!"); resetPins(); } else clearDown(); }
       else if (t.length === 2) { if (t[0] === 10) { if (all) { banner("STRIKE!"); resetPins(); } else clearDown(); } else if (t[0] + t[1] === 10) { banner("SPARE!"); resetPins(); } else over = true; } else over = true; }
     S.ball = null; S.state = "aim"; hud();
+    if (ON) { const fr0 = frames(S.rolls); K.send("score", { total: fr0[fr0.length - 1] || 0, frame: S.frame, done: over || S.frame > 9 }); }
+    if ((over || S.frame > 9) && ON) { S.done = true; hud(); if (OPP.done) setTimeout(result, 700); else K.say("Finished! Waiting for " + OPP.name + " to bowl their last frames..."); return; }
     if (over || S.frame > 9) { S.done = true; const fr = frames(S.rolls), tot = fr[fr.length - 1] || 0; hud(); setTimeout(() => K.over("GAME OVER", "You bowled " + tot + (tot >= 200 ? ". Outstanding!" : tot >= 120 ? ". Nice game." : "."), tot, tot >= 100), 700); }
   }
   function banner(t) { S.banner = t; S.bt = 1.4; K.SFX.good(); K.say(t); }
@@ -73,7 +77,9 @@
     if (S.bt > 0) { g.fillStyle = "#ffd43b"; g.font = '64px "Tiny5", monospace'; g.fillText(S.banner, W / 2, 380); }
   }
   function loop(ts) { const dt = Math.min(0.033, (ts - last) / 1000 || 0.016); last = ts; if (S && !S.done && !K.paused()) step(dt); draw(); requestAnimationFrame(loop); }
-  K.page({ game: "bowling", title: "BOWLING", sub: "Ten frames, ten pins, real collisions.", onStart: start,
+  K.page({ game: "bowling", title: "BOWLING", sub: "Ten frames, ten pins, real collisions. Solo or against a friend online.", onStart: start,
+    onNet: (seat, name) => { ON = true; OPP = { name: name.toUpperCase(), total: 0, frame: 0, done: false }; begin(); K.say("Bowling against " + OPP.name + ". You each bowl your own lane; highest total wins."); }, onNetEnd: () => { ON = false; },
+    onMsg: (t2, d) => { if (t2 !== "score" || !OPP) return; OPP.total = +d.total || 0; OPP.frame = +d.frame || 0; OPP.done = !!d.done; if (S) { hud(); if (OPP.done && S.done) result(); } },
     how: ["Slide left and right to place the ball on the lane.", "Press, pull back (down) and release to bowl. A longer pull is a harder throw, and the pull direction is your aim.", "HOOK makes the ball curve late, like a real hook shot. Tap the button (or press A / D) to change it.", "Strike = all ten with the first ball. Spare = the rest with the second. Your total goes on the leaderboard."] });
   const hb = document.createElement("button"); hb.className = "kBtn px"; hb.id = "hookBtn"; hb.textContent = "HOOK: NONE"; hb.onclick = () => { if (S) { S.spin = S.spin === 0 ? -1 : S.spin === -1 ? 1 : 0; hud(); } }; document.querySelector(".kHead").insertBefore(hb, K.$("kHowBtn"));
   addEventListener("keydown", (e) => { if (!S) return; if (e.code === "KeyA") S.spin = S.spin === -1 ? 0 : -1; if (e.code === "KeyD") S.spin = S.spin === 1 ? 0 : 1; hud(); });

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Air Hockey · Zero Lounge</title>
+<title>Air Hockey · Game Zone</title>
 <meta name="description" content="Air hockey in the station lounge: real puck physics against an adaptive CPU.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
@@ -16,22 +16,28 @@
 (function () {
   "use strict";
   const K = KIT, W = 520, H = 860, cv = K.$("c"), g = cv.getContext("2d"), map = K.fitCanvas(cv, W, H);
-  const PR = 22, MR = 36, GW = 190, TARGET = 7; let S = null, last = 0;
+  const PR = 22, MR = 36, GW = 190, TARGET = 7; let S = null, last = 0, ON = false, SEAT = 0, OPP = "CPU", REM = null, nt = 0;
   function serve(dir) { S.puck = { x: W / 2, y: H / 2 + dir * 130, vx: 0, vy: 0 }; S.wait = 0.6; }
-  function start() { S = { me: { x: W / 2, y: H - 130, vx: 0, vy: 0, tx: W / 2, ty: H - 130 }, cpu: { x: W / 2, y: 130, vx: 0, vy: 0 }, a: 0, b: 0, puck: null, wait: 0, flash: 0, done: false }; serve(1); hud(); K.say("First to " + TARGET + ". Move your mallet to hit the puck into the top goal."); }
-  function hud() { K.score("YOU " + S.a + " : " + S.b + " CPU"); }
+  function start() { ON = false; SEAT = 0; OPP = "CPU"; begin(); }
+  function begin() { REM = null; S = { me: { x: W / 2, y: H - 130, vx: 0, vy: 0, tx: W / 2, ty: H - 130 }, cpu: { x: W / 2, y: 130, vx: 0, vy: 0 }, a: 0, b: 0, puck: null, wait: 0, flash: 0, done: false }; serve(1); hud(); K.say("First to " + TARGET + (ON ? " against " + OPP : "") + ". Move your mallet to hit the puck into the top goal."); }
+  function hud() { K.score("YOU " + S.a + " : " + S.b + " " + OPP); }
+  function end() { S.done = true; const won = S.a > S.b; setTimeout(() => K.over(won ? "YOU WIN" : OPP + " WINS", "Final score " + S.a + " : " + S.b + (won ? ". Winning margin " + (S.a - S.b) + "." : "."), won ? S.a - S.b : null, won), 600); }
   const aim = (e) => { if (!S) return; const p = map(e); S.me.tx = Math.max(MR, Math.min(W - MR, p.x)); S.me.ty = Math.max(H / 2 + MR, Math.min(H - MR, p.y)); };
   cv.addEventListener("pointermove", aim); cv.addEventListener("pointerdown", (e) => { K.audio(); aim(e); });
   function moveMallet(m, tx, ty, maxV, dt) { const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy), st = Math.min(d, maxV * dt), nx = d ? m.x + dx / d * st : m.x, ny = d ? m.y + dy / d * st : m.y; m.vx = (nx - m.x) / dt; m.vy = (ny - m.y) / dt; m.x = nx; m.y = ny; }
   function hit(m) { const p = S.puck, dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy), min = PR + MR; if (d >= min || d === 0) return; const nx = dx / d, ny = dy / d; p.x = m.x + nx * min; p.y = m.y + ny * min;
     const vn = (p.vx - m.vx) * nx + (p.vy - m.vy) * ny; if (vn < 0) { p.vx -= 1.9 * vn * nx; p.vy -= 1.9 * vn * ny; K.SFX.hit(Math.min(1, -vn / 900)); } }
-  function goal(you) { if (you) S.a++; else S.b++; hud(); S.flash = 1; you ? K.SFX.good() : K.SFX.bad(); K.say(you ? "GOAL! You scored." : "The CPU scored.");
-    if (S.a >= TARGET || S.b >= TARGET) { S.done = true; const won = S.a > S.b; setTimeout(() => K.over(won ? "YOU WIN" : "CPU WINS", "Final score " + S.a + " : " + S.b + (won ? ". Winning margin " + (S.a - S.b) + "." : "."), won ? S.a - S.b : null, won), 600); } else serve(you ? -1 : 1); }
+  function goal(you) { if (you) S.a++; else S.b++; hud(); S.flash = 1; you ? K.SFX.good() : K.SFX.bad(); K.say(you ? "GOAL! You scored." : OPP + " scored.");
+    if (S.a >= TARGET || S.b >= TARGET) { if (ON) K.send("s", snap()); end(); } else serve(you ? -1 : 1); }
+  const snap = () => ({ p: [S.puck.x, S.puck.y, S.puck.vx, S.puck.vy].map(Math.round), m: [Math.round(S.me.x), Math.round(S.me.y)], a: S.a, b: S.b });
   function step(dt) {
     moveMallet(S.me, S.me.tx, S.me.ty, 2600, dt);
+    if (ON) { nt += dt; if (nt > 0.033) { nt = 0; if (SEAT === 0) K.send("s", snap()); else K.send("m", [Math.round(W - S.me.x), Math.round(H - S.me.y)]); } }
+    if (ON && SEAT === 1) { const q = S.puck; q.x += q.vx * dt; q.y += q.vy * dt; if (q.x < PR || q.x > W - PR) q.vx = -q.vx; return; } // the guest only shows what the host sends, smoothed between updates
     const p = S.puck, c = S.cpu, sp = Math.max(380, Math.min(950, 560 + 70 * (S.a - S.b))); let tx, ty; // the CPU speeds up when you lead and eases off when you trail
     if (p.y < H / 2 - 6) { if (c.y < p.y - 8) { tx = p.x + p.vx * 0.05; ty = p.y; } else { tx = p.x + (p.x < W / 2 ? 70 : -70); ty = Math.max(MR, p.y - 70); } } else { tx = W / 2 + (p.x - W / 2) * 0.55; ty = 120; }
-    moveMallet(c, Math.max(MR, Math.min(W - MR, tx)), Math.max(MR, Math.min(H / 2 - MR, ty)), sp, dt);
+    if (ON && REM) { tx = REM[0]; ty = REM[1]; }
+    moveMallet(c, Math.max(MR, Math.min(W - MR, tx)), Math.max(MR, Math.min(H / 2 - MR, ty)), ON ? 2600 : sp, dt);
     if (S.wait > 0) { S.wait -= dt; hit(S.me); hit(c); return; }
     const n = 5, h = dt / n;
     for (let i = 0; i < n; i++) {
@@ -54,7 +60,11 @@
       disc(S.puck.x, S.puck.y, PR, "#17181c", "#3a3d45"); disc(S.cpu.x, S.cpu.y, MR, "#ff4f5e", "#8c1420"); disc(S.me.x, S.me.y, MR, "#27c7e6", "#0f6a80"); }
   }
   function loop(t) { const dt = Math.min(0.033, (t - last) / 1000 || 0.016); last = t; if (S && !S.done && !K.paused()) step(dt); draw(); requestAnimationFrame(loop); }
-  K.page({ game: "airhockey", title: "AIR HOCKEY", sub: "Fast puck, real bounces. First to " + TARGET + " goals.", onStart: start,
+  K.page({ game: "airhockey", title: "AIR HOCKEY", sub: "Fast puck, real bounces. First to " + TARGET + " goals, against the CPU or a friend online.", onStart: start,
+    onNet: (seat, name) => { ON = true; SEAT = seat; OPP = name.toUpperCase(); begin(); }, onNetEnd: () => { ON = false; if (S) S.done = true; },
+    onMsg: (t2, d) => { if (!S) return; if (t2 === "m" && SEAT === 0) REM = d; // the friend's mallet, already turned into this table's coordinates
+      if (t2 === "s" && SEAT === 1 && !S.done) { S.puck.x = W - d.p[0]; S.puck.y = H - d.p[1]; S.puck.vx = -d.p[2]; S.puck.vy = -d.p[3]; S.cpu.x = W - d.m[0]; S.cpu.y = H - d.m[1];
+        if (d.b !== S.a || d.a !== S.b) { const mine = d.b > S.a; S.a = d.b; S.b = d.a; hud(); S.flash = 1; mine ? K.SFX.good() : K.SFX.bad(); K.say(mine ? "GOAL! You scored." : OPP + " scored."); if (S.a >= TARGET || S.b >= TARGET) end(); } } },
     how: ["Move the mouse (or drag your finger) to slide your blue mallet. It stays in your half.", "Hit the puck into the goal at the top. Guard the goal at the bottom.", "A fast swing sends the puck faster. Use the side walls for bank shots.", "The CPU adapts: it speeds up when you lead and eases off when you trail."] });
   window.__game = { state: () => S, step, start };
   requestAnimationFrame(loop);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Checkers · Zero Lounge</title>
+<title>Checkers · Game Zone</title>
 <meta name="description" content="Checkers in the station lounge against an adaptive CPU.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
@@ -16,7 +16,7 @@
 (function () {
   "use strict";
   const K = KIT, N = 8, SQ = 70, W = 560, H = 560, cv = K.$("c"), g = cv.getContext("2d"), map = K.fitCanvas(cv, W, H);
-  let S = null, lvl = K.store.get("ssz.checkers.lvl", 4);
+  let S = null, lvl = K.store.get("ssz.checkers.lvl", 4), ON = false, ME = 1, OPP = "CPU"; // online: seat 0 plays cyan (1), seat 1 plays red (2) and sees the board turned round
   const dirs = (pc) => (pc.k ? [[-1, -1], [-1, 1], [1, -1], [1, 1]] : pc.p === 1 ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]]);
   function fresh() { const b = new Array(64).fill(0); for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2 === 1) { if (r < 3) b[r * 8 + c] = { p: 2, k: false }; else if (r > 4) b[r * 8 + c] = { p: 1, k: false }; } return b; }
   function jumps(b, i, pc, caps, path, out) { const r = i >> 3, c = i & 7; let any = false;
@@ -33,28 +33,31 @@
   function search(b, d, a, be, p) { const ms = moves(b, p); if (!ms.length) return p === 2 ? -9999 - d : 9999 + d; if (d === 0) return val(b);
     if (p === 2) { let best = -1e9; for (const m of ms) { best = Math.max(best, search(apply(b, m), d - 1, a, be, 1)); a = Math.max(a, best); if (a >= be) break; } return best; }
     let best = 1e9; for (const m of ms) { best = Math.min(best, search(apply(b, m), d - 1, a, be, 2)); be = Math.min(be, best); if (a >= be) break; } return best; }
-  function start() { S = { b: fresh(), turn: 1, sel: -1, legal: [], last: null, mine: 0, done: false }; S.legal = moves(S.b, 1); hud(); K.say("Your move. You are cyan and move up the board."); }
+  function start() { ON = false; ME = 1; OPP = "CPU"; begin(); }
+  function begin() { S = { b: fresh(), turn: 1, sel: -1, legal: [], last: null, mine: 0, done: false }; S.legal = moves(S.b, 1); hud(); K.say(ME === 1 ? "Your move. You are cyan and move up the board." : OPP + " moves first. You are red."); }
   const count = (p) => S.b.filter((x) => x && x.p === p).length;
-  function hud() { K.score("YOU " + count(1) + " · CPU " + count(2) + " · LVL " + lvl); }
-  function finish(won) { S.done = true; lvl = Math.max(2, Math.min(7, lvl + (won ? 1 : -1))); K.store.set("ssz.checkers.lvl", lvl); setTimeout(() => K.over(won ? "YOU WIN" : "CPU WINS", won ? "You won in " + S.mine + " moves. The CPU thinks deeper next time." : "The CPU won. It will go a little easier next game.", won ? S.mine : null, won), 500); }
+  function hud() { K.score("YOU " + count(ME) + " · " + OPP + " " + count(3 - ME) + (ON ? "" : " · LVL " + lvl)); }
+  function finish(won) { S.done = true; if (ON) return setTimeout(() => K.over(won ? "YOU WIN" : OPP + " WINS", won ? "You beat " + OPP + " in " + S.mine + " moves." : OPP + " won this one.", null, won), 500); lvl = Math.max(2, Math.min(7, lvl + (won ? 1 : -1))); K.store.set("ssz.checkers.lvl", lvl); setTimeout(() => K.over(won ? "YOU WIN" : "CPU WINS", won ? "You won in " + S.mine + " moves. The CPU thinks deeper next time." : "The CPU won. It will go a little easier next game.", won ? S.mine : null, won), 500); }
   function play(m) { S.b = apply(S.b, m); S.last = m; S.sel = -1; m.caps.length ? K.SFX.hit(1) : K.SFX.tick(); hud(); S.turn = 3 - S.turn; S.legal = moves(S.b, S.turn);
-    if (!S.legal.length) return finish(S.turn === 2); if (S.turn === 2) { K.say("CPU is thinking..."); setTimeout(cpu, 450); } else K.say(S.legal[0].caps.length ? "Your move. You must take the jump." : "Your move."); }
+    if (!S.legal.length) return finish(S.turn !== ME); if (S.turn !== ME) { K.say(OPP + " is thinking..."); if (!ON) setTimeout(cpu, 450); } else K.say(S.legal[0].caps.length ? "Your move. You must take the jump." : "Your move."); }
   function cpu() { if (S.done) return; if (K.paused()) return setTimeout(cpu, 400); let best = null, bv = -1e9; for (const m of S.legal) { const v = search(apply(S.b, m), lvl - 1, -1e9, 1e9, 1) + Math.random() * 3; if (v > bv) { bv = v; best = m; } } play(best); }
-  cv.addEventListener("pointerdown", (e) => { K.audio(); if (!S || S.done || S.turn !== 1 || K.paused()) return; const p = map(e), i = Math.floor(p.y / SQ) * 8 + Math.floor(p.x / SQ);
-    if (S.sel >= 0) { const opts = S.legal.filter((m) => m.from === S.sel && m.to === i); if (opts.length) { S.mine++; return play(opts.sort((a, b) => b.caps.length - a.caps.length)[0]); } }
-    if (S.legal.some((m) => m.from === i)) { S.sel = i; K.SFX.tick(); } else { S.sel = -1; if (S.b[i] && S.b[i].p === 1 && S.legal.length && S.legal[0].caps.length) K.say("A jump is available, so you have to take it."); } });
+  cv.addEventListener("pointerdown", (e) => { K.audio(); if (!S || S.done || S.turn !== ME || K.paused()) return; const p = map(e), i0 = Math.floor(p.y / SQ) * 8 + Math.floor(p.x / SQ), i = ME === 2 ? 63 - i0 : i0;
+    if (S.sel >= 0) { const opts = S.legal.filter((m) => m.from === S.sel && m.to === i); if (opts.length) { S.mine++; const mv = opts.sort((a, b) => b.caps.length - a.caps.length)[0]; if (ON) K.send("move", { from: mv.from, to: mv.to, n: mv.caps.length }); return play(mv); } }
+    if (S.legal.some((m) => m.from === i)) { S.sel = i; K.SFX.tick(); } else { S.sel = -1; if (S.b[i] && S.b[i].p === ME && S.legal.length && S.legal[0].caps.length) K.say("A jump is available, so you have to take it."); } });
   function draw() {
     g.clearRect(0, 0, W, H);
     for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { g.fillStyle = (r + c) % 2 ? "#2a1d4a" : "#d9cfb8"; g.fillRect(c * SQ, r * SQ, SQ, SQ); }
-    if (!S) return; const hi = (i, col) => { g.fillStyle = col; g.fillRect((i & 7) * SQ, (i >> 3) * SQ, SQ, SQ); };
+    if (!S) return; const V = (i) => (ME === 2 ? 63 - i : i), hi = (i, col) => { i = V(i); g.fillStyle = col; g.fillRect((i & 7) * SQ, (i >> 3) * SQ, SQ, SQ); };
     if (S.last) S.last.path.forEach((i) => hi(i, "#ffd43b2e"));
-    if (S.turn === 1 && !S.done) { if (S.sel < 0) new Set(S.legal.map((m) => m.from)).forEach((i) => hi(i, "#6fe3ff22")); else { hi(S.sel, "#6fe3ff55"); S.legal.filter((m) => m.from === S.sel).forEach((m) => { g.fillStyle = "#63e08b"; g.beginPath(); g.arc((m.to & 7) * SQ + SQ / 2, (m.to >> 3) * SQ + SQ / 2, 11, 0, 7); g.fill(); }); } }
-    for (let i = 0; i < 64; i++) { const pc = S.b[i]; if (!pc) continue; const x = (i & 7) * SQ + SQ / 2, y = (i >> 3) * SQ + SQ / 2; g.fillStyle = "#0007"; g.beginPath(); g.arc(x + 2, y + 4, 26, 0, 7); g.fill();
+    if (S.turn === ME && !S.done) { if (S.sel < 0) new Set(S.legal.map((m) => m.from)).forEach((i) => hi(i, "#6fe3ff22")); else { hi(S.sel, "#6fe3ff55"); S.legal.filter((m) => m.from === S.sel).forEach((m) => { g.fillStyle = "#63e08b"; g.beginPath(); g.arc((V(m.to) & 7) * SQ + SQ / 2, (V(m.to) >> 3) * SQ + SQ / 2, 11, 0, 7); g.fill(); }); } }
+    for (let i = 0; i < 64; i++) { const pc = S.b[i]; if (!pc) continue; const x = (V(i) & 7) * SQ + SQ / 2, y = (V(i) >> 3) * SQ + SQ / 2; g.fillStyle = "#0007"; g.beginPath(); g.arc(x + 2, y + 4, 26, 0, 7); g.fill();
       g.fillStyle = pc.p === 1 ? "#27c7e6" : "#ff4f5e"; g.beginPath(); g.arc(x, y, 26, 0, 7); g.fill(); g.strokeStyle = pc.p === 1 ? "#0f6a80" : "#8c1420"; g.lineWidth = 4; g.stroke(); g.strokeStyle = "#ffffff40"; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 17, 0, 7); g.stroke();
       if (pc.k) { g.fillStyle = "#ffd43b"; g.font = '30px "Tiny5", monospace'; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("K", x, y + 1); } }
   }
   function loop() { draw(); requestAnimationFrame(loop); }
-  K.page({ game: "checkers", title: "CHECKERS", sub: "Classic draughts against a CPU that adjusts to you.", onStart: start,
+  K.page({ game: "checkers", title: "CHECKERS", sub: "Classic draughts against a CPU that adjusts to you, or a friend online.", onStart: start,
+    onNet: (seat, name) => { ON = true; ME = seat + 1; OPP = name.toUpperCase(); begin(); }, onNetEnd: () => { ON = false; if (S) S.done = true; },
+    onMsg: (t, d) => { if (t !== "move" || !S || S.done || S.turn === ME) return; const mv = S.legal.filter((m) => m.from === d.from && m.to === d.to).sort((a, b) => b.caps.length - a.caps.length)[0]; if (mv) play(mv); },
     how: ["You are cyan. Tap a piece, then tap a green dot to move it diagonally forward.", "Jump over a red piece to capture it. If a jump is available you must take it, and chains of jumps happen in one move.", "Reach the far row to crown a king (K). Kings move and jump backwards too.", "Win by capturing or blocking every red piece. The CPU thinks deeper after you win and eases off after you lose."] });
   window.__game = { state: () => S, moves, play, start };
   requestAnimationFrame(loop);
