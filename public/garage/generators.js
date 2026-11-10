@@ -14,6 +14,7 @@ const tube = (n, ro, ri, h, p, rot, o) => S("tube", n, { outerRadius: ro, innerR
 const lathe = (n, profile, p, rot, o) => S("lathe", n, { profile }, p, rot, o);
 const side = (n, points, depth, round, p, rot, o) => S("profile", n, { points, depth, round: round || 0 }, p, rot, o); // outline in X-Y, thickness along Z
 const plate = (n, points, h, holes, p, rot, o) => S("extrude", n, { points, height: h, holes: holes || [] }, p, rot, o); // outline in X-Z, thickness along Y
+const loft = (n, stations, p, o, smooth) => S("loft", n, smooth === false ? { stations, smooth: false } : { stations }, p, P0, o); // smooth sculpted body: [x, centreY, halfWidth, halfHeight, squareness] sections along X
 const sph = (n, r, p, o) => S("sphere", n, { radius: r }, p, P0, o);
 const coil = (n, R, wire, turns, h, p, rot, o) => S("coil", n, { radius: R, wire, turns, height: h }, p, rot, o);
 const gear = (n, r, teeth, depth, thick, hole, p, rot, o, holes) => S("gear", n, { radius: r, teeth, toothDepth: depth, thickness: thick, hole, holes: holes || [] }, p, rot, o);
@@ -63,6 +64,7 @@ function wheelSet(pre, R, W, o = {}) {
     out.push(tube(pre + "brake disc", rimR * 0.8, hubR * 0.85, R * 0.06, [0, -hw * 0.3, 0], P0, { material: "steel" }));
     out.push(box(pre + "brake caliper", R * 0.14, R * 0.13, R * 0.32, [rimR * 0.74, -hw * 0.3, 0], P0, { material: "aluminum", color: o.caliper || "#d02a2a" }));
   }
+  if (o.stripe) { const c = Math.min(hw * 0.5, (R - rimR) * 0.55); out.push(tor(pre + "sidewall stripe", R - c * 1.05, R * 0.013, [0, hw * 0.985, 0], P0, { material: "plastic", color: o.stripe })); out.push(tor(pre + "inner sidewall stripe", R - c * 1.05, R * 0.013, [0, -hw * 0.985, 0], P0, { material: "plastic", color: o.stripe })); }
   if (o.tread) out.push(box(pre + "tread blocks", R * 0.045, W * 0.84, R * 0.07, P0, P0, { material: "rubber", repeat: { count: o.tread, radius: R } }));
   return out;
 }
@@ -116,13 +118,27 @@ export const TEMPLATES = [
       const outline = [[-L / 2, yb]];
       for (const a of arches) { const al = Math.asin(Math.max(-1, Math.min(1, (yb - a.y) / a.r))), N = 16; for (let i = 0; i <= N; i++) { const t = Math.PI - al + (al - (Math.PI - al)) * (i / N); outline.push([a.x + a.r * Math.cos(t), a.y + a.r * Math.sin(t)]); } }
       outline.push([L / 2, yb]); s.top.forEach(([fx, fy]) => outline.push([fx * L, fy * H]));
+      // smooth sculpted body: rounded cross-sections from nose to tail, narrower at both ends
+      const taper = (fx) => 1 - 0.14 * Math.pow(Math.abs(2 * fx), 3), NB = 34, bodySt = [], glassSt = [], roofSt = [];
+      for (let i = 0; i <= NB; i++) { const fx = 0.5 - i / NB, top = topAt(fx), e = 3 + 2.4 * (1 - Math.pow(Math.abs(2 * fx), 2)); bodySt.push([fx * L, (top + yb) / 2, W / 2 * taper(fx), Math.max(8, (top - yb) / 2), e]); }
+      const ghTop = (fx) => { const g = s.gh; for (let i = 1; i < g.length; i++) { const [a, b2] = [g[i - 1], g[i]]; if (a[0] !== b2[0] && fx <= a[0] && fx >= b2[0]) return (a[1] + (b2[1] - a[1]) * ((a[0] - fx) / (a[0] - b2[0]))) * H; } return g[0][1] * H; };
+      const beltY = Math.min(...s.gh.map((g) => g[1])) * H, gx0 = s.gh[0][0], gx1 = s.gh[s.gh.length - 1][0], NG = 22;
+      for (let i = 0; i <= NG; i++) { const fx = gx0 + (gx1 - gx0) * (i / NG), top = Math.max(beltY + 6, ghTop(fx)), bot = beltY - 0.06 * H; glassSt.push([fx * L, (top + bot) / 2, W * s.ghW / 2 * taper(fx), (top - bot) / 2, 2.9]);
+        const rf = ghTop(fx) / H; if (rf > 0.86) roofSt.push([fx * L, top - 0.012 * H, W * s.ghW / 2 * taper(fx) * 0.8, 0.02 * H, 3]); }
+      const archPts = (a2) => { const top = topAt(a2.x / L), clip = (top + yb) / 2 + (top - yb) / 2 * 0.7, al = Math.asin(Math.max(-1, Math.min(1, (yb - a2.y) / a2.r))), N = 18, pts = []; for (let i = 0; i <= N; i++) { const t = al + (Math.PI - 2 * al) * (i / N); pts.push([a2.x + a2.r * Math.cos(t), Math.min(clip, a2.y + a2.r * Math.sin(t))]); } return pts; };
       const parts = [
-        side("Body shell", outline, W, Math.min(W * 0.05, 70), P0, P0, paint),
-        side("Glass cabin", s.gh.map(([fx, fy]) => [fx * L, fy * H]), W * s.ghW, Math.min(W * 0.04, 45), P0, P0, { material: "glass", color: "#1d2a36" }),
+        loft("Body shell", bodySt, P0, paint, false),
+        loft("Glass cabin", glassSt, P0, { material: "glass", color: "#1d2a36" }, false),
+        loft("Roof panel", roofSt, P0, paint, false),
+        ...arches.map((a2, i) => { const hw = W / 2 * taper(a2.x / L); return side(i ? "Front wheel arches" : "Rear wheel arches", archPts(a2), hw * 0.1 + 3 * k, 0, [0, 0, hw * 0.95 + 1.5 * k], P0, { material: "plastic", color: "#0c0d10", mirror: "z" }); }),
+        box("Front splitter", 0.07 * L, 24 * k, W * 0.86, [L / 2 - 0.035 * L, yb + 6 * k, 0], P0, { material: "carbon", color: "#15171c" }),
+        box("Side skirts", (xf - xr) - R * 2.5, 60 * k, 26 * k, [(xf + xr) / 2, yb + 26 * k, W * 0.488], P0, { material: "carbon", color: "#15171c", mirror: "z" }),
+        box("Door handles", 150 * k, 22 * k, 16 * k, [(s.gh[1][0] - 0.2) * L, beltY - 0.05 * H, W * 0.497], P0, { material: "aluminum", mirror: "z" }),
+        box("Door seams", 8 * k, (beltY - yb) * 0.8, 6 * k, [(s.gh[1][0] - 0.03) * L, (beltY + yb) / 2, W * 0.498], P0, { material: "plastic", color: "#0c0d10", mirror: "z" }),
         box("Grille", 40 * k, (s.top[0][1] * H - yb) * 0.55, W * 0.45, [L / 2 - 8 * k, (yb + s.top[0][1] * H) / 2, 0], P0, { material: "plastic", color: "#16181c" }),
         box("Headlights", 90 * k, H * 0.055, W * 0.2, [s.head[0] * L, s.head[1] * H, 0], P0, { material: "plastic", color: "#fff4cf", mirror: "z", position: [s.head[0] * L, s.head[1] * H, W * 0.31] }),
         box("Tail lights", 50 * k, H * 0.05, W * 0.22, [s.tail[0] * L, s.tail[1] * H, W * 0.3], P0, { material: "plastic", color: "#c3121e", mirror: "z" }),
-        box("Side mirrors", 90 * k, 55 * k, 120 * k, [s.gh[1][0] * L - 40 * k, topAt(s.gh[1][0] - 0.01) + 28 * k, W / 2 + 40 * k], P0, { ...paint, mirror: "z" }),
+        box("Side mirrors", 90 * k, 55 * k, 120 * k, [s.gh[1][0] * L - 40 * k, topAt(s.gh[1][0] - 0.01) + 10 * k, W * 0.47], P0, { ...paint, mirror: "z" }),
         rod("Front axle", [xf, R, -zw], [xf, R, zw], R * 0.07, { material: "steel" }),
         rod("Rear axle", [xr, R, -zw], [xr, R, zw], R * 0.08, { material: "steel" }),
         ...wheelAt("Front right ", R, Wt, xf, R, zw, { spokes: P.spokes, brake: true }),
@@ -130,7 +146,7 @@ export const TEMPLATES = [
         ...wheelAt("Rear right ", R, Wt, xr, R, zw, { spokes: P.spokes, brake: true }),
         ...wheelAt("Rear left ", R, Wt, xr, R, -zw, { spokes: P.spokes, brake: true }),
       ];
-      parts[3].position = [s.head[0] * L, s.head[1] * H, W * 0.3];
+      parts.find((q) => q.name === "Headlights").position = [s.head[0] * L, s.head[1] * H, W * 0.3 * taper(s.head[0])];
       if (P.style === "sports") {
         const yT = topAt(-0.46);
         parts.push(box("Rear wing", 230 * k, 22 * k, W * 0.84, [-0.46 * L, yT + 150 * k, 0], [0, 0, -6], { material: "carbon" }));
@@ -151,39 +167,64 @@ export const TEMPLATES = [
   },
   {
     id: "f1", title: "Formula 1 race car", keys: ["f1", "formula 1", "formula one", "race car", "racecar", "indy", "open wheel", "formula"],
-    about: "An open-wheel Formula 1 style race car: nose cone, cockpit with halo, sidepods, front and rear wings, 4 exposed wheels with suspension arms.",
-    params: { length: [5600, 3000, 6000, "overall length mm"], color: ["#e10600", "main paint colour hex"], accent: ["#111318", "second colour hex"] },
+    about: "An open-wheel Grand Prix race car with a smooth sculpted body: tapered nose, cockpit with driver, airbox, sidepods, multi-element front and rear wings, painted livery stripes, 4 exposed slick tires on wishbone suspension.",
+    params: { length: [5600, 3000, 6000, "overall length mm"], color: ["#e10600", "main paint colour hex"], accent: ["#111318", "livery stripe colour hex"] },
     make(P) {
-      const k = P.length / 5600, s = (v) => v * k, paint = { material: "paint", color: P.color }, dark = { material: "carbon", color: P.accent };
-      const Rf = s(360), Wf = s(305), Wr = s(405), xf = s(1800), xr = s(-1800), zf = s(848), zr = s(797);
-      return { name: "Formula 1 Race Car", material: "carbon", massKg: Math.round(798 * k ** 3), parts: [
-        cone("Nose cone", s(45), s(170), s(1300), [s(2150), s(330), 0], [0, 0, -90], paint),
-        side("Monocoque", [[s(1500), s(180)], [s(1500), s(470)], [s(700), s(560)], [s(-300), s(560)], [s(-300), s(180)]], s(750), s(40), P0, P0, paint),
-        side("Engine cover", [[s(-100), s(180)], [s(-100), s(560)], [s(-200), s(990)], [s(-450), s(1010)], [s(-1200), s(640)], [s(-2050), s(430)], [s(-2330), s(330)], [s(-2330), s(180)]], s(520), s(40), P0, P0, paint),
-        side("Sidepods", [[s(650), s(200)], [s(650), s(520)], [s(400), s(560)], [s(-500), s(520)], [s(-1500), s(320)], [s(-1500), s(200)]], s(430), s(60), [0, 0, s(585)], P0, { ...paint, mirror: "z" }),
-        box("Floor", s(2280), s(30), s(1400), [s(-240), s(165), 0], P0, dark),
-        box("Front wing main plane", s(400), s(30), s(2000), [s(2600), s(110), 0], P0, dark),
-        box("Front wing flap", s(250), s(25), s(1700), [s(2470), s(175), 0], [0, 0, 12], { material: "paint", color: P.color }),
-        box("Front wing endplates", s(520), s(280), s(20), [s(2560), s(210), s(990)], P0, { ...dark, mirror: "z" }),
-        box("Nose pylons", s(120), s(140), s(20), [s(2450), s(190), s(60)], P0, { ...dark, mirror: "z" }),
-        box("Rear wing main plane", s(400), s(40), s(1000), [s(-2350), s(870), 0], P0, dark),
-        box("Rear wing flap (DRS)", s(230), s(30), s(1000), [s(-2250), s(960), 0], [0, 0, -14], paint),
-        box("Rear wing endplates", s(600), s(650), s(20), [s(-2300), s(700), s(510)], P0, { ...dark, mirror: "z" }),
-        box("Beam wing", s(200), s(25), s(1000), [s(-2300), s(420), 0], P0, dark),
-        box("Rear wing pillar", s(60), s(520), s(40), [s(-2300), s(590), 0], P0, dark),
-        tor("Halo", s(330), s(28), [s(300), s(760), 0], [0, 100, 0], { material: "titanium", color: "#1b1d22" }, 200),
-        box("Halo centre pillar", s(40), s(200), s(40), [s(630), s(660), 0], P0, { material: "titanium", color: "#1b1d22" }),
-        cyl("Halo rear mounts", s(26), s(200), [s(243), s(660), s(325)], P0, { material: "titanium", color: "#1b1d22", mirror: "z" }),
-        sph("Driver helmet", s(140), [s(250), s(640), 0], { material: "paint", color: "#f6c90e" }),
-        box("Mirrors", s(90), s(50), s(120), [s(560), s(600), s(470)], P0, { ...paint, mirror: "z" }),
-        rod("Front upper wishbone", [xf, s(420), s(370)], [xf, Rf + s(50), zf - Wf * 0.38], s(18), { ...dark, mirror: "z" }),
-        rod("Front lower wishbone", [xf, s(300), s(370)], [xf, Rf - s(50), zf - Wf * 0.38], s(18), { ...dark, mirror: "z" }),
-        rod("Rear upper wishbone", [xr, s(430), s(255)], [xr, Rf + s(50), zr - Wr * 0.38], s(20), { ...dark, mirror: "z" }),
-        rod("Rear lower wishbone", [xr, s(300), s(255)], [xr, Rf - s(50), zr - Wr * 0.38], s(20), { ...dark, mirror: "z" }),
-        ...wheelAt("Front right ", Rf, Wf, xf, Rf, zf, { spokes: 0, lugs: 1, rimColor: "#1b1d22", rimRatio: 0.72 }),
-        ...wheelAt("Front left ", Rf, Wf, xf, Rf, -zf, { spokes: 0, lugs: 1, rimColor: "#1b1d22", rimRatio: 0.72 }),
-        ...wheelAt("Rear right ", Rf, Wr, xr, Rf, zr, { spokes: 0, lugs: 1, rimColor: "#1b1d22", rimRatio: 0.72 }),
-        ...wheelAt("Rear left ", Rf, Wr, xr, Rf, -zr, { spokes: 0, lugs: 1, rimColor: "#1b1d22", rimRatio: 0.72 }),
+      const k = P.length / 5600, s = (v) => v * k, paint = { material: "paint", color: P.color }, dark = { material: "carbon", color: "#15171c" }, acc = { material: "paint", color: P.accent }, white = { material: "paint", color: "#f4f5f7" };
+      const Rf = s(340), Rr = s(360), Wf = s(300), Wr = s(400), xf = s(1750), xr = s(-1750), zf = s(850), zr = s(800);
+      const L = (pts) => pts.map(([x, y, w, h, e]) => [s(x), s(y), s(w), s(h), e]);
+      // one smooth tub from the nose tip to the gearbox, the way a real monocoque is shaped
+      const tub = [[2800, 235, 45, 40, 2], [2450, 262, 95, 72, 2.2], [1900, 320, 165, 125, 2.5], [1250, 385, 255, 195, 2.8], [600, 420, 335, 235, 3], [-100, 430, 370, 250, 3], [-800, 415, 345, 235, 2.8], [-1500, 385, 265, 195, 2.5], [-2050, 350, 170, 140, 2.2], [-2350, 330, 110, 100, 2]];
+      const stripe = (wf, lift) => L(tub.filter((t) => t[0] > 700 || t[0] < -1300).length ? tub.map(([x, y, w, h, e]) => [x, y + h * lift, w * wf, h, e]) : tub);
+      const wish = (n, x, yIn, zIn, R, zOut, r) => [rod(n + " (front leg)", [x + s(260), yIn, zIn], [x, R, zOut], r, { ...dark, mirror: "z" }), rod(n + " (rear leg)", [x - s(260), yIn, zIn], [x, R, zOut], r, { ...dark, mirror: "z" })];
+      const wo = { spokes: 6, lugs: 1, rimColor: "#d5d9df", rimRatio: 0.58, stripe: "#e8442e", capColor: "#e8442e" };
+      return { name: "Grand Prix Race Car", material: "carbon", massKg: Math.round(798 * k ** 3), parts: [
+        loft("Monocoque and nose", L(tub), P0, paint),
+        loft("Livery stripe", L(tub.map(([x, y, w, h, e]) => [x, y + h * 0.05, w * 0.52, h, e])), P0, acc),
+        loft("Centre pinstripe", L(tub.map(([x, y, w, h, e]) => [x, y + h * 0.085, w * 0.2, h, e])), P0, white),
+        loft("Sidepods", L([[820, 330, 150, 150, 4], [600, 335, 215, 165, 4], [0, 330, 235, 165, 3.5], [-700, 318, 215, 145, 3], [-1300, 300, 150, 110, 2.6], [-1650, 290, 70, 70, 2.2]]), [0, 0, s(540)], { ...paint, mirror: "z" }),
+        box("Radiator inlets", s(30), s(230), s(300), [s(828), s(335), s(545)], P0, { material: "plastic", color: "#0b0c0f", mirror: "z" }),
+        loft("Sidepod stripe", L([[600, 335, 222, 40, 3], [0, 330, 242, 40, 3], [-700, 318, 222, 36, 3], [-1300, 300, 156, 30, 2.6]]), [0, s(40), s(540)], { ...white, mirror: "z" }),
+        loft("Airbox and engine cover", L([[-130, 800, 95, 105, 2.4], [-330, 790, 125, 135, 2.4], [-800, 690, 150, 150, 2.2], [-1400, 560, 125, 125, 2], [-2000, 440, 70, 70, 2]]), P0, paint),
+        box("Airbox intake", s(26), s(130), s(140), [s(-128), s(805), 0], P0, { material: "plastic", color: "#0b0c0f" }),
+        loft("Cockpit opening", L([[820, 612, 120, 26, 2.5], [450, 650, 225, 34, 3], [0, 668, 245, 34, 3], [-180, 668, 200, 30, 2.5]]), P0, { material: "plastic", color: "#0b0c0f" }),
+        loft("Windscreen", L([[900, 628, 90, 30, 2], [800, 660, 170, 50, 2], [740, 668, 205, 46, 2]]), P0, { material: "glass", color: "#1d2a36" }),
+        sph("Driver helmet", s(138), [s(130), s(735), 0], { material: "paint", color: P.accent === "#111318" ? "#f4f5f7" : P.accent }),
+        box("Helmet visor", s(40), s(52), s(200), [s(245), s(752), 0], [0, 0, -8], { material: "glass", color: "#101318" }),
+        loft("Helmet stripe", L([[30, 742, 34, 140, 2], [130, 742, 34, 141, 2], [230, 742, 34, 140, 2]]), P0, paint),
+        loft("Driver shoulders", L([[330, 640, 215, 60, 2.5], [130, 650, 235, 70, 2.5], [-70, 650, 215, 60, 2.5]]), P0, { material: "plastic", color: "#1b1d22" }),
+        tor("Steering wheel", s(110), s(14), [s(520), s(650), 0], [0, 0, 78], { material: "plastic", color: "#0b0c0f" }),
+        rod("Mirror stalks", [s(640), s(600), s(300)], [s(640), s(690), s(440)], s(12), { ...dark, mirror: "z" }),
+        box("Mirrors", s(60), s(70), s(130), [s(640), s(705), s(470)], P0, { ...paint, mirror: "z" }),
+        box("Floor", s(2900), s(26), s(1420), [s(-300), s(150), 0], P0, dark),
+        box("Rear diffuser", s(520), s(150), s(900), [s(-2180), s(225), 0], [0, 0, 14], dark),
+        box("Diffuser strakes", s(480), s(140), s(14), [s(-2190), s(222), s(150)], [0, 0, 14], { ...dark, mirror: "z", array: { count: 3, step: [0, 0, s(130)] } }),
+        box("Rain light", s(30), s(80), s(60), [s(-2440), s(330), 0], P0, { material: "plastic", color: "#ff2a2a" }),
+        // front wing: two stacked elements each side of the nose, tall endplates
+        box("Front wing main plane", s(430), s(26), s(1960), [s(2640), s(105), 0], [0, 0, 3], paint),
+        box("Front wing flaps", s(250), s(22), s(780), [s(2470), s(185), s(560)], [0, 0, 16], { ...acc, mirror: "z" }),
+        box("Front wing upper flaps", s(170), s(18), s(740), [s(2360), s(262), s(570)], [0, 0, 24], { ...white, mirror: "z" }),
+        box("Front wing endplates", s(600), s(300), s(18), [s(2600), s(215), s(985)], P0, { ...paint, mirror: "z" }),
+        box("Endplate stripe", s(600), s(60), s(20), [s(2600), s(330), s(985)], P0, { ...white, mirror: "z" }),
+        box("Nose pylons", s(150), s(120), s(18), [s(2560), s(170), s(70)], P0, { ...dark, mirror: "z" }),
+        // rear wing: three elements between large endplates
+        box("Rear wing lower element", s(420), s(34), s(960), [s(-2380), s(820), 0], [0, 0, -4], paint),
+        box("Rear wing middle element", s(300), s(28), s(960), [s(-2300), s(905), 0], [0, 0, -14], acc),
+        box("Rear wing top flap", s(210), s(24), s(960), [s(-2215), s(985), 0], [0, 0, -26], white),
+        box("Rear wing endplates", s(680), s(640), s(18), [s(-2330), s(730), s(490)], P0, { ...paint, mirror: "z" }),
+        box("Rear endplate stripe", s(680), s(70), s(20), [s(-2330), s(1000), s(490)], P0, { ...white, mirror: "z" }),
+        box("Beam wing", s(230), s(24), s(960), [s(-2360), s(470), 0], [0, 0, -6], dark),
+        box("Rear wing pillars", s(70), s(430), s(26), [s(-2330), s(600), s(120)], P0, { ...dark, mirror: "z" }),
+        ...wish("Front upper wishbone", xf, s(445), s(190), Rf + s(90), zf - Wf * 0.42, s(13)),
+        ...wish("Front lower wishbone", xf, s(240), s(170), Rf - s(110), zf - Wf * 0.42, s(13)),
+        rod("Front pushrods", [xf + s(40), s(470), s(170)], [xf, Rf - s(90), zf - Wf * 0.5], s(11), { ...dark, mirror: "z" }),
+        rod("Steering arms", [xf + s(330), s(360), s(200)], [xf + s(110), Rf, zf - Wf * 0.42], s(9), { material: "steel", mirror: "z" }),
+        ...wish("Rear upper wishbone", xr, s(450), s(170), Rr + s(90), zr - Wr * 0.42, s(14)),
+        ...wish("Rear lower wishbone", xr, s(250), s(150), Rr - s(110), zr - Wr * 0.42, s(14)),
+        rod("Drive shafts", [xr, Rr, s(140)], [xr, Rr, zr - Wr * 0.4], s(24), { material: "steel", mirror: "z" }),
+        rod("Exhaust pipes", [s(-2050), s(430), s(95)], [s(-2420), s(440), s(95)], s(42), { material: "steel", mirror: "z" }),
+        ...wheelAt("Front right ", Rf, Wf, xf, Rf, zf, wo), ...wheelAt("Front left ", Rf, Wf, xf, Rf, -zf, wo),
+        ...wheelAt("Rear right ", Rr, Wr, xr, Rr, zr, wo), ...wheelAt("Rear left ", Rr, Wr, xr, Rr, -zr, wo),
       ] };
     },
   },
