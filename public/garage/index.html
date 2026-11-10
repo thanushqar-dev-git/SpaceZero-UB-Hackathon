@@ -461,7 +461,7 @@ function makePieces(spec, offset, edgeMat) { // one Group per part, with every c
   return spec.parts.map((p, i0) => {
     const i = offset + (offset ? 0 : i0);
     const geo = geometryFor(p), edges = new THREE.EdgesGeometry(geo, blueprint ? 25 : 32);
-    const piece = new THREE.Group(); piece.userData = { i, dir: new THREE.Vector3() };
+    const piece = new THREE.Group(); piece.userData = { i, dir: new THREE.Vector3() }; if (p.swing) piece.userData.swing = p.swing;
     let holder = piece; // a part can sit in its own frame (e.g. a wheel turned onto a car's axle)
     if (p.frame) { holder = new THREE.Group(); holder.position.fromArray(p.frame.position || [0, 0, 0]); const fr = p.frame.rotation || [0, 0, 0]; holder.rotation.set(fr[0] * DEG, fr[1] * DEG, fr[2] * DEG); holder.userData.spin = p.spin || null; holder.userData.spinRate = p.spinRate || 1; piece.add(holder); }
     for (const cp of copiesOf(p)) {

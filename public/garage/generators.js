@@ -1394,7 +1394,8 @@ export const TEMPLATES = [
     make(P) {
       const quad = P.style === "horse" || P.style === "dog", k = P.length / 1800, s = (v) => v * k, L = (pts) => pts.map(([x, y, w, h, e]) => [s(x), s(y), s(w), s(h), e || 2]);
       const skin = { material: "plastic", color: P.color }, dark = { material: "plastic", color: "#17181c" }, leather = { material: "plastic", color: "#5a371f" }, parts = [];
-      const leg = (n, x, y0, zHip, knee, foot, r) => { parts.push(rod(n + " (upper)", [s(x), s(y0), s(zHip)], [s(knee[0]), s(knee[1]), s(knee[2])], s(r), { ...skin, mirror: "z" })); parts.push(rod(n + " (lower)", [s(knee[0]), s(knee[1]), s(knee[2])], [s(foot[0]), s(foot[1]), s(foot[2])], s(r * 0.75), { ...skin, mirror: "z" })); parts.push(sph(n + " joint", s(r * 1.15), [s(knee[0]), s(knee[1]), s(knee[2])], { ...skin, mirror: "z" })); };
+      let legNo = 0; // every leg swings from its hip when the creature walks; neighbouring pairs step in turn
+      const leg = (n, x, y0, zHip, knee, foot, r) => { const sw = { swing: { hip: [s(x), s(y0)], phase: (legNo++ % 2) * Math.PI } }; parts.push(rod(n + " (upper)", [s(x), s(y0), s(zHip)], [s(knee[0]), s(knee[1]), s(knee[2])], s(r), { ...skin, mirror: "z", ...sw })); parts.push(rod(n + " (lower)", [s(knee[0]), s(knee[1]), s(knee[2])], [s(foot[0]), s(foot[1]), s(foot[2])], s(r * 0.75), { ...skin, mirror: "z", ...sw })); parts.push(sph(n + " joint", s(r * 1.15), [s(knee[0]), s(knee[1]), s(knee[2])], { ...skin, mirror: "z", ...sw })); };
       let seatY, barX, barY;
       if (!quad) { const sp = P.style === "spider";
         parts.push(loft("Abdomen", L(sp ? [[-1000, 600, 30, 30], [-820, 660, 260, 240], [-520, 690, 360, 330], [-240, 620, 240, 210], [-130, 560, 70, 70]] : [[-930, 560, 20, 20], [-770, 610, 180, 170], [-490, 630, 270, 250], [-230, 585, 190, 170], [-130, 545, 60, 60]]), P0, skin));
@@ -1416,7 +1417,8 @@ export const TEMPLATES = [
         if (!dog) parts.push(loft("Mane", L([[620, hb + 330, 40, 150], [780, hb + 560, 40, 130], [900, hb + 700, 40, 90]]), P0, dark));
         parts.push(rod("Tail", [s(-800), s(hb + 60), 0], [s(dog ? -1080 : -1050), s(dog ? hb + 330 : hb - 520), 0], s(dog ? 40 : 70), dog ? skin : dark));
         leg("Front legs", 520, hb - 120, 170, [560, lg * 0.52, 175], [520, 0, 175], dog ? 60 : 75); leg("Rear legs", -600, hb - 120, 170, [-700, lg * 0.55, 175], [-620, 0, 175], dog ? 64 : 82);
-        parts.push(box("Hooves", s(130), s(70), s(120), [s(535), s(35), s(175)], P0, { ...dark, mirror: "z" })); parts.push(box("Rear hooves", s(130), s(70), s(120), [s(-605), s(35), s(175)], P0, { ...dark, mirror: "z" }));
+        parts.push(box("Hooves", s(130), s(70), s(120), [s(535), s(35), s(175)], P0, { ...dark, mirror: "z", swing: { hip: [s(520), s(hb - 120)], phase: 0 } })); parts.push(box("Rear hooves", s(130), s(70), s(120), [s(-605), s(35), s(175)], P0, { ...dark, mirror: "z", swing: { hip: [s(-600), s(hb - 120)], phase: Math.PI } }));
+        parts.push(rod("Tail swish", [s(-800), s(hb + 60), 0], [s(-830), s(hb + 61), 0], s(1), { ...skin, swing: { hip: [s(-800), s(hb + 60)], phase: 0 } }));
         seatY = hb + 300; barX = 620; barY = hb + 520 * nk;
       }
       parts.push(loft("Saddle", L([[-170, seatY - 40, 150, 50, 3], [0, seatY - 20, 190, 60, 3], [180, seatY - 30, 150, 55, 3]]), P0, leather));

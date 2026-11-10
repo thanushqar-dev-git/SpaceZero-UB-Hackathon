@@ -244,6 +244,8 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
      A hard hit knocks real pieces of the build off (they fly, tumble and bounce), bends what is left, costs power and grip,
      and enough damage wrecks it. R (or a few seconds) puts it back together. */
   const WRECK_SPEED = 22200; // mm/s = 80 km/h
+  // legs that swing from the hip as a creature walks
+  const swingers = body.children.filter((c) => c.userData && c.userData.swing).map((c) => ({ o: c, base: c.position.clone(), hip: new THREE.Vector3(c.userData.swing.hip[0], c.userData.swing.hip[1], 0), ph: c.userData.swing.phase || 0, par: c.parent })), SWZ = new THREE.Vector3(0, 0, 1), swTmp = new THREE.Vector3(); let walkPh = 0;
   const DMG = { hp: 100, wrecked: 0, lostWheels: 0, shake: 0, units: [], debris: [], puffs: [], smokeT: 0 };
   { const byWheel = new Map();
     for (const pc of body.children) { let key = null; pc.traverse((o) => { if (!key && o.userData && o.userData.spin === "wheel") { const wp = o.getWorldPosition(new THREE.Vector3()); key = Math.round(wp.x / 40) + "," + Math.round(wp.z / 40); } });
@@ -738,6 +740,8 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     if (kind === "roll") roller.rotation.z -= st.v / Math.max(100, sz.y / 2) * dt;
     if (pad) pad.userData.glow.material.opacity = 0.4 + Math.sin(st.t * 8) * 0.15 + Math.abs(st.v) / T.vmax * 0.3;
     st.wv += ((st.air ? st.v + thr * 9000 : st.v) - st.wv) * Math.min(1, dt * (st.air ? 2 : 30)); // wheels keep spinning (and rev up) in the air
+    if (swingers.length) { walkPh += Math.abs(st.v) / 620 * dt; const amp = st.air ? 0.25 : Math.min(0.55, Math.abs(st.v) / 5000 * 0.55);
+      for (const w of swingers) { if (w.o.parent !== w.par) continue; const a = Math.sin(walkPh + w.ph) * amp; w.o.rotation.set(0, 0, a); swTmp.copy(w.hip).applyAxisAngle(SWZ, a); w.o.position.copy(w.base).add(w.hip).sub(swTmp); } }
     for (const s of spinners) { if (s.kind === "wheel") { s.ang -= s.sign * st.wv / s.r * dt; qSteer.setFromAxisAngle(Y, s.front ? st.sa * (kind === "bike" ? 0.5 : 1) : 0); qSpin.setFromAxisAngle(Y, s.ang);
         s.o.quaternion.copy(s.qpInv).multiply(qSteer).multiply(s.qw0).multiply(qSpin);
         const travel = Math.max(-s.r * 0.3, Math.min(s.r * 0.3, s.wz * Math.tan(st.br) - s.wx * Math.tan(st.bp) - st.hy)); s.o.position.copy(s.p0).addScaledVector(s.up, kind === "roll" ? 0 : travel); } else if (s.self) s.o.quaternion.premultiply(qSpin.setFromAxisAngle(Y, dt * s.rate * (kind === "heli" ? (st.air || upK ? 30 : 12) : kind === "water" ? 4 + Math.abs(st.v) / 1500 : 9))); else s.o.rotateY(dt * (s.o.userData.spinRate || 1) * (kind === "plane" ? 8 + Math.abs(st.v) / 2000 : kind === "heli" ? (st.air || upK ? 26 : 10) : 6)); }
