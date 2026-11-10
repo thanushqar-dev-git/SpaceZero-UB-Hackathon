@@ -148,6 +148,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     <a class="hubGame px" href="bowling.html"><b>BOWLING</b><small>Ten frames</small></a>
     <a class="hubGame px" href="checkers.html"><b>CHECKERS</b><small>Adaptive CPU</small></a>
     <a class="hubGame px" href="chess.html"><b>CHESS</b><small>The full game</small></a>
+    <a class="hubGame px" href="showdown.html"><b>SHOWDOWN</b><small>Range and quick-draw</small></a>
     <a class="hubGame px exitBtn" href="../index.html#lounge"><b style="color:#fff">&#10005; EXIT</b><small style="color:#fff">To the station</small></a>
   </div>
 </div>
@@ -609,7 +610,7 @@ document.querySelectorAll("#callSeg button").forEach((b)=>b.onclick=()=>{callOn=
 $("again").onclick=()=>{audio();if(NET.on){if(NET.seat===0)netStart();else{SSZ_MP.send("pool-again");say("Asked the host for a rematch...");$("over").hidden=true}}else newGame()};
 $("toMenu").onclick=()=>{netQuit();$("over").hidden=true;$("menu").hidden=false};
 /* the Game Zone opens on a game picker; EXIT in a game comes back here, EXIT on the picker leaves for the station */
-const showHub=()=>{netQuit();$("menu").hidden=true;$("over").hidden=true;$("hub").hidden=false};
+const showHub=()=>{netQuit();if(G){G.over=true;G.state="over";G.cpuPlan=null}$("menu").hidden=true;$("over").hidden=true;$("hub").hidden=false};
 window.__openPool=()=>{audio();$("hub").hidden=true;$("menu").hidden=false};window.__loungeSfx=(f)=>{audio();tone(f,0.1,0.5,"sine",f*2.4)};$("hubPool").onclick=window.__openPool;$("menuBack").onclick=showHub;
 $("back").addEventListener("click",(e)=>{if($("hub").hidden){e.preventDefault();e.stopImmediatePropagation();showHub()}},true);
 $("bMenu").onclick=()=>{netQuit();$("menu").hidden=false};

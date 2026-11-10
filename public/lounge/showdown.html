@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Showdown · Game Zone</title>
+<meta name="description" content="A cartoon western shooting gallery and quick-draw duel with toy cork blasters, solo or against a friend online.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body>
+<div class="kStage"><canvas id="c" aria-label="Showdown: target range and quick-draw duel"></canvas></div>
+<script src="kit.js"></script>
+<script>
+(function () {
+  "use strict";
+  const K = KIT, W = 900, H = 560, cv = K.$("c"), g = cv.getContext("2d"), map = K.fitCanvas(cv, W, H), PI = Math.PI, rnd = Math.random;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), now = () => performance.now();
+  const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const C = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  const TX = (s, x, y, px, col, font, al) => { g.font = px + 'px "' + (font || "Tiny5") + '", monospace'; g.textAlign = al || "center"; g.textBaseline = "middle"; const o = Math.max(2, Math.round(px / 14)); g.fillStyle = "#000"; g.fillText(s, x + o, y + o); g.fillStyle = col; g.fillText(s, x, y); };
+  const poly = (pts, c) => { g.fillStyle = c; g.beginPath(); for (const p of pts) g.lineTo(p[0], p[1]); g.closePath(); g.fill(); };
+  function star(x, y, r, col, rot) { g.fillStyle = col; g.beginPath(); for (let i = 0; i < 10; i++) { const a = (rot || 0) - PI / 2 + i * PI / 5, q = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); }
+
+  /* The kit's leaderboard only knows the games in its own list. Until "showdown" is added there, keep the scores on this device with the same storage key. */
+  (function () { const SC = K.SCORES, o = { html: SC.html, submit: SC.submit }, key = "ssz.scores.showdown", top = (r) => r.sort((a, b) => b.score - a.score).slice(0, 10);
+    SC.submit = async (game, score) => { try { return await o.submit(game, score); } catch (e) { const l = K.store.get(key, []); l.push({ name: K.name() || "PLAYER", score, t: Date.now() }); K.store.set(key, top(l)); } };
+    SC.html = async (game, mine) => { try { return await o.html(game, mine); } catch (e) { const rows = top(K.store.get(key, []).slice()), me = K.name() || "PLAYER"; if (!rows.length) return '<p class="kNote">NO SCORES YET. BE THE FIRST.</p>'; let hit = false;
+      return '<table class="kTop">' + rows.map((r, i) => { const m = !hit && mine != null && r.score === mine && r.name === me; if (m) hit = true; return "<tr" + (m ? ' class="me"' : "") + "><td>" + (i + 1) + "</td><td>" + String(r.name).replace(/[&<>"']/g, "") + "</td><td>" + (+r.score) + " points</td></tr>"; }).join("") + '</table><p class="kNote">SCORES ON THIS DEVICE</p>'; } };
+  })();
+
+  let MODE = "idle", S = null, D = null, t = 0, last = 0, ON = false, SEAT = 0, OPP = "CPU", aim = { x: 450, y: 300 };
+  const FX = { parts: [], floats: [], debris: [], shake: 0, flash: 0 };
+  const fxClear = () => { FX.parts = []; FX.floats = []; FX.debris = []; FX.shake = 0; FX.flash = 0; };
+  function burst(x, y, n, cols, sp, size, starry) { for (let i = 0; i < n; i++) { const a = rnd() * 7, v = sp * (0.35 + rnd() * 0.75); FX.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - sp * 0.35, life: 0.5 + rnd() * 0.5, max: 1, col: cols[i % cols.length], s: size * (0.6 + rnd() * 0.8), st: starry, rot: rnd() * 7 }); } }
+  function floater(x, y, text, col, px) { FX.floats.push({ x, y, text, col, px: px || 26, life: 1 }); }
+  function fxStep(dt) { for (const p of FX.parts) { p.life -= dt; p.vy += 620 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 8; } FX.parts = FX.parts.filter((p) => p.life > 0);
+    for (const f of FX.floats) { f.life -= dt * 0.9; f.y -= 46 * dt; } FX.floats = FX.floats.filter((f) => f.life > 0);
+    for (const d of FX.debris) { d.life -= dt; d.vy += 900 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.rot += d.vr * dt; } FX.debris = FX.debris.filter((d) => d.life > 0 && d.y < H + 40);
+    FX.shake = Math.max(0, FX.shake - dt * 30); FX.flash = Math.max(0, FX.flash - dt * 9); }
+  function fxDraw() { for (const d of FX.debris) { g.save(); g.translate(d.x, d.y); g.rotate(d.rot); can(0, 15, d.c); g.restore(); }
+    for (const p of FX.parts) { g.globalAlpha = clamp(p.life * 2.5, 0, 1); if (p.st) star(p.x, p.y, p.s, p.col, p.rot); else R(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s, p.col); } g.globalAlpha = 1;
+    for (const f of FX.floats) { g.globalAlpha = clamp(f.life * 2, 0, 1); TX(f.text, f.x, f.y, f.px, f.col); } g.globalAlpha = 1; }
+  const pop = () => { K.noise(0.22, 0.07, 900); K.tone(240, 0.14, 0.09, "square", 90); };
+
+  /* ---------- the street at sunset, shared by every screen ---------- */
+  function backdrop(dusk) {
+    const b = dusk ? ["#1a1238", "#3a1d5c", "#6e2a6b", "#b23f5e", "#e8683f", "#f7a23c"] : ["#3a1d5c", "#7a2f6b", "#c2476a", "#ee6f3f", "#f7a23c", "#ffd166"];
+    for (let i = 0; i < 6; i++) R(0, i * 64, W, 64, b[i]);
+    const sy = dusk ? 366 : 322; C(450, sy, 86, "#ffe08a"); C(450, sy, 68, "#fff1b8"); for (let i = 0; i < 3; i++) R(360, sy + 6 + i * 18, 180, 4 + i * 2, b[5]);
+    const far = dusk ? "#5a2452" : "#8a3348", near = dusk ? "#3c1a40" : "#6e2a3d";
+    poly([[0, 384], [0, 296], [64, 296], [84, 326], [176, 326], [200, 384]], far); poly([[620, 384], [652, 312], [770, 312], [784, 288], [872, 288], [900, 318], [900, 384]], far);
+    poly([[180, 384], [236, 350], [330, 350], [372, 384]], near); poly([[520, 384], [560, 356], [640, 356], [668, 384]], near);
+    R(0, 384, W, H - 384, dusk ? "#8a5236" : "#c9824a"); for (let y = 400; y < H; y += 26) R(0, y, W, 3, dusk ? "#7a462e" : "#b8733f");
+  }
+
+  /* ---------- TARGET RANGE ---------- */
+  const SPOTS = [{ x: 78, base: 266 }, { x: 212, base: 266 }, { x: 688, base: 266 }, { x: 822, base: 266 }, { x: 110, base: 440, bar: 1 }, { x: 450, base: 440, bar: 1 }, { x: 790, base: 440, bar: 1 }];
+  const BCOL = ["#2ea84a", "#b5651d", "#27c7e6", "#8a4bd6"], RB = { x: 96, y: 506, w: 156, h: 48 }, PTS = { bottle: 10, can: 15, plate: 25, outlaw: 30, bonus: 100 };
+  const inRect = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  const mult = () => Math.min(5, 1 + Math.floor(S.combo / 3));
+  const platePos = (p) => { const a = 0.45 * Math.sin(p.ph); return { x: p.x + Math.sin(a) * 74, y: 110 + Math.cos(a) * 74 }; };
+  const cross = () => ({ x: aim.x + Math.sin(t * 1.7) * 4 + Math.sin(t * 4.3) * 1.5, y: aim.y + Math.cos(t * 1.3) * 4 - (S ? S.recoil : 0) * 20 });
+  // on small screens the site's floating buttons can sit on top of a window: nothing pops up where it could not be seen or tapped
+  function covered(s) { try { const r = cv.getBoundingClientRect(), el = document.elementFromPoint(r.left + s.x / W * r.width, r.top + (s.base - 33) / H * r.height); return !!el && el !== cv; } catch (e) { return false; } }
+  function startRange() {
+    MODE = "range"; D = null; fxClear();
+    S = { mode: "range", time: 60, score: 0, combo: 0, best: 0, hits: 0, shots: 0, ammo: 6, reload: 0, rmax: 1, cool: 0, recoil: 0, done: false, spawnT: 0.8, bonusT: 7 + rnd() * 4, bonus: null, cuts: [], tick: 10,
+      bottles: Array.from({ length: 6 }, (_, i) => ({ x: 330 + i * 48, up: true, t: 0, a: 1, c: i % 4 })), cans: Array.from({ length: 6 }, (_, i) => ({ x: 330 + i * 48, up: true, t: 0, a: 1, c: i % 2 })), plates: [360, 450, 540].map((x, i) => ({ x, ph: i * 2.1, spin: 0 })) };
+    hud(); K.say("Shoot bottles, cans, plates and outlaws. Leave the friendly white hats alone!");
+  }
+  function hud() { if (MODE === "range" && S) K.score("SCORE " + S.score); else if (MODE === "duel" && D) K.score("YOU " + D.sc[0] + " : " + D.sc[1] + " " + OPP); else K.score(""); }
+  function targets() { const L = []; if (!S || S.done) return L; const b = S.bonus; if (b) L.push({ kind: "bonus", x: b.x, y: b.y, r: 28, ref: b });
+    for (const c of S.cuts) if (!c.hit && c.k > 0.6) { const hh = 33 * c.k; L.push({ kind: c.fr ? "friend" : "outlaw", x: c.s.x, y: c.s.base - hh, hw: 24, hh, ref: c }); }
+    for (const p of S.plates) if (p.spin <= 0) { const q = platePos(p); L.push({ kind: "plate", x: q.x, y: q.y, r: 25, ref: p }); }
+    for (const o of S.bottles) if (o.up) L.push({ kind: "bottle", x: o.x, y: 254, hw: 13, hh: 29, ref: o });
+    for (const o of S.cans) if (o.up) L.push({ kind: "can", x: o.x, y: 346, hw: 14, hh: 17, ref: o });
+    return L; }
+  function reload(d) { if (!S || S.done || S.reload > 0 || S.ammo === 6) return; S.reload = S.rmax = d || 0.7; for (let i = 0; i < 4; i++) setTimeout(() => K.tone(900 + i * 60, 0.05, 0.03, "square"), i * 110); }
+  function shoot(x, y) {
+    if (!S || S.done || S.reload > 0 || S.cool > 0) return;
+    if (S.ammo <= 0) return reload(0.9);
+    S.ammo--; S.shots++; S.cool = 0.14; S.recoil = 1; FX.flash = 1; pop();
+    const h = targets().find((q) => (q.r ? Math.hypot(x - q.x, y - q.y) <= q.r : Math.abs(x - q.x) <= q.hw && Math.abs(y - q.y) <= q.hh));
+    if (!h) { if (S.combo >= 3) floater(x, y - 34, "COMBO LOST", "#ff4f5e", 22); S.combo = 0; burst(x, y, 6, ["#e8d8b0", "#c9a26a"], 120, 5); floater(x, y - 10, "MISS", "#f4ecdf", 22); }
+    else if (h.kind === "friend") { h.ref.hit = true; S.combo = 0; S.score -= 50; floater(h.x, h.y - 30, "-50 OOPS!", "#ff4f5e", 34); K.SFX.bad(); FX.shake = 7; burst(h.x, h.y, 8, ["#fbf7ee", "#6fc3ff"], 160, 6); K.say("That was a friendly! White hats cost you 50."); }
+    else { const m0 = mult(); S.combo++; S.best = Math.max(S.best, S.combo); S.hits++; const m = mult(), pts = PTS[h.kind] * m; S.score += pts; floater(h.x, h.y - 26, "+" + pts, m > 1 ? "#ffd43b" : "#fbf7ee", h.kind === "bonus" ? 44 : 30);
+      if (m > m0) { floater(450, 150, "COMBO x" + m, "#63e08b", 44); K.SFX.good(); }
+      const o = h.ref, f = 1 - S.time / 60;
+      if (h.kind === "bottle") { o.up = false; o.t = 2.4 + rnd() * 2.4 - f; burst(h.x, h.y, 16, [BCOL[o.c], "#ffffff", BCOL[o.c]], 260, 7); K.noise(0.2, 0.2, 5200); K.tone(2600, 0.06, 0.12, "triangle", 1400); FX.shake = 4; }
+      else if (h.kind === "can") { o.up = false; o.t = 2.4 + rnd() * 2.4 - f; FX.debris.push({ x: h.x, y: h.y, vx: (rnd() < 0.5 ? -1 : 1) * (120 + rnd() * 120), vy: -420, rot: 0, vr: 14, life: 1.6, c: o.c }); K.tone(880, 0.12, 0.09, "square", 520); K.noise(0.12, 0.05, 3000); FX.shake = 3; }
+      else if (h.kind === "plate") { o.spin = 1.5; burst(h.x, h.y, 8, ["#fff1b8", "#ffd43b"], 200, 5); K.tone(1320, 0.13, 0.6, "triangle"); K.tone(1985, 0.07, 0.45, "sine"); FX.shake = 3; }
+      else if (h.kind === "outlaw") { o.hit = true; burst(h.x, h.y, 10, ["#8a4b2b", "#c9a26a", "#5a371f"], 220, 7); K.tone(170, 0.2, 0.12, "square", 80); FX.shake = 5; }
+      else { S.bonus = null; burst(h.x, h.y, 18, ["#ffd43b", "#fff1b8"], 300, 10, true); K.SFX.good(); FX.shake = 9; K.say("BONUS STAR! +" + pts); } }
+    if (S.ammo === 0) reload(0.9); hud();
+  }
+  function rangeStep(dt) {
+    const f = 1 - S.time / 60; S.time -= dt; S.cool -= dt; S.recoil = Math.max(0, S.recoil - dt * 9);
+    if (S.reload > 0) { S.reload -= dt; if (S.reload <= 0) { S.ammo = 6; K.tone(520, 0.08, 0.06, "square"); } }
+    for (const o of S.bottles.concat(S.cans)) { if (!o.up) { o.t -= dt; if (o.t <= 0) { o.up = true; o.a = 0; } } else if (o.a < 1) o.a = Math.min(1, o.a + dt * 4); }
+    for (const p of S.plates) { p.ph += dt * (1.5 + 1.6 * f); if (p.spin > 0) p.spin -= dt; }
+    S.spawnT -= dt; if (S.spawnT <= 0) { const free = SPOTS.filter((s) => !S.cuts.some((c) => c.s === s) && !covered(s)); if (free.length) S.cuts.push({ s: free[Math.floor(rnd() * free.length)], fr: rnd() < 0.2 + 0.12 * f, k: 0, hold: 2.2 - 1.1 * f, hit: false, st: 0 }); S.spawnT = 1.5 - 0.85 * f + rnd() * 0.5; }
+    for (const c of S.cuts) { if (c.hit && c.st < 2) c.st = 2; if (c.st === 0) { c.k = Math.min(1, c.k + dt * 6); if (c.k >= 1) c.st = 1; } else if (c.st === 1) { c.hold -= dt; if (c.hold <= 0) c.st = 2; } else c.k -= dt * 6; }
+    S.cuts = S.cuts.filter((c) => !(c.st === 2 && c.k <= 0));
+    S.bonusT -= dt; if (S.bonusT <= 0 && !S.bonus) { const dir = rnd() < 0.5 ? 1 : -1; S.bonus = { x: dir > 0 ? -30 : W + 30, y: 56 + rnd() * 26, vx: dir * (380 + 140 * f) }; S.bonusT = 9 + rnd() * 5 - 3 * f; K.tone(1400, 0.06, 0.25, "sine", 2000); }
+    if (S.bonus) { S.bonus.x += S.bonus.vx * dt; if (S.bonus.x < -40 || S.bonus.x > W + 40) S.bonus = null; }
+    if (S.time <= S.tick && S.time > 0) { K.SFX.tick(); S.tick--; }
+    if (S.time <= 0) { S.time = 0; S.done = true; hud(); const ref = S, acc = S.shots ? Math.round(S.hits / S.shots * 100) : 0, sc = Math.max(0, S.score);
+      setTimeout(() => { if (S === ref) K.over("TIME'S UP, PARTNER", "You scored " + sc + " points: " + ref.hits + " hits from " + ref.shots + " shots (" + acc + "%), best streak " + ref.best + ".", sc, sc >= 400); }, 800); }
+  }
+  function bottle(x, base, c) { const col = BCOL[c]; R(x - 9, base - 36, 18, 36, col); R(x - 6, base - 42, 12, 6, col); R(x - 4, base - 54, 8, 13, col); R(x - 5, base - 56, 10, 4, "#f4ecdf"); R(x - 9, base - 24, 18, 11, "#f4ecdf"); R(x - 7, base - 34, 3, 9, "rgba(255,255,255,.45)"); }
+  function can(x, base, c) { R(x - 11, base - 30, 22, 30, "#cfd3da"); R(x - 11, base - 22, 22, 13, c ? "#1f5fd0" : "#d9262c"); R(x - 11, base - 30, 22, 3, "#9aa0a8"); R(x - 11, base - 3, 22, 3, "#9aa0a8"); R(x - 8, base - 27, 3, 22, "rgba(255,255,255,.4)"); }
+  function cutout(c) { const x = c.s.x, y = c.s.base - 66 * c.k, fr = c.fr, hc = fr ? "#fbf7ee" : "#1d1d22";
+    g.save(); g.beginPath(); g.rect(x - 34, c.s.base - 84, 68, 84); g.clip();
+    R(x - 3, y + 60, 6, 40, "#5a371f"); R(x - 19, y + 27, 38, 39, fr ? "#6fc3ff" : "#8a4b2b"); R(x - 12, y + 10, 24, 18, "#e8b98a"); R(x - 23, y + 7, 46, 5, hc); R(x - 12, y - 1, 24, 9, hc); R(x - 12, y + 5, 24, 2, fr ? "#63e08b" : "#d9262c");
+    R(x - 8, y + 14, 4, 4, "#1b1300"); R(x + 4, y + 14, 4, 4, "#1b1300");
+    if (fr) { R(x - 6, y + 22, 12, 2, "#7a2f3d"); R(x - 8, y + 20, 2, 2, "#7a2f3d"); R(x + 6, y + 20, 2, 2, "#7a2f3d"); star(x, y + 46, 11, "#ffd43b", 0); R(x - 27, y + 20, 8, 20, "#6fc3ff"); R(x + 19, y + 20, 8, 20, "#6fc3ff"); R(x - 27, y + 14, 8, 7, "#e8b98a"); R(x + 19, y + 14, 8, 7, "#e8b98a"); }
+    else { R(x - 12, y + 20, 24, 8, "#d9262c"); C(x, y + 46, 12, "#fbf7ee"); C(x, y + 46, 8, "#d9262c"); C(x, y + 46, 3, "#fbf7ee"); }
+    if (c.hit) { g.globalAlpha = 0.5; R(x - 26, y - 2, 52, 70, fr ? "#ff4f5e" : "#fff1b8"); g.globalAlpha = 1; }
+    g.restore(); }
+  function building(x, col, dk, sign) { R(x, 150, 250, 262, col); for (let y = 172; y < 412; y += 22) R(x, y, 250, 2, dk); R(x - 8, 106, 266, 48, dk); R(x - 8, 106, 266, 5, "rgba(0,0,0,.3)"); TX(sign, x + 125, 131, 30, "#ffd43b");
+    for (const wx of [x + 28, x + 162]) { R(wx - 7, 183, 74, 90, dk); R(wx, 190, 60, 76, "#241433"); }
+    R(x + 100, 306, 50, 106, "#241433"); R(x + 102, 336, 22, 46, dk); R(x + 126, 336, 22, 46, dk); }
+  function rangeDraw() {
+    backdrop(false); building(20, "#a5583a", "#7a3b2a", "SALOON"); building(630, "#8a6a4a", "#5e4630", "STORE");
+    for (const c of S.cuts) if (!c.s.bar) cutout(c);
+    for (const wx of [78, 212, 688, 822]) R(wx - 38, 266, 76, 8, wx < 450 ? "#5e2c20" : "#463322");
+    // the rack: a beam with swinging tin plates and two shelves
+    R(294, 100, 12, 312, "#5a371f"); R(594, 100, 12, 312, "#5a371f"); R(280, 94, 340, 16, "#7a4a24"); R(280, 106, 340, 4, "#3a2412");
+    for (const y of [282, 362]) { R(300, y, 300, 9, "#8a5a2b"); R(300, y + 9, 300, 4, "#3a2412"); }
+    for (const p of S.plates) { const q = platePos(p); g.strokeStyle = "#e8d8b0"; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x, 110); g.lineTo(q.x, q.y - 18); g.stroke();
+      const k = p.spin > 0 ? Math.abs(Math.cos(p.spin * 16)) : 1; g.save(); g.translate(q.x, q.y); g.scale(Math.max(0.12, k), 1); C(0, 0, 22, "#9aa0a8"); C(0, 0, 19, p.spin > 0 ? "#fff1b8" : "#dfe3ea"); C(0, 0, 11, "#b9bec8"); C(-6, -7, 4, "#ffffff"); g.restore(); }
+    for (const o of S.bottles) if (o.up) { g.globalAlpha = o.a; bottle(o.x, 282, o.c); g.globalAlpha = 1; }
+    for (const o of S.cans) if (o.up) { g.globalAlpha = o.a; can(o.x, 362, o.c); g.globalAlpha = 1; }
+    for (const c of S.cuts) if (c.s.bar) cutout(c);
+    for (const s of SPOTS) if (s.bar) { R(s.x - 31, 436, 62, 64, "#8a5a2b"); for (let i = -2; i < 3; i++) R(s.x + i * 12 - 1, 440, 2, 60, "#6b4421"); R(s.x - 33, 446, 66, 7, "#3a2412"); R(s.x - 33, 480, 66, 7, "#3a2412"); R(s.x - 31, 436, 62, 5, "#b07a3e"); }
+    if (S.bonus) { const b = S.bonus; star(b.x, b.y, 24, "#b8860b", t * 9); star(b.x, b.y, 19, "#ffd43b", t * 9); C(b.x, b.y, 5, "#fff1b8"); for (let i = 1; i < 4; i++) R(b.x - Math.sign(b.vx) * i * 16 - 3, b.y - 3 + (i % 2) * 6, 6, 6, "rgba(255,241,184," + (0.7 - i * 0.2) + ")"); }
+    fxDraw();
+    // counter and HUD
+    R(0, 498, W, 62, "#5a371f"); R(0, 498, W, 6, "#8a5a2b"); for (let x = 60; x < W; x += 120) R(x, 504, 2, 56, "#472a16");
+    const ang = S.reload > 0 ? (1 - S.reload / S.rmax) * PI * 2 : 0; C(50, 530, 27, "#17181c"); C(50, 530, 24, "#5b6170");
+    for (let i = 0; i < 6; i++) { const a = ang - PI / 2 + i * PI / 3; C(50 + Math.cos(a) * 14, 530 + Math.sin(a) * 14, 6, S.reload <= 0 && i < S.ammo ? "#ffd43b" : "#17181c"); } C(50, 530, 3, "#17181c");
+    R(RB.x, RB.y, RB.w, RB.h, "#000"); R(RB.x + 3, RB.y + 3, RB.w - 6, RB.h - 9, S.reload > 0 ? "#6b4421" : S.ammo === 0 ? "#ff4f5e" : "#d9262c"); TX(S.reload > 0 ? "LOADING" : "RELOAD", RB.x + RB.w / 2, RB.y + 21, 28, "#fff");
+    const m = mult(); R(8, 6, 250, 62, "rgba(11,8,20,.72)"); TX("SCORE " + S.score, 20, 37, 46, "#ffd43b", "VT323", "left"); R(W - 258, 6, 250, 62, "rgba(11,8,20,.72)"); TX(m > 1 ? "COMBO x" + m : "STREAK " + S.combo, W - 20, 37, 46, m > 1 ? "#63e08b" : "#e8d8b0", "VT323", "right");
+    const sec = Math.ceil(S.time); R(398, 6, 104, 62, "rgba(11,8,20,.72)"); TX("TIME", 450, 18, 14, "#e8d8b0", "Silkscreen"); TX(String(sec), 450, 46, 46, sec <= 10 ? "#ff4f5e" : "#fbf7ee", "VT323");
+    // the toy blaster and the sight
+    const c = cross(), gx = 450 + (c.x - 450) * 0.3, gy = 566, a = Math.atan2(c.y - gy, c.x - gx), len = 96 - S.recoil * 16;
+    g.save(); g.translate(gx, gy); g.rotate(a); R(-10, -13, len, 26, "#000"); R(-8, -10, len - 4, 20, "#27c7e6"); R(-8, -10, len - 4, 5, "#7fe6ff"); R(len - 22, -10, 14, 20, "#ff9a3c"); if (S.reload <= 0 && S.ammo > 0) R(len - 10, -6, 12, 12, "#c9a26a"); g.restore();
+    if (FX.flash > 0) { g.globalAlpha = FX.flash; star(gx + Math.cos(a) * (len + 8), gy + Math.sin(a) * (len + 8), 20, "#fff1b8", t * 20); g.globalAlpha = 1; }
+    sight(c.x, c.y, S.reload > 0 ? "#9aa0a8" : "#ff4f5e");
+  }
+  function sight(x, y, col) { g.lineWidth = 6; g.strokeStyle = "#000"; for (let i = 0; i < 2; i++) { g.beginPath(); g.arc(x, y, 16, 0, 7); g.moveTo(x - 26, y); g.lineTo(x - 8, y); g.moveTo(x + 8, y); g.lineTo(x + 26, y); g.moveTo(x, y - 26); g.lineTo(x, y - 8); g.moveTo(x, y + 8); g.lineTo(x, y + 26); g.stroke(); g.lineWidth = 3; g.strokeStyle = col; } R(x - 2, y - 2, 4, 4, "#fff"); }
+
+  /* ---------- QUICK DRAW ---------- */
+  const ME_X = 215, OP_X = 685, GY = 474, HAT_Y = GY - 272, HR = 46, NEED = 3;
+  const PAL = [{ shirt: "#27c7e6", vest: "#7a4a24", pants: "#3a4a8a", hat: "#8a5a2b", band: "#ffd43b" }, { shirt: "#ff4f5e", vest: "#2a2440", pants: "#4a3a2a", hat: "#2a2440", band: "#f4ecdf" }];
+  function startDuel() { MODE = "duel"; S = null; fxClear(); D = { mode: "duel", n: 0, sc: [0, 0], phase: "intro", t0: now(), delay: 0, mk: { x: OP_X, y: HAT_Y }, drawAt: 0, shots: [null, null], res: null, hat: [null, null], cpuMs: 0, done: false, lvl: clamp(+K.store.get("showdown.cpu", 3) || 0, 0, 10), banner: "" };
+    hud(); K.say("Best of 5 against " + OPP + ". Keep your finger off the trigger until you see DRAW!"); }
+  function nextRound() { const d = { n: D.n + 1, delay: Math.round(1500 + rnd() * 2500), mx: +(rnd() * 2 - 1).toFixed(2), my: +(rnd() * 2 - 1).toFixed(2) }; if (ON) K.send("round", d); beginRound(d); }
+  function beginRound(d) { D.n = +d.n || D.n + 1; D.delay = clamp(+d.delay || 2000, 1500, 4000); D.mk = { x: OP_X + clamp(+d.mx || 0, -1, 1) * 36, y: HAT_Y + clamp(+d.my || 0, -1, 1) * 12 }; D.phase = "ready"; D.t0 = now(); D.shots = [null, null]; D.res = null; D.hat = [null, null]; D.banner = "";
+    D.cpuMs = Math.round(640 - D.lvl * 36 + rnd() * 120 - 60); K.tone(440, 0.08, 0.12, "square"); K.say("Round " + D.n + ". Wait for DRAW, then hit the target on their hat."); }
+  function myShot(s) { if (D.shots[SEAT]) return; D.shots[SEAT] = s; if (ON) K.send("shot", { n: D.n, ms: s.ms, hit: s.hit, foul: s.foul }); judge(); }
+  // the host (or the solo game) decides each round from both shots: a foul loses, otherwise the faster hit wins
+  function judge(force) { if (!D || D.res || D.done || (ON && SEAT !== 0)) return; const a = D.shots[0], b = D.shots[1], fa = !!(a && a.foul), fb = !!(b && b.foul);
+    if (!(fa || fb || (a && b) || force)) return;
+    const va = !!(a && a.hit && !fa), vb = !!(b && b.hit && !fb), w = fa && fb ? -1 : fa ? 1 : fb ? 0 : va && vb ? (a.ms < b.ms ? 0 : b.ms < a.ms ? 1 : -1) : va ? 0 : vb ? 1 : -1, sc = D.sc.slice(); if (w >= 0) sc[w]++;
+    const r = { n: D.n, winner: w, ms: [va ? a.ms : null, vb ? b.ms : null], foul: [fa, fb], score: sc }; if (ON) K.send("result", r); applyResult(r); }
+  function knockHat(i) { const cx = i === 0 ? ME_X : OP_X, dir = i === 0 ? -1 : 1; D.hat[i] = { x: cx, y: HAT_Y, vx: dir * (150 + rnd() * 90), vy: -470, rot: 0, vr: dir * 7 }; burst(cx, HAT_Y, 16, ["#ffd43b", "#fff1b8", "#ff7ad9"], 320, 11, true); FX.shake = 10; K.noise(0.2, 0.1, 1800); K.tone(700, 0.1, 0.2, "triangle", 1500); }
+  function applyResult(r) { if (!D || !r || !Array.isArray(r.ms) || !Array.isArray(r.score)) return; const me = SEAT, op = 1 - SEAT, w = r.winner < 0 ? -1 : r.winner === me ? 0 : 1, foul = Array.isArray(r.foul) ? r.foul : [false, false];
+    D.res = { w, ms: [r.ms[me], r.ms[op]], foul: [!!foul[me], !!foul[op]] }; D.sc = [+r.score[me] || 0, +r.score[op] || 0]; D.phase = "result"; D.t0 = now();
+    if (w === 0) { if (D.res.foul[1]) { D.banner = OPP + " DREW TOO EARLY!"; K.SFX.good(); } else { D.banner = "YOU GOT 'EM, PARTNER!"; knockHat(1); setTimeout(K.SFX.good, 200); } K.say("Round " + D.n + " is yours" + (D.res.ms[0] != null ? ": " + D.res.ms[0] + " ms." : ".")); }
+    else if (w === 1) { if (D.res.foul[0]) { D.banner = "TOO EARLY! FOUL"; K.SFX.bad(); K.say("You fired before DRAW. " + OPP + " takes the round."); } else { D.banner = "THEY GOT YER HAT!"; knockHat(0); setTimeout(K.SFX.bad, 200); K.say(OPP + " was faster" + (D.res.ms[1] != null ? ": " + D.res.ms[1] + " ms." : ".")); } }
+    else { D.banner = "NOBODY SCORED. AGAIN!"; K.say("No winner that round. Go again."); }
+    if (!ON && w >= 0) { D.lvl = clamp(D.lvl + (w === 0 ? 0.5 : -0.5), 0, 10); K.store.set("showdown.cpu", D.lvl); }
+    hud();
+    if (Math.max(D.sc[0], D.sc[1]) >= NEED) { D.done = true; const ref = D, won = D.sc[0] > D.sc[1]; setTimeout(() => { if (D === ref && MODE === "duel") K.over(won ? "YOU WIN THE DUEL" : OPP + " WINS THE DUEL", "Final score " + ref.sc[0] + " : " + ref.sc[1] + (won ? ". Fastest hands in the west." : ". Dust off your hat and try again."), null, won); }, 2100); } }
+  function duelTap(p) { if (!D || D.done || D.res || D.shots[SEAT]) return; const ph = D.phase;
+    if (ph === "ready" || ph === "steady") { pop(); if (ON && SEAT !== 0) K.say("You fired before DRAW: foul."); return myShot({ ms: 0, hit: false, foul: true }); }
+    if (ph !== "draw") return; pop(); FX.flash = 1; const ms = Math.round(now() - D.drawAt);
+    if (Math.hypot(p.x - D.mk.x, p.y - D.mk.y) <= HR) { if (!ON && !D.shots[1]) D.shots[1] = { ms: D.cpuMs, hit: true, foul: false }; myShot({ ms, hit: true, foul: false }); if (D && !D.res) K.say("Hit in " + ms + " ms. Waiting for " + OPP + "..."); }
+    else { burst(p.x, p.y, 6, ["#e8d8b0", "#c9a26a"], 120, 5); floater(p.x, p.y - 12, "MISS", "#f4ecdf", 26); } }
+  function duelStep(dt) { const n = now(), el = n - D.t0;
+    for (const h of D.hat) if (h && !h.rest) { h.vy += 900 * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.rot += h.vr * dt; if (h.y > GY - 16 && h.vy > 0) { h.y = GY - 16; h.rest = true; h.rot = 0; } }
+    if (D.done) return;
+    if (!ON && K.paused()) { if (/ready|steady|draw/.test(D.phase)) D.phase = "hold"; return; }
+    if (D.phase === "hold") { D.n--; return nextRound(); }
+    if (D.phase === "intro") { if (el > 1300 && (!ON || SEAT === 0)) nextRound(); }
+    else if (D.phase === "ready") { if (el > 700) { D.phase = "steady"; K.tone(554, 0.08, 0.12, "square"); } }
+    else if (D.phase === "steady") { if (el > 1400 + D.delay) { D.phase = "draw"; D.drawAt = n; K.tone(1568, 0.2, 0.6, "triangle"); K.tone(2093, 0.12, 0.5, "sine"); K.tone(3136, 0.05, 0.4, "sine"); if (!D.shots[SEAT]) K.say("DRAW! Hit the target on their hat!"); } }
+    else if (D.phase === "draw") { const d = n - D.drawAt;
+      if (!ON) { if (!D.shots[1] && d >= D.cpuMs) { D.shots[1] = { ms: D.cpuMs, hit: true, foul: false }; judge(true); } }
+      else { if (!D.shots[SEAT] && d >= 3000) myShot({ ms: 3000, hit: false, foul: false }); if (SEAT === 0 && d >= 3800) judge(true); } }
+    else if (D.phase === "result") { if (el > 2900 && (!ON || SEAT === 0)) nextRound(); }
+  }
+  function hat(x, y, rot, p) { g.save(); g.translate(x, y); g.rotate(rot); R(-64, 10, 128, 16, "#000"); R(-38, -28, 76, 42, "#000"); R(-62, 12, 124, 12, p.hat); R(-36, -26, 72, 40, p.hat); R(-36, 2, 72, 10, p.band); R(-36, -26, 72, 5, "rgba(255,255,255,.14)"); g.restore(); }
+  function cowboy(cx, dir, p, hatOn, up, sad) { const gy = GY;
+    g.fillStyle = "rgba(0,0,0,.3)"; g.beginPath(); g.ellipse(cx, gy, 62, 9, 0, 0, 7); g.fill();
+    R(cx - 28, gy - 92, 22, 80, p.pants); R(cx + 6, gy - 92, 22, 80, p.pants); R(cx - 30 + dir * 4, gy - 16, 28, 16, "#3a2412"); R(cx + 4 + dir * 4, gy - 16, 28, 16, "#3a2412");
+    R(dir > 0 ? cx - 50 : cx + 36, gy - 186, 14, 72, p.shirt); R(dir > 0 ? cx - 50 : cx + 36, gy - 118, 14, 12, "#e8b98a");
+    R(cx - 36, gy - 192, 72, 104, p.shirt); R(cx - 36, gy - 192, 16, 104, p.vest); R(cx + 20, gy - 192, 16, 104, p.vest); R(cx - 36, gy - 100, 72, 12, "#3a2412"); R(cx - 8, gy - 102, 16, 16, "#ffd43b"); star(cx - dir * 20, gy - 166, 9, "#ffd43b", 0);
+    R(cx - 28, gy - 250, 56, 60, "#e8b98a"); R(cx - 32, gy - 198, 64, 14, "#d9262c");
+    R(cx + dir * 8 - 4, gy - 234, 8, sad ? 12 : 8, "#1b1300"); R(cx - dir * 12 - 4, gy - 234, 8, sad ? 12 : 8, "#1b1300"); R(cx + dir * 2 - 18, gy - 216, 36, 7, "#5a371f"); if (sad) C(cx + dir * 2, gy - 206, 5, "#1b1300");
+    if (hatOn) hat(cx, HAT_Y, 0, p); else { R(cx - 28, gy - 258, 56, 12, "#5a371f"); R(cx - 6, gy - 266, 12, 8, "#5a371f"); }
+    if (up) { R(dir > 0 ? cx + 20 : cx - 84, gy - 182, 64, 14, p.shirt); R(dir > 0 ? cx + 80 : cx - 92, gy - 184, 12, 16, "#e8b98a"); const bx = cx + dir * 86; R(dir > 0 ? bx : bx - 50, gy - 198, 50, 18, "#27c7e6"); R(dir > 0 ? bx + 2 : bx - 16, gy - 182, 14, 20, "#1f8fa8"); R(dir > 0 ? bx + 50 : bx - 62, gy - 196, 12, 14, "#ff9a3c"); }
+    else { R(dir > 0 ? cx + 36 : cx - 50, gy - 186, 14, 72, p.shirt); R(dir > 0 ? cx + 36 : cx - 50, gy - 118, 14, 12, "#e8b98a"); R(dir > 0 ? cx + 34 : cx - 54, gy - 104, 20, 30, "#27c7e6"); R(dir > 0 ? cx + 34 : cx - 54, gy - 78, 20, 8, "#ff9a3c"); } }
+  function duelDraw() {
+    backdrop(true); const dk = "#2a1638";
+    R(0, 214, 96, 176, dk); R(-6, 186, 110, 32, dk); R(24, 250, 30, 40, "#f7a23c"); R(804, 230, 96, 160, dk); R(796, 204, 110, 30, dk); R(840, 262, 30, 38, "#f7a23c");
+    R(441, 318, 18, 72, "#1f5c3a"); R(421, 334, 20, 10, "#1f5c3a"); R(421, 322, 10, 22, "#1f5c3a"); R(459, 346, 20, 10, "#1f5c3a"); R(469, 330, 10, 26, "#1f5c3a");
+    const tw = (t * 60) % 1100 - 100; g.save(); g.translate(tw, 420); g.rotate(t * 3); g.strokeStyle = "#c9a26a"; g.lineWidth = 3; for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(0, 0, 16, 9, i * PI / 4, 0, 7); g.stroke(); } g.restore();
+    const res = D.res, live = D.phase === "draw" || D.phase === "result";
+    cowboy(ME_X, 1, PAL[0], !D.hat[0], live || !!D.shots[SEAT], !!D.hat[0]); cowboy(OP_X, -1, PAL[1], !D.hat[1], live, !!D.hat[1]);
+    for (let i = 0; i < 2; i++) if (D.hat[i]) hat(D.hat[i].x, D.hat[i].y, D.hat[i].rot, PAL[i]);
+    if (D.phase === "draw" && !D.shots[SEAT]) { const m = D.mk, pu = 1 + Math.sin(t * 18) * 0.08; g.save(); g.translate(m.x, m.y); g.scale(pu, pu); C(0, 0, 40, "#000"); C(0, 0, 36, "#fbf7ee"); C(0, 0, 26, "#d9262c"); C(0, 0, 15, "#fbf7ee"); C(0, 0, 6, "#d9262c"); g.restore(); }
+    // scoreboard
+    R(0, 0, W, 58, "rgba(11,8,20,.6)"); TX("YOU", 26, 30, 30, "#6fe3ff", "Tiny5", "left"); TX(OPP.slice(0, 10), W - 26, 30, 30, "#ff7a86", "Tiny5", "right");
+    for (let i = 0; i < NEED; i++) { C(120 + i * 34, 30, 13, "#000"); C(120 + i * 34, 30, 10, i < D.sc[0] ? "#ffd43b" : "#3a2a66"); C(W - 240 - i * 34 + 0, 30, 13, "#000"); C(W - 240 - i * 34, 30, 10, i < D.sc[1] ? "#ffd43b" : "#3a2a66"); }
+    TX(D.n ? "ROUND " + D.n : "BEST OF 5", 450, 30, 26, "#fbf7ee", "Silkscreen");
+    const foulMe = D.shots[SEAT] && D.shots[SEAT].foul;
+    if (D.phase === "over") TX("DUEL OVER", 450, 140, 64, "#fbf7ee");
+    else if (res) { const col = res.w === 0 ? "#ffd43b" : res.w === 1 ? "#ff4f5e" : "#fbf7ee", k = Math.min(1, (now() - D.t0) / 180); g.save(); g.translate(450, 128); g.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k); R(-400, -44, 800, 88, "rgba(11,8,20,.78)"); R(-400, -44, 800, 6, col); R(-400, 38, 800, 6, col); TX(D.banner, 0, 0, D.banner.length > 19 ? 46 : 54, col); g.restore();
+      for (let i = 0; i < 2; i++) { const x = i ? OP_X : ME_X, s = res.foul[i] ? "FOUL" : res.ms[i] != null ? res.ms[i] + " ms" : res.w === i ? "" : "TOO SLOW"; if (s) { R(x - 92, GY + 16, 184, 46, "rgba(11,8,20,.78)"); TX(s, x, GY + 39, 40, res.w === i ? "#63e08b" : "#fbf7ee", "VT323"); } } }
+    else if (foulMe) TX("TOO EARLY!", 450, 130, 72, "#ff4f5e");
+    else if (D.phase === "intro" || D.phase === "hold") TX(ON && SEAT === 1 && D.phase === "intro" ? "GET SET..." : "HANDS OFF...", 450, 130, 56, "#fbf7ee");
+    else if (D.phase === "ready") TX("READY...", 450, 130, 72, "#fbf7ee");
+    else if (D.phase === "steady") TX("STEADY...", 450, 130, 72, "#ffd43b");
+    else if (D.phase === "draw") { if (D.shots[SEAT]) TX(D.shots[SEAT].hit ? D.shots[SEAT].ms + " ms!" : "TOO SLOW", 450, 130, 72, "#63e08b"); else { const k = 1 + Math.max(0, 1 - (now() - D.drawAt) / 160) * 0.5; g.save(); g.translate(450, 130); g.scale(k, k); TX("DRAW!", 0, 0, 120, "#ff4f5e"); g.restore(); } }
+    fxDraw(); if (!res) sight(aim.x, aim.y, "#6fe3ff");
+  }
+
+  /* ---------- menu ---------- */
+  const B1 = { x: 100, y: 196, w: 330, h: 236 }, B2 = { x: 470, y: 196, w: 330, h: 236 };
+  function startMenu(keepMsg) { MODE = "menu"; S = null; D = null; fxClear(); hud(); if (!keepMsg) K.say("Pick a game: tap TARGET RANGE or QUICK DRAW."); }
+  function menuDraw() { backdrop(false); TX("SHOWDOWN", 450, 78, 96, "#ffd43b"); TX("PICK YOUR GAME, PARTNER", 450, 150, 30, "#fbf7ee", "Silkscreen");
+    for (const [b, title, s1, s2, k] of [[B1, "TARGET RANGE", "60 seconds, solo", "counts for the leaderboard", 0], [B2, "QUICK DRAW", "best of 5 duel vs the CPU", "knock their hat off first", 1]]) { const hot = inRect(aim, b);
+      R(b.x - 4, b.y - 4, b.w + 8, b.h + 12, "#000"); R(b.x, b.y, b.w, b.h, hot ? "#a5683a" : "#8a5a2b"); R(b.x, b.y, b.w, 8, "#b07a3e"); for (let y = b.y + 60; y < b.y + b.h; y += 58) R(b.x, y, b.w, 3, "#6b4421"); for (const [nx, ny] of [[12, 16], [b.w - 18, 16], [12, b.h - 16], [b.w - 18, b.h - 16]]) R(b.x + nx, b.y + ny, 6, 6, "#3a2412");
+      const cx = b.x + b.w / 2; TX(title, cx, b.y + 40, 44, "#ffd43b");
+      if (!k) { bottle(cx - 60, b.y + 150, 0); bottle(cx - 30, b.y + 150, 2); can(cx + 8, b.y + 150, 0); C(cx + 62, b.y + 122, 24, "#9aa0a8"); C(cx + 62, b.y + 122, 20, "#dfe3ea"); C(cx + 62, b.y + 122, 11, "#b9bec8"); R(cx - 90, b.y + 150, 180, 8, "#3a2412"); }
+      else { g.save(); g.translate(cx - 70, b.y + 126); g.scale(0.62, 0.62); hat(0, 0, -0.12, PAL[0]); g.restore(); g.save(); g.translate(cx + 70, b.y + 126); g.scale(0.62, 0.62); hat(0, 0, 0.12, PAL[1]); g.restore(); TX("VS", cx, b.y + 126, 40, "#fbf7ee"); }
+      TX(s1, cx, b.y + 186, 28, "#fbf7ee", "VT323"); TX(s2, cx, b.y + 212, 24, "#ffe08a", "VT323"); }
+    TX("To duel a friend, reload this page and press PLAY A FRIEND ONLINE.", 450, 478, 24, "#fbf7ee", "VT323");
+    if (innerHeight > innerWidth * 1.2) TX("TIP: TURN YOUR PHONE SIDEWAYS FOR A BIGGER PICTURE", 450, 520, 18, "#ffd43b", "Silkscreen"); }
+  function menuTap(p) { if (inRect(p, B1)) { K.SFX.good(); startRange(); } else if (inRect(p, B2)) { K.SFX.good(); ON = false; SEAT = 0; OPP = "CPU"; startDuel(); } }
+
+  /* ---------- input and the loop ---------- */
+  cv.addEventListener("pointermove", (e) => { aim = map(e); });
+  cv.addEventListener("pointerdown", (e) => { K.audio(); const p = map(e); aim = p; if (K.paused()) return;
+    if (MODE === "menu") menuTap(p); else if (MODE === "range" && S) { if (inRect(p, RB)) reload(); else { const c = cross(); shoot(c.x, c.y); } } else if (MODE === "duel" && D) duelTap(p); });
+  addEventListener("keydown", (e) => { if (K.paused() || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return; const k = e.key.toLowerCase(); if (MODE === "range" && k === "r") reload(); else if (MODE === "menu" && k === "1") menuTap({ x: B1.x + 9, y: B1.y + 9 }); else if (MODE === "menu" && k === "2") menuTap({ x: B2.x + 9, y: B2.y + 9 }); });
+  function draw() { g.save(); if (FX.shake > 0) g.translate((rnd() - 0.5) * FX.shake, (rnd() - 0.5) * FX.shake); if (MODE === "range" && S) rangeDraw(); else if (MODE === "duel" && D) duelDraw(); else menuDraw(); g.restore(); }
+  function loop(ts) { const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; const pz = K.paused(); if (!pz) { t += dt; fxStep(dt); }
+    if (MODE === "range" && S && !S.done && !pz) rangeStep(dt); if (MODE === "duel" && D) duelStep(dt);
+    draw(); requestAnimationFrame(loop); }
+  K.page({ game: "showdown", title: "SHOWDOWN", sub: "A cartoon western shooting gallery with toy cork blasters: a 60-second target range, and quick-draw duels against the CPU or a friend online.", onStart: () => { ON = false; SEAT = 0; OPP = "CPU"; startMenu(); },
+    onNet: (seat, name) => { ON = true; SEAT = seat; OPP = String(name || "FRIEND").toUpperCase(); startDuel(); },
+    onNetEnd: () => { ON = false; if (D) { D.done = true; D.phase = "over"; } setTimeout(() => { if (!ON && MODE === "duel" && D && D.phase === "over" && !K.paused()) startMenu(true); }, 2600); },
+    onMsg: (ty, d) => { if (!D || !ON || !d || MODE !== "duel") return;
+      if (ty === "round" && SEAT === 1) beginRound(d);
+      else if (ty === "shot" && SEAT === 0 && d.n === D.n && !D.res && !D.shots[1]) { const ms = Math.round(clamp(+d.ms || 0, 0, 3000)), foul = !!d.foul; D.shots[1] = { ms, hit: !!d.hit && !foul && ms >= 60, foul }; judge(); }
+      else if (ty === "result" && SEAT === 1 && d.n === D.n && !D.res) applyResult(d); },
+    how: ["After PLAY, pick TARGET RANGE or QUICK DRAW. PLAY A FRIEND ONLINE starts a quick-draw duel with someone in your party.",
+      "TARGET RANGE: point with the mouse or tap with your finger to fire your cork blaster. You have 60 seconds.",
+      "Bottles 10, cans 15, swinging plates 25, pop-up outlaws in black hats 30, the flying gold star 100.",
+      "Do not shoot the friendly cut-outs in white hats: they cost 50 points and your streak.",
+      "Every 3 hits in a row raises your combo multiplier, up to x5. A miss resets it.",
+      "Six corks, then the blaster reloads by itself. Press R or the RELOAD button to top up early.",
+      "QUICK DRAW: wait for the bell and DRAW!, then hit the target on the other cowboy's hat first. Firing early is a foul. First to 3 rounds wins."] });
+  window.__game = { state: () => (MODE === "duel" ? D : MODE === "range" ? S : { mode: MODE }), mode: () => MODE, start: () => startMenu(), range: startRange, duel: () => { ON = false; SEAT = 0; OPP = "CPU"; startDuel(); }, targets, shoot, reload, tap: duelTap, marker: () => (D ? D.mk : null), menu: { range: B1, duel: B2 } };
+  requestAnimationFrame(loop);
+})();
+</script>
+<script src="../zero.js"></script>
+<script src="../mp.js"></script>
+</body>
+</html>

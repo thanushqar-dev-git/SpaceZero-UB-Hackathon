@@ -12,12 +12,13 @@
     { id: "bowl", name: "BOWLING", sub: "ten frames, real pin physics", x: 196, y: 236, w: 152, h: 32, href: "bowling.html" },
     { id: "check", name: "CHECKERS", sub: "against an adaptive CPU", x: 30, y: 184, w: 92, h: 70, href: "checkers.html" },
     { id: "chess", name: "CHESS", sub: "the full game, vs the CPU or a friend", x: 16, y: 110, w: 58, h: 66, href: "chess.html" },
+    { id: "showdown", name: "SHOWDOWN", sub: "target range and quick-draw duels", x: 298, y: 64, w: 70, h: 80, href: "showdown.html" },
     { id: "exit", name: "EXIT", sub: "back to the station", x: 424, y: 60, w: 48, h: 94, href: "../index.html#lounge" },
   ];
   let hover = null, going = null, t = 0, last = 0;
   // you: the station astronaut walks in through the door and over to whatever you pick
   const A = { x: 448, y: 158, tx: 400, ty: 236, dir: -1, moving: true, then: null };
-  const foot = (o) => ({ x: Math.max(20, Math.min(460, o.x + o.w / 2 + (o.id === "pool" ? -92 : o.id === "air" ? -66 : o.id === "bowl" ? -88 : 0))), y: o.y + o.h < 150 ? 160 : Math.min(262, Math.max(160, o.id === "pool" || o.id === "air" ? o.y + o.h - 14 : o.id === "bowl" ? o.y + 20 : o.y + o.h + 6)) });
+  const foot = (o) => ({ x: Math.max(20, Math.min(460, o.x + o.w / 2 + (o.id === "pool" ? -92 : o.id === "air" ? -66 : o.id === "bowl" ? -88 : o.id === "showdown" ? -14 : 0))), y: o.y + o.h < 150 ? 160 : Math.min(262, Math.max(160, o.id === "pool" || o.id === "air" ? o.y + o.h - 14 : o.id === "bowl" ? o.y + 20 : o.y + o.h + 6)) });
   function astronaut() {
     const x = Math.round(A.x), y = Math.round(A.y), st = A.moving ? Math.sin(t * 16) : 0, bob = A.moving ? Math.abs(Math.sin(t * 16)) * 1.5 : Math.sin(t * 2) * 0.6;
     g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(x, y, 9, 2.5, 0, 0, 7); g.fill();
@@ -43,6 +44,17 @@
     // plant and wall lights
     R(160, 122, 12, 20, "#7a4a24"); for (const [dx, dy] of [[-8, -16], [0, -24], [8, -14], [-3, -10], [5, -20]]) C(166 + dx, 122 + dy, 6, "#2ea84a");
     for (const x of [78, 320]) { R(x, 28, 6, 10, "#ffd43b"); g.fillStyle = "rgba(255,212,59,.10)"; g.beginPath(); g.arc(x + 3, 33, 22, 0, 7); g.fill(); }
+    // showdown: a little western shooting-gallery booth against the back wall
+    g.save(); g.translate(-6, 0);
+    g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(339, 146, 40, 4, 0, 0, 7); g.fill();
+    R(306, 78, 66, 44, "#2a1a12"); R(304, 76, 4, 68, "#7a4a24"); R(370, 76, 4, 68, "#7a4a24"); R(308, 100, 62, 3, "#c9a26a");
+    for (const [i, c] of [[0, "#2ea84a"], [1, "#b5651d"], [2, "#27c7e6"], [3, "#8a4bd6"]]) { R(312 + i * 9, 91, 5, 9, c); R(313.5 + i * 9, 86, 2, 5, c); }
+    R(311, 110, 6, 8, "#cfd3da"); R(311, 112, 6, 3, "#d9262c"); R(320, 110, 6, 8, "#cfd3da"); R(320, 112, 6, 3, "#1f5fd0"); R(329, 110, 6, 8, "#cfd3da"); R(329, 112, 6, 3, "#d9262c");
+    const sw = Math.sin(t * 2.4) * 4; g.strokeStyle = "#e8d8b0"; g.lineWidth = 1; g.beginPath(); g.moveTo(358, 78); g.lineTo(358 + sw, 88); g.stroke(); C(358 + sw, 92, 6, "#fbf7ee"); C(358 + sw, 92, 4, "#d9262c"); C(358 + sw, 92, 1.5, "#fbf7ee");
+    R(304, 122, 70, 22, "#7a4a24"); R(302, 119, 74, 4, "#c9a26a"); for (let x = 316; x < 372; x += 12) R(x, 123, 1, 21, "#5a371f"); g.fillStyle = "#ffd43b"; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? 2.6 : 6; g.lineTo(322 + Math.cos(a) * q, 133 + Math.sin(a) * q); } g.fill();
+    R(342, 115, 24, 4, "#8a5a2b"); R(347, 107, 14, 9, "#8a5a2b"); R(347, 113, 14, 2, "#ffd43b");
+    for (let i = 0; i < 10; i++) { const c = i % 2 ? "#f4ecdf" : "#d9262c"; R(301 + i * 7.6, 64, 7.6, 12, c); C(304.8 + i * 7.6, 76, 3.8, c); } R(301, 62, 76, 3, "#0b0814");
+    g.restore();
     // dartboard
     C(121, 79, 26, "#0b0814"); C(121, 79, 23, "#1a8a3a"); C(121, 79, 21, "#efe6cf"); for (let i = 0; i < 20; i += 2) { g.fillStyle = "#1d1d22"; g.beginPath(); g.moveTo(121, 79); g.arc(121, 79, 21, i * Math.PI / 10, (i + 1) * Math.PI / 10); g.fill(); } g.strokeStyle = "#d9262c"; g.lineWidth = 2; g.beginPath(); g.arc(121, 79, 13, 0, 7); g.stroke(); C(121, 79, 4, "#1a8a3a"); C(121, 79, 2, "#d9262c");
     R(130, 70, 9, 2, "#27c7e6"); R(138, 69, 3, 4, "#ffd43b"); R(112, 86, 8, 2, "#ff4f5e"); R(110, 85, 3, 4, "#ffd43b");
