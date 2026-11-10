@@ -251,7 +251,7 @@ body.driving header,body.driving .sheet,body.driving .dock,body.driving .status,
   <ul class="plist" id="plist"><li class="empty">The parts will be listed here.</li></ul>
 </aside>
 
-<div class="emptyHint" id="emptyHint"><button type="button" class="bh" id="buildHere">BUILD HERE</button><span class="bhSub">Type anything. Gemini designs it, you 3D print it, then you drive it.</span><small>a red sports car · a Falcon 9 · a robot arm holding a katana</small><i class="bhArrow" aria-hidden="true">&#9660;</i></div>
+<div class="emptyHint" id="emptyHint"><button type="button" class="bh" id="buildHere">BUILD HERE</button><span class="bhSub">Type anything. The Garage brain designs it, you 3D print it, then you drive it.</span><small>a red sports car · a Falcon 9 · a robot arm holding a katana</small><i class="bhArrow" aria-hidden="true">&#9660;</i></div>
 <div class="status" id="status"><b id="stTitle">DESIGNING</b><pre id="stLog"></pre></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -271,6 +271,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { STLExporter } from "three/addons/exporters/STLExporter.js";
 import { LIBRARY, findInLibrary } from "./parts.js";
 import { makeFromTemplate, pickTemplate, kindOf } from "./generators.js";
+import { design, nearest, buildSpec } from "./brain.js";
 
 const $ = (id) => document.getElementById(id);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -576,8 +577,8 @@ let camTween = null;
 const fmt = (v) => (v >= 1000 ? (v / 1000).toFixed(2) + " m" : Math.round(v) + "");
 function showSheet(spec, source, size) {
   $("pName").textContent = spec.name; $("pDesc").textContent = spec.description || "";
-  const src = $("src"); src.className = "src " + (source === "gemini" ? "gem" : source === "library" ? "lib" : "off");
-  src.textContent = source === "gemini" ? "DESIGNED BY GEMINI" : source === "library" ? "PARTS LIBRARY" : source === "template" ? "GARAGE TEMPLATE" : "OFFLINE COPY";
+  const src = $("src"); src.className = "src " + (source === "gemini" || source === "claude" || source === "brain" ? "gem" : source === "library" ? "lib" : "off");
+  src.textContent = source === "brain" ? "GARAGE BRAIN" : source === "claude" ? "DESIGNED BY CLAUDE" : source === "gemini" ? "DESIGNED BY GEMINI" : source === "library" ? "PARTS LIBRARY" : source === "template" ? "GARAGE TEMPLATE" : "OFFLINE COPY";
   $("sSize").textContent = Math.round(size.x) + " × " + Math.round(size.y) + " × " + Math.round(size.z);
   let grams = 0; spec.parts.forEach((p) => { const m = MATS[p.material] || MATS[spec.material] || MATS.aluminum; grams += volumeOf(p) / 1000 * m.density; });
   if (spec.massKg > 0) grams = spec.massKg * 1000; // templates know a realistic mass (solid shapes would overestimate hollow bodies)
@@ -597,7 +598,7 @@ function showSheet(spec, source, size) {
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-/* ---------- build flow: ask Gemini, fall back to the library ---------- */
+/* ---------- build flow: the Garage brain designs it right here; only things it has no design for go to the server AI ---------- */
 let busy = false;
 // TEST DRIVE: take what's on the bench out into a desert, forest, plains or the Moon
 document.getElementById("driveBtn").addEventListener("click", async () => {
@@ -616,30 +617,36 @@ function statusLog(lines, title) { $("stTitle").textContent = title || "DESIGNIN
 async function build(prompt) {
   prompt = String(prompt || "").trim(); if (!prompt || busy) return;
   busy = true; $("go").disabled = true; $("prompt").value = prompt;
-  const steps = ["> request: " + prompt.slice(0, 48), "> gemini is drafting the part...", "> sizing every piece in mm...", "> second pass: checking for mistakes...", "> fixing floating parts and angles...", "> assembling on the bench..."];
-  let si = 1; statusLog(steps.slice(0, 1)); const tick = setInterval(() => { if (si < steps.length) statusLog(steps.slice(0, ++si)); }, 1700);
   if (model) { explodeWant = 0; }
-  let spec = null, source = "gemini", reviewed = false;
-  const lib = findInLibrary(prompt);
-  try {
-    const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 70000);
-    const r = await fetch("/api/part", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }), signal: ctrl.signal });
-    clearTimeout(to);
-    const d = await r.json().catch(() => ({}));
-    if (r.status === 429) toast("Too many builds in a minute. Using the parts library.");
-    if (d && d.template) { spec = makeFromTemplate(d.template, d.params, d); reviewed = true; if (Array.isArray(d.extras) && d.extras.length) spec.attachments = d.extras.map((e) => ({ spec: makeFromTemplate(e.template, e.params, {}), place: e.place })).filter((a) => a.spec); if (d.notice) toast(d.notice); if (d.source === "template") source = "template"; }
-    else if (d && d.part && Array.isArray(d.part.parts)) { spec = d.part; reviewed = !!d.reviewed; }
-  } catch (e) { /* offline or slow */ }
-  if (!spec && pickTemplate(prompt)) { spec = makeFromTemplate(pickTemplate(prompt), {}); source = "template"; toast("Gemini is busy, so the Garage built it from its own template."); }
-  if (!spec && lib) { spec = JSON.parse(JSON.stringify(lib)); source = "library"; }
-  if (!spec) { spec = JSON.parse(JSON.stringify(LIBRARY[Math.floor(Math.random() * LIBRARY.length)])); source = "offline"; toast("Gemini is offline right now, so here's a part from the library instead."); }
+  let spec = null, source = "brain", reviewed = false, tick = 0, d = null;
+  try { d = design(prompt); spec = buildSpec(d); } catch (e) { spec = null; }
+  if (spec) { // designed on the spot, no outside AI
+    source = d.source === "template" ? "template" : "brain"; if (d.notice) toast(d.notice);
+    statusLog(["> request: " + prompt.slice(0, 48), "> garage brain: reading the request...", "> sizing every piece in mm...", "> assembling on the bench..."]); await new Promise((r) => setTimeout(r, reduced ? 0 : 420));
+  } else {
+    const steps = ["> request: " + prompt.slice(0, 48), "> the brain has no design for this yet...", "> asking the design AI to draft it...", "> sizing every piece in mm...", "> second pass: checking for mistakes...", "> assembling on the bench..."];
+    let si = 1; statusLog(steps.slice(0, 1)); tick = setInterval(() => { if (si < steps.length) statusLog(steps.slice(0, ++si)); }, 1700);
+    try {
+      const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 70000);
+      const r = await fetch("/api/part", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }), signal: ctrl.signal });
+      clearTimeout(to);
+      const a = await r.json().catch(() => ({}));
+      if (a && a.template) { spec = buildSpec(a); reviewed = true; source = a.source || "template"; if (a.notice) toast(a.notice); }
+      else if (a && a.part && Array.isArray(a.part.parts)) { spec = a.part; reviewed = !!a.reviewed; source = a.source || "gemini"; }
+    } catch (e) { /* offline or slow */ }
+    const lib = spec ? null : findInLibrary(prompt);
+    if (!spec && lib) { spec = JSON.parse(JSON.stringify(lib)); source = "library"; }
+    if (!spec) { const n = nearest(prompt); spec = buildSpec(n); if (spec) { source = "brain"; toast("No design for that yet. Closest thing in the Garage: " + spec.name + "."); } }
+    if (!spec) { clearInterval(tick); $("status").classList.remove("on"); busy = false; $("go").disabled = false; toast("The Garage has no design for \"" + prompt.slice(0, 30) + "\" yet. Try a vehicle, a machine part, a house, a UFO or a castle."); return; }
+  }
   clearInterval(tick); $("status").classList.remove("on");
   spec.assemblyRotation = spec.assemblyRotation || [0, 0, 0]; spec.parts.forEach((p) => { p.position = p.position || [0, 0, 0]; p.rotation = p.rotation || [0, 0, 0]; });
   SPEC = spec; explode = explodeWant = 0; $("tExplode").setAttribute("aria-pressed", "false");
   const { size, center } = buildModel(spec); showSheet(spec, source, size); frame(spec, size, center);
   buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
   try { window.SSZ_MEM && SSZ_MEM.log("garage", "build", { name: spec.name }, "built a " + spec.name + " in the Garage (asked for \"" + prompt.slice(0, 40) + "\")"); } catch (e) {}
-  if (source === "gemini") toast((reviewed ? "Designed and double-checked by Gemini: " : "Designed by Gemini: ") + spec.name, true);
+  if (source === "gemini" || source === "claude") toast((reviewed ? "Designed and double-checked by " : "Designed by ") + (source === "claude" ? "Claude: " : "Gemini: ") + spec.name, true);
+  else if (source === "brain" && !$("toast").classList.contains("on")) toast("Designed by the Garage brain: " + spec.name, true);
   busy = false; $("go").disabled = false;
   try { const u = new URL(location.href); if (u.searchParams.has("part")) { u.searchParams.delete("part"); history.replaceState(null, "", u); } } catch (e) {}
 }

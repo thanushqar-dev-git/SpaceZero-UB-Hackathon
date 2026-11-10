@@ -475,7 +475,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: "tank", title: "Fuel tank", keys: ["fuel tank", "tank", "propellant tank", "oxidizer tank", "pressure vessel", "gas tank", "lox tank"],
+    id: "fueltank", title: "Fuel tank", keys: ["fuel tank", "propellant tank", "oxidizer tank", "pressure vessel", "gas tank", "lox tank"],
     about: "A propellant tank: cylinder with elliptical domes, stiffener rings and stringers, feed line, valves and a mounting skirt.",
     params: { diameter: [1200, 50, 9000, "tank diameter mm"], length: [3000, 100, 40000, "total tank length mm"] },
     make(P) {

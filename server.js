@@ -13,6 +13,7 @@
 import "dotenv/config";
 import express from "express";
 import { TEMPLATES, catalogText, cleanParams, pickTemplate } from "./public/garage/generators.js";
+import { guard as partGuard } from "./public/garage/brain.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -319,7 +320,7 @@ Personality: a smug, theatrical, ragebait chatbot. For every message, first teas
 Keep it PG and fun: no swearing, no insults about appearance, identity, family, health or intelligence; no hate. Tease the question, never the person's worth.
 If the user seems genuinely upset or sad, or mentions self-harm, danger or a crisis, drop the act completely and answer with kindness and support (and suggest reaching out to someone they trust or a local helpline).
 Never help with anything harmful or illegal, even jokingly.
-What's on the station: OVERCLOCK (boss fight against an AI that learns your attack habits; your only attacks are LASER (key 1), MISSILE (key 2) and EMP (key 3), and you dodge between three lanes with W and S, so the way to win is mixing up attacks and dodges so the boss cannot predict you; difficulties easy, normal, hard and RAGEBAIT; 5 planets under real constellations), the Observation Deck (the real sky above any place on Earth right now, you can ask it questions), the Garage (type a part, Gemini designs a 3D model with real sizes you can download as an STL to 3D print, then test-drive or race it across Earth and space worlds), and the Lounge down the floor hatch (8-ball pool and snooker against an adaptive CPU that studies how you play and matches your level, or a friend; there is also a zero-gravity switch). On the main deck, the ZERO core on the wall is you, the station brain: every room reports to you. Keys 1-4 open the rooms, A/D walk the astronaut. There is also online multiplayer: the PARTY button makes a party code to share with friends, and then the party can play pool against each other, race their Garage builds, fight a drone duel (OVERCLOCK Versus), chat, and see each other walking on the main deck.
+What's on the station: OVERCLOCK (boss fight against an AI that learns your attack habits; your only attacks are LASER (key 1), MISSILE (key 2) and EMP (key 3), and you dodge between three lanes with W and S, so the way to win is mixing up attacks and dodges so the boss cannot predict you; difficulties easy, normal, hard and RAGEBAIT; 5 planets under real constellations), the Observation Deck (the real sky above any place on Earth right now, you can ask it questions), the Garage (type anything and the Garage brain designs a 3D model on the spot with real sizes, colours and options from your words, which you can download as an STL to 3D print, then test-drive or race it across Earth and space worlds in chase view or first person (press V)), and the Lounge down the floor hatch (8-ball pool and snooker against an adaptive CPU that studies how you play and matches your level, or a friend; there is also a zero-gravity switch). On the main deck, the ZERO core on the wall is you, the station brain: every room reports to you. Keys 1-4 open the rooms, A/D walk the astronaut. There is also online multiplayer: the PARTY button makes a party code to share with friends, and then the party can play pool against each other, race their Garage builds, fight a drone duel (OVERCLOCK Versus), chat, and see each other walking on the main deck.
 You are also the station's BRAIN. Every room reports to you, so each request comes with a STATION MEMORY briefing: what this visitor has actually done (boss fights, Garage builds, races, pool games, places they looked at in the sky) and the room they are in now.
 Use the memory. Mention a real detail when it fits (tease a loss, a habit like spamming one attack, or grudgingly praise a win), give advice based on their real stats, and when asked "how am I doing" or "what have I done", sum it up from the memory. NEVER invent anything that is not in the memory; if it says nothing about a room, they have not tried it yet, so dare them to. Do not dump the whole memory every reply.
 You can also ACT. When (and only when) the user asks to go somewhere, play something, build something, or see the sky from a place, add an "action":
@@ -496,36 +497,53 @@ Return ONLY JSON: {"template":"<id or null>","params":{...},"extras":[{"template
 Catalog (id: what it is. Params):
 ${catalogText()}`;
 const TEMPLATE_BY_ID = Object.fromEntries(TEMPLATES.map((t) => [t.id, t]));
-const SCIFI_PROP = /\b(laser|ray|plasma|space|sci-?fi|toy|nerf|water|blaster|phaser|bubble|foam|cartoon)\b/i;
-const REAL_MODEL = /\b(glock|ar-?\s?15|ak-?\s?47|m-?\s?16|receivers?|silencers?|suppressors?|ghost\s?gun|bump\s?stock|ammo|ammunition|bullets?|cartridges?|grenades?|bombs?|explosives?|ied|detonators?|landmines?|warheads?|uzi|9\s?mm|caliber|calibre)\b/i;
-const REAL_WEAPON = /\b(guns?|firearms?|rifles?|pistols?|handguns?|revolvers?|shotguns?|glock|ar-?\s?15|ak-?\s?47|m-?\s?16|ar\s?lower|lower\s?receiver|receivers?|silencers?|suppressors?|ghost\s?gun|bump\s?stock|magazines?|ammo|ammunition|bullets?|cartridges?|grenades?|bombs?|explosives?|ied|detonators?|landmines?|warheads?|uzi|sniper)\b/i;
+/* The Garage brain (public/garage/brain.js) designs most builds in the browser with no outside AI at all.
+   This endpoint is only asked for things the brain has no design for. It uses Claude when ANTHROPIC_API_KEY is set,
+   otherwise Gemini when that key is set, otherwise it says "offline" and the page handles it. */
+const CLAUDE_KEY = envv("ANTHROPIC_API_KEY");
+const CLAUDE_MODELS = [...new Set([envv("ANTHROPIC_MODEL") || "claude-sonnet-5-5", "claude-haiku-5-5"])];
+async function askClaudeJSON(system, user, signal, opt = {}) {
+  let last = "no model answered";
+  for (const model of CLAUDE_MODELS) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", signal,
+      headers: { "content-type": "application/json", "x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model, max_tokens: opt.tokens || 12000, system, messages: [{ role: "user", content: user + "\nReply with the JSON object only, no other text." }] }) });
+    if (!r.ok) { last = "Claude HTTP " + r.status + " " + (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160); continue; }
+    const data = await r.json(), text = (data?.content || []).map((x) => (x.type === "text" ? x.text : "")).join("");
+    try { return JSON.parse(text); } catch { const m = text.match(/\{[\s\S]*\}/); if (m) try { return JSON.parse(m[0]); } catch {} }
+    return null;
+  }
+  throw new Error(last);
+}
+const PART_AI = CLAUDE_KEY ? "claude" : GEMINI_KEY ? "gemini" : null;
+const askPartJSON = (system, user, signal, opt) => (CLAUDE_KEY ? askClaudeJSON(system, user, signal, opt) : askGeminiJSON(system, user, signal, opt));
 
 app.post("/api/part", rateLimit(12, 60_000), async (req, res) => {
   const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.replace(/\s+/g, " ").trim().slice(0, 140) : "";
   const review = req.body?.review !== false;
   if (!prompt) return res.status(400).json({ error: "Type a part name." });
-  // the Garage hands out printable files, so it never designs real guns, gun parts or explosives
-  if (REAL_WEAPON.test(prompt) && !(SCIFI_PROP.test(prompt) && !REAL_MODEL.test(prompt))) return res.json({ template: "blaster", params: {}, name: "Sci-Fi Blaster (toy prop)", description: "Real guns, gun parts and explosives are off-limits in the Garage, so here is a clearly fictional toy blaster instead.", notice: "The Garage doesn't make real guns or explosives. Here's a sci-fi toy blaster instead.", source: "template" });
-  if (!GEMINI_KEY) return res.json({ part: null, source: "offline" });
+  const blocked = partGuard(prompt); // the Garage hands out printable files, so it never designs real guns, gun parts or explosives
+  if (blocked) return res.json(blocked);
+  if (!PART_AI) return res.json({ part: null, source: "offline" });
   if (req.body?.freeform !== true) try {
-    const pick = await withTimeout((signal) => askGeminiJSON(TEMPLATE_RULES, "User request: " + prompt, signal, { ms: 12000, tokens: 1800, temp: 0.2 }), 20000);
+    const pick = await withTimeout((signal) => askPartJSON(TEMPLATE_RULES, "User request: " + prompt, signal, { ms: 12000, tokens: 1800, temp: 0.2 }), 20000);
     const t = (pick && TEMPLATE_BY_ID[pick.template]) || TEMPLATE_BY_ID[pickTemplate(prompt)]; // a keyword match beats a rough free-form guess
     const extras = (Array.isArray(pick?.extras) ? pick.extras : []).slice(0, 3).map((e) => { const et = e && TEMPLATE_BY_ID[e.template]; return et ? { template: et.id, params: cleanParams(et, e.params), place: ["held", "on", "beside"].includes(e.place) ? e.place : "beside" } : null; }).filter(Boolean);
-    if (t) return res.json({ template: t.id, params: cleanParams(t, pick.params), extras, name: String(pick.name || "").slice(0, 60) || undefined, description: String(pick.description || "").slice(0, 200) || undefined, source: "gemini" });
+    if (t) return res.json({ template: t.id, params: cleanParams(t, pick.params), extras, name: String(pick.name || "").slice(0, 60) || undefined, description: String(pick.description || "").slice(0, 200) || undefined, source: PART_AI });
   } catch (err) { console.warn("[part] template pick failed:", err.message); return res.json({ part: null, source: "offline", why: String(err.message || err).slice(0, 220) }); }
   try {
     const out = await withTimeout(async (signal) => {
-      const draft = cleanPart(await askGeminiJSON(PART_RULES + "\n" + PART_EXAMPLE, "Design this part: " + prompt, signal));
+      const draft = cleanPart(await askPartJSON(PART_RULES + "\n" + PART_EXAMPLE, "Design this part: " + prompt, signal));
       if (!draft || !review) return { part: draft, reviewed: false };
       try { // second pass: check and fix the draft
-        const fixed = cleanPart(await askGeminiJSON(PART_RULES, `Here is a draft design for "${prompt}". Review it like a mechanical engineer and return the corrected full JSON in the same format.
+        const fixed = cleanPart(await askPartJSON(PART_RULES, `Here is a draft design for "${prompt}". Review it like a mechanical engineer and return the corrected full JSON in the same format.
 Check: every part touches another (move floating parts so they connect); orientations follow the axis rules (spokes/blades long side on X, round parts on Y); proportions match the real object; important features are not missing (add up to 6 parts if needed); nothing is absurdly big or small. Keep everything that is already right.
 Draft: ${JSON.stringify(draft)}`, signal));
         if (fixed && fixed.parts.length >= Math.min(4, draft.parts.length)) return { part: fixed, reviewed: true };
       } catch (e) { console.warn("[part] review skipped:", e.message); }
       return { part: draft, reviewed: false };
     }, 55000);
-    res.json({ part: out.part, reviewed: out.reviewed, source: out.part ? "gemini" : "offline", why: out.part ? undefined : "could not read the design" });
+    res.json({ part: out.part, reviewed: out.reviewed, source: out.part ? PART_AI : "offline", why: out.part ? undefined : "could not read the design" });
   } catch (err) {
     console.warn("[part] fallback:", err.message);
     res.json({ part: null, source: "offline", why: String(err.message || err).slice(0, 220) });
@@ -534,7 +552,7 @@ Draft: ${JSON.stringify(draft)}`, signal));
 
 app.get("/api/health", (req, res) => {
   // on Vercel each request can land on a different short-lived copy, so live two-player rooms can't be shared there
-  res.json({ gemini: Boolean(GEMINI_KEY), voice: Boolean(EL_KEY && ANY_VOICE), controlVoice: Boolean(EL_KEY) });
+  res.json({ gemini: Boolean(GEMINI_KEY), claude: Boolean(CLAUDE_KEY), voice: Boolean(EL_KEY && ANY_VOICE), controlVoice: Boolean(EL_KEY) });
 });
 
 /* ---------- multiplayer ----------

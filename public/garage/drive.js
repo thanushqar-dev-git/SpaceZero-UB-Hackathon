@@ -533,13 +533,14 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   }
 
   /* ---------- state and controls ---------- */
-  const st = { x: 0, z: 0, y: 0, vy: 0, h: 0, v: 0, roll: 0, pitch: 0, air: false, spin: 0, camYaw: 0, camDist: 1, t: 0 };
+  const st = { x: 0, z: 0, y: 0, vy: 0, h: 0, v: 0, roll: 0, pitch: 0, air: false, spin: 0, camYaw: 0, camDist: 1, t: 0, fp: false };
+  try { st.fp = localStorage.getItem("ssz.garage.view") === "fp"; } catch (e) {}
   function reset() {
     if (track && race.phase === "run") { const P = track.pts[race.pIdx], p = pathAt(P.s); st.x = p.x; st.z = p.z; st.h = Math.atan2(-p.tz, p.tx); st.y = AIR ? p.y : groundY(p.x, p.z); st.v = kind === "plane" ? 40000 : 0; st.vy = 0; camSnap = true; return; }
     st.x = 0; st.z = 0; st.h = 0; st.v = 0; st.vy = 0; st.y = groundY(0, 0); st.air = false; camSnap = true; }
   const groundY = (x, z) => (kind === "water" ? 0 : H(x, z));
   const keys = new Set();
-  const down = (e) => { if (e.target && e.target.tagName === "INPUT") return; if (e.code === "Escape") { exit(); return; } keys.add(e.code); if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); if (e.code === "KeyR") reset(); if (e.code === "KeyH" && snd) snd.horn(); if (e.code === "KeyM" && snd) sndBtn.click(); };
+  const down = (e) => { if (e.target && e.target.tagName === "INPUT") return; if (e.code === "Escape") { exit(); return; } keys.add(e.code); if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault(); if (e.code === "KeyR") reset(); if (e.code === "KeyH" && snd) snd.horn(); if (e.code === "KeyM" && snd) sndBtn.click(); if (e.code === "KeyV") setView(!st.fp); };
   const up = (e) => keys.delete(e.code);
   addEventListener("keydown", down); addEventListener("keyup", up);
   let drag = null; const cv = renderer.domElement;
@@ -552,8 +553,8 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   hud.innerHTML = '<div class="dTop"><div class="dTitle"><small>' + driveVerb(kind) + '</small><b></b></div><div class="dBiomes">' +
     '<span class="dGrp">EARTH</span>' + ["desert", "forest", "plains"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '<span class="dGrp">SPACE</span>' + ["moon", "mars", "europa", "neon"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '</div><button class="dExit">EXIT <small>ESC</small></button></div>' +
     '<div class="dRace"><span class="dLap">LAP 1/3</span><span class="dPos">1ST / 4</span><span class="dTime">0:00.0</span><span class="dNext">NEXT GATE <i class="dArrow">&#10148;</i></span></div><div class="dBig"></div><div class="dRes" hidden></div><canvas class="dMap" width="180" height="180"></canvas>' +
-    '<div class="dRider">' + (riderSpec ? '<span>RIDER</span><button data-g="he">HE</button><button data-g="she">SHE</button><button data-look="skin">SKIN</button><button data-look="outfit">OUTFIT</button>' : "") + '<button class="dRaceBtn">RACE AI &#9654;</button><button class="dNetBtn" hidden>RACE PARTY &#9654;</button><button class="dSnd">SOUND: ON</button><button class="dHorn">HORN (H)</button></div>' +
-    '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>H</b> horn · <b>R</b> reset · drag to look around</div>" +
+    '<div class="dRider">' + (riderSpec ? '<span>RIDER</span><button data-g="he">HE</button><button data-g="she">SHE</button><button data-look="skin">SKIN</button><button data-look="outfit">OUTFIT</button>' : "") + '<button class="dRaceBtn">RACE AI &#9654;</button><button class="dNetBtn" hidden>RACE PARTY &#9654;</button><button class="dView">VIEW: CHASE (V)</button><button class="dSnd">SOUND: ON</button><button class="dHorn">HORN (H)</button></div>' +
+    '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>V</b> first person · <b>H</b> horn · <b>R</b> reset · drag to look around</div>" +
     '<div class="dGauge"><b class="dSpd">0</b><small>KM/H</small><span class="dAlt"></span></div>' +
     '<div class="dPad"><button data-k="ArrowLeft">&#9664;</button><div><button data-k="ArrowUp">&#9650;</button><button data-k="ArrowDown">&#9660;</button></div><button data-k="ArrowRight">&#9654;</button><button class="dJump" data-k="Space">' + (kind === "plane" || kind === "heli" ? "UP" : kind === "rocket" ? "THRUST" : "JUMP") + "</button></div>";
   hud.querySelector(".dTitle b").textContent = name || "Your build";
@@ -566,6 +567,10 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   hud.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { riderLook.g = b.dataset.g; saveLook(riderLook); buildRider(); paintRiderBtns(); blip(); }));
   hud.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { riderLook[b.dataset.look]++; saveLook(riderLook); buildRider(); blip(); }));
   paintRiderBtns();
+  const viewBtn = hud.querySelector(".dView");
+  function setView(fp) { st.fp = !!fp; st.camYaw = 0; camSnap = true; viewBtn.textContent = st.fp ? "VIEW: FIRST PERSON (V)" : "VIEW: CHASE (V)"; viewBtn.classList.toggle("on", st.fp); hud.classList.toggle("fp", st.fp);
+    camera.fov = st.fp ? 78 : 60; camera.updateProjectionMatrix(); if (rider) rider.g.visible = !st.fp; try { localStorage.setItem("ssz.garage.view", st.fp ? "fp" : "chase"); } catch (e) {} }
+  viewBtn.onclick = () => { setView(!st.fp); blip(); };
   const sndBtn = hud.querySelector(".dSnd"); sndBtn.onclick = () => { if (snd) { snd.setMuted(!snd.muted); sndBtn.textContent = snd.muted ? "SOUND: OFF" : "SOUND: ON"; } };
   hud.querySelector(".dHorn").onclick = () => snd && snd.horn();
   const nb = hud.querySelector(".dNetBtn"); nb.onclick = () => netRace(null, true); const nbT = setInterval(() => { if (!hud.isConnected) return clearInterval(nbT); nb.hidden = !(MP() && MP().peersIn("garage").length && race.phase === "idle"); }, 800);
@@ -577,6 +582,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
 
   /* ---------- the update ---------- */
   let camSnap = true, autoOn = false; const camPos = new THREE.Vector3(), look = new THREE.Vector3(), fwd = new THREE.Vector3();
+  if (st.fp) setView(true);
   const air = kind === "plane" || kind === "heli" || kind === "rocket";
   function update(dt) {
     st.t += dt;
@@ -632,13 +638,21 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     if (kind === "roll") roller.rotation.z -= st.v / Math.max(100, sz.y / 2) * dt;
     if (pad) pad.userData.glow.material.opacity = 0.4 + Math.sin(st.t * 8) * 0.15 + Math.abs(st.v) / T.vmax * 0.3;
     for (const s of spinners) { if (s.kind === "wheel") s.o.rotateY(-s.sign * st.v / s.r * dt); else s.o.rotateY(dt * (kind === "plane" ? 8 + Math.abs(st.v) / 2000 : kind === "heli" ? (st.air || upK ? 26 : 10) : 6)); }
-    // chase camera
+    // camera: first person (eyes on top of the build, looking where it points) or chase
+    if (st.fp) {
+      if (rider && rider.g.visible) rider.g.visible = false;
+      const ca = st.h + st.camYaw, cp = Math.cos(st.pitch), bob = st.air ? 0 : Math.sin(st.t * 11) * Math.min(1, Math.abs(st.v) / 9000) * sz.y * 0.006;
+      camera.position.set(st.x - fwd.x * len * 0.06, st.y + sz.y * 1.04 + 90 + bob, st.z - fwd.z * len * 0.06);
+      look.set(camera.position.x + Math.cos(ca) * cp * 10000, camera.position.y + Math.sin(st.pitch) * 10000 - 900, camera.position.z - Math.sin(ca) * cp * 10000);
+      camera.up.set(0, 1, 0); camera.lookAt(look); camera.rotateZ(-st.roll * 0.7); camSnap = false;
+    } else {
     const dist = Math.max(4200, size * 2.1) * st.camDist, ht = Math.max(1300, size * 0.55) * st.camDist;
     const ca = st.h + st.camYaw; camPos.set(st.x - Math.cos(ca) * dist, st.y + ht + sz.y * 0.5, st.z + Math.sin(ca) * dist);
     const gcam = H(camPos.x, camPos.z) + 600; if (camPos.y < gcam) camPos.y = gcam;
     look.set(st.x + fwd.x * size * 0.4, st.y + sz.y * 0.55, st.z + fwd.z * size * 0.4);
     if (camSnap) { camera.position.copy(camPos); camSnap = false; } else camera.position.lerp(camPos, 1 - Math.exp(-dt * 4));
     camera.lookAt(look);
+    }
     sun.position.set(st.x + 40000, st.y + 70000, st.z + 25000); sun.target.position.set(st.x, st.y, st.z); sun.target.updateMatrixWorld();
     sunBall.position.set(st.x + 400000, st.y + 700000, st.z + 250000); stars.position.set(st.x, 0, st.z);
     if (water) water.position.set(st.x - (st.x % 1000), 0, st.z - (st.z % 1000));
