@@ -18,6 +18,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 header{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:14px;padding:10px max(14px,env(safe-area-inset-left));z-index:5}
 .back{background:var(--panel);padding:6px 12px;font-family:var(--sk);font-size:12px;text-decoration:none;color:var(--text)}
 .back:hover{color:var(--gold)}
+.exitBtn{background:#ff4f5e!important;color:#fff!important}
+.hubGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.hubGame{background:#120d22;border:3px solid #000;box-shadow:0 0 0 2px #3a2a66;color:var(--text);padding:14px 10px;font-family:var(--sk);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-height:150px;justify-content:center}
+.hubGame b{font-size:14px;color:var(--gold)}.hubGame small{font-family:var(--crt);font-size:17px;color:var(--dim);line-height:1.1}.hubGame:hover:not(:disabled){box-shadow:0 0 0 2px var(--gold),0 0 22px #ffd43b55}.hubGame:disabled{opacity:.45;cursor:default}.hubGame .ico{font-size:34px;line-height:1}
+.hubBack{background:none;border:0;color:var(--dim);font-family:var(--sk);font-size:11px;cursor:pointer;margin-bottom:6px;padding:4px 0}.hubBack:hover{color:var(--gold)}
+@media (max-width:640px){.hubGrid{grid-template-columns:1fr 1fr}.hubGame{min-height:110px}}
 .neon{font-family:var(--sk);font-size:clamp(18px,2.6vw,30px);color:#ffe9f8;text-shadow:0 0 6px var(--pink),0 0 18px var(--pink),0 0 36px #ff2fb4;letter-spacing:.06em;animation:flick 6s infinite}
 .neon small{display:block;font-size:.42em;color:#c9f6ff;text-shadow:0 0 6px var(--cyan),0 0 16px var(--cyan);letter-spacing:.2em}
 @keyframes flick{0%,92%,96%,100%{opacity:1}93%,95%{opacity:.55}}
@@ -41,7 +46,7 @@ body.zerog{background:radial-gradient(ellipse at 50% 30%,#4b1f8a 0%,transparent 
 canvas#t{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 .power{position:fixed;right:max(14px,2vw);top:50%;transform:translateY(-50%);width:22px;height:min(46vh,300px);background:#0b0814cc;border:3px solid #000;z-index:4}
 .power i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,var(--green),var(--gold),var(--red))}
-.spinW{position:fixed;right:max(8px,1.4vw);bottom:max(64px,9vh);width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#e9e3d2 60%,#b9b29c);border:3px solid #000;z-index:4;cursor:crosshair;touch-action:none;box-shadow:0 4px 0 #0008}
+.spinW{position:fixed;right:max(8px,1.4vw);top:calc(50% + min(23vh,150px) + 34px);width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#e9e3d2 60%,#b9b29c);border:3px solid #000;z-index:4;cursor:crosshair;touch-action:none;box-shadow:0 4px 0 #0008}
 .spinW i{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#1d5fe0;border:2px solid #0b1430;pointer-events:none}
 .spinW span{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-family:var(--sk);font-size:10px;color:var(--dim);pointer-events:none}
 .power span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-family:var(--sk);font-size:10px;color:var(--dim)}
@@ -92,7 +97,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   .hdrBtns{gap:4px}.hdrBtns button{padding:5px 7px;font-size:9px}
   #msg{white-space:normal;font-size:16px;text-align:center;line-height:1.05;padding:5px 10px;width:max-content;max-width:92vw}
   .power{width:16px;right:6px;top:auto;bottom:90px;transform:none;height:min(30vh,220px)}
-  .spinW{right:auto;left:8px;bottom:90px;width:52px;height:52px}
+  .spinW{right:auto;left:8px;top:auto;bottom:90px;width:52px;height:52px}
 }
 /* simple phone version: pool or snooker, adaptive CPU or a friend, gravity and sound */
 @media (max-width:600px),(max-height:500px){#bMusic,#opp [data-o="easy"],#opp [data-o="pro"],#callSeg,.rules,.card > p{display:none!important}.neon small{display:none}}
@@ -103,7 +108,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 <body>
 <canvas id="t" aria-label="Pool table seen from above"></canvas>
 <header>
-  <a class="back px" id="back" href="../index.html#lounge">&#9664; STATION</a>
+  <a class="back px exitBtn" id="back" href="../index.html#lounge" title="Exit this game">&#10005; EXIT</a>
   <div class="neon">ZERO LOUNGE<small>POOL &middot; SNOOKER</small></div>
   <div class="hdrBtns"><button class="px" id="bGrav" title="Antigravity switch (G)">GRAVITY: ON</button><button class="px" id="bMusic">JAZZ: ON</button><button class="px" id="bSound">SOUND: ON</button><button class="px" id="bBrain" aria-pressed="false" title="See what the CPU has learned about you">BRAIN</button><button class="px" id="bMenu">MENU</button></div>
 </header>
@@ -122,8 +127,21 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 <div id="msg">Welcome to the lounge.</div>
 <div class="hint" id="hint"><b>Move</b> to aim · <b>press and pull back</b> to set power · <b>release</b> to shoot · <b>&larr; &rarr;</b> fine aim · <b>SPACE</b> shoot · <b>SPIN ball</b>: top follows, bottom draws back</div>
 
-<div class="ov" id="menu">
+<div class="ov" id="hub">
   <div class="card px">
+    <h1 class="neon">ZERO LOUNGE<small>PICK A GAME</small></h1>
+    <p>Choose a table. More games are on the way.</p>
+    <div class="hubGrid">
+      <button class="hubGame px" id="hubPool"><canvas width="120" height="64" id="icHub"></canvas><b>POOL TABLE</b><small>8-ball and snooker, vs the CPU or a friend</small></button>
+      <button class="hubGame px" disabled><span class="ico">?</span><b>COMING SOON</b><small>A new game is being built</small></button>
+      <button class="hubGame px" disabled><span class="ico">?</span><b>COMING SOON</b><small>A new game is being built</small></button>
+    </div>
+    <a class="go px exitBtn" href="../index.html#lounge" style="display:inline-block;text-decoration:none;font-size:13px;padding:8px 16px">&#10005; EXIT TO STATION</a>
+  </div>
+</div>
+<div class="ov" id="menu" hidden>
+  <div class="card px">
+    <button class="hubBack" id="menuBack" type="button">&#9664; ALL GAMES</button>
     <h1 class="neon">ZERO LOUNGE<small>RACK 'EM UP</small></h1>
     <p>Pick a game and who you're playing.</p>
     <div class="modes">
@@ -309,7 +327,7 @@ function newGame(){setTimeout(fit,60);setTimeout(()=>brainUI(),80);
   ADAPT.cpuShots=ADAPT.cpuPots=0;ADAPT.noise=Math.max(0.006,0.068-0.064*playerRate());if(opp!=="2p"){PROF.games++;store.set("lounge.profile",PROF)}
   G.cur=Math.random()<0.5||opp==="2p"?0:1;
   say((G.players[G.cur].cpu?"CPU breaks.":G.players[G.cur].name+" to break.")+" "+(mode==="8ball"?"Place the cue ball behind the line.":"Place the cue ball in the D."));
-  $("menu").hidden=true;$("over").hidden=true;updateBoard();if(G.players[G.cur].cpu)cpuTurn();
+  $("menu").hidden=true;$("hub").hidden=true;$("over").hidden=true;updateBoard();if(G.players[G.cur].cpu)cpuTurn();
 }
 const V=(P,verb)=>P.name==="YOU"?"You "+verb.replace(/s$/,""):P.name+" "+verb; // "You pot" / "CPU pots"
 const groupOf=(b)=>b.kind==="solid"?"solids":b.kind==="stripe"?"stripes":null;
@@ -565,7 +583,7 @@ function icon(id,snk){const c=$(id),x=c.getContext("2d");x.fillStyle=snk?"#1a8a4
   const put=(px,py,col,st)=>{x.fillStyle=st?"#f6f1e4":col;x.beginPath();x.arc(px,py,4.2,0,7);x.fill();if(st){x.fillStyle=col;x.fillRect(px-4,py-1.6,8,3.2)}};
   if(snk){let k=0;for(let r=0;r<4;r++)for(let j=0;j<=r;j++)put(78+r*7,32+(j-r/2)*8,"#c8151d");put(70,32,"#ff8fb8");put(104,32,"#121212");put(58,32,"#1d5fe0");put(28,26,"#1a8a3a");put(28,32,"#7a4a22");put(28,38,"#f4d31a");put(20,34,"#f8f4ea")}
   else{const cols=["#f2c200","#1d4fd1","#d9262c","#5a2c91","#f07a12","#1a8a3a","#8c1d1d","#121212"];let k=0;for(let r=0;r<5;r++)for(let j=0;j<=r;j++){put(70+r*7,32+(j-r/2)*8,cols[k%8],k%3===1);k++}put(30,32,"#f8f4ea")}}
-icon("ic8",false);icon("icS",true);
+icon("ic8",false);icon("icS",true);icon("icHub",false);
 const RULES={"8ball":"<b>8-BALL:</b> Break, then the first ball you pot sets your group, solids (1-7) or stripes (9-15). Hit your own group first, pot all of them, then sink the 8 to win. Pot the 8 early, or scratch on it, and you lose. Fouls give the other player ball in hand.",
   snooker:"<b>SNOOKER:</b> Pot a red (1 point), then any colour (yellow 2, green 3, brown 4, blue 5, pink 6, black 7). Colours come back while reds are left. When the reds are gone, pot the colours in order. Fouls give at least 4 points to the other player. Highest score wins."};
 function paintMenu(){document.querySelectorAll("#callSeg button").forEach((b)=>b.classList.toggle("on",(b.dataset.c==="1")===callOn));$("callSeg").style.display=mode==="8ball"?"flex":"none";
@@ -576,6 +594,10 @@ $("start").onclick=()=>{audio();newGame()};
 document.querySelectorAll("#callSeg button").forEach((b)=>b.onclick=()=>{callOn=b.dataset.c==="1";store.set("lounge.call",callOn);audio();tone(700,0.06,0.08,"triangle");paintMenu()});
 $("again").onclick=()=>{audio();if(NET.on){if(NET.seat===0)netStart();else{SSZ_MP.send("pool-again");say("Asked the host for a rematch...");$("over").hidden=true}}else newGame()};
 $("toMenu").onclick=()=>{netQuit();$("over").hidden=true;$("menu").hidden=false};
+/* the Lounge opens on a game picker; EXIT in a game comes back here, EXIT on the picker leaves for the station */
+const showHub=()=>{netQuit();$("menu").hidden=true;$("over").hidden=true;$("hub").hidden=false};
+$("hubPool").onclick=()=>{audio();$("hub").hidden=true;$("menu").hidden=false};$("menuBack").onclick=showHub;
+$("back").addEventListener("click",(e)=>{if($("hub").hidden){e.preventDefault();e.stopImmediatePropagation();showHub()}},true);
 $("bMenu").onclick=()=>{netQuit();$("menu").hidden=false};
 $("bBrain").onclick=()=>{const o=$("brainP").classList.toggle("open");$("bBrain").setAttribute("aria-pressed",String(o));brainUI()};
 $("bpZero").onclick=()=>{if(window.SSZ_ZERO)SSZ_ZERO.brain()};
@@ -610,7 +632,7 @@ function netStart(){ // host only
   say(me.name+" breaks. Place the cue ball behind the line.");SSZ_MP.send("pool-start",{mode,names:NET.names,ids:[me.id,o.id],snap:netSnap(true)})}
 function netQuit(){if(!NET.on)return;NET.on=false;NET.seat=-1;try{SSZ_MP.send("pool-quit")}catch(e){}}
 function netArrive(){if(!MPok()){if(window.SSZ_MP){SSZ_MP.open();SSZ_MP.toast("Make or join a party first, then invite your friend to pool.")}return}
-  $("menu").hidden=true;$("over").hidden=true;NET.waiting=true;say("Waiting for your friend to come to the Lounge...");SSZ_MP.send("pool-hi")}
+  $("menu").hidden=true;$("hub").hidden=true;$("over").hidden=true;NET.waiting=true;say("Waiting for your friend to come to the Lounge...");SSZ_MP.send("pool-hi")}
 $("goOnline").onclick=()=>{audio();netArrive()};
 addEventListener("ssz-mp",e=>{const m=e.detail,d=m.data;
   if(m.type==="here"&&d==="pool")return netArrive();

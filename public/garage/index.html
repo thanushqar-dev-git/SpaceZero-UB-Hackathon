@@ -27,6 +27,7 @@ button,input{font:inherit;color:inherit}
 header{position:fixed;left:16px;top:14px;z-index:5;display:flex;gap:14px;align-items:flex-start}
 .back{display:inline-block;text-decoration:none;font-family:"Silkscreen",var(--pix);font-size:12px;letter-spacing:.06em;padding:7px 10px;background:var(--panel);border:2px solid var(--line);color:var(--text)}
 .back:hover{border-color:var(--gold);color:var(--gold)}
+.exitBtn{background:#ff4f5e!important;color:#fff!important;border-color:#000!important}
 header h1{margin:0;font-size:clamp(22px,2.6vw,34px);line-height:1;color:var(--gold);text-shadow:3px 3px 0 #000,0 0 24px rgba(255,212,59,.35);letter-spacing:.03em}
 header p{margin:4px 0 0;font-family:var(--crt);font-size:clamp(15px,1.5vw,20px);color:var(--dim)}
 
@@ -223,7 +224,7 @@ body.driving header,body.driving .sheet,body.driving .dock,body.driving .status,
 <div class="fx" aria-hidden="true"></div>
 
 <header>
-  <a class="back" id="back" href="../index.html#garage">&#9664; STATION</a>
+  <a class="back exitBtn" id="back" href="../index.html#garage" title="Exit to the space station">&#10005; EXIT</a>
   <div><h1>THE GARAGE</h1><p>Type a part. Get a 3D model you can spin, take apart and 3D print.</p></div>
 </header>
 
