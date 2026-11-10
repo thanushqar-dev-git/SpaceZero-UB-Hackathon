@@ -70,10 +70,10 @@
     if (S.drag) { const d = S.drag, dx = d.from.x - d.cur.x, dy = d.from.y - d.cur.y, len = Math.hypot(dx, dy) || 1, pw = Math.min(1, len / 170); g.strokeStyle = "#6fe3ff"; g.lineWidth = 3; g.setLineDash([10, 8]); g.beginPath(); g.moveTo(S.bx, Y0); g.lineTo(S.bx + dx / len * (120 + 260 * pw), Y0 + dy / len * (120 + 260 * pw)); g.stroke(); g.setLineDash([]);
       g.fillStyle = "#0b0814"; g.fillRect(20, 640, 16, 200); g.fillStyle = pw > 0.8 ? "#ff4f5e" : "#ffd43b"; g.fillRect(20, 840 - 200 * pw, 16, 200 * pw); }
     // score card
-    const fr = frames(S.rolls); g.font = '17px "VT323", monospace'; g.textAlign = "center"; g.textBaseline = "middle"; let ri = 0;
+    const fr = frames(S.rolls); g.textAlign = "center"; g.textBaseline = "middle"; let ri = 0;
     for (let f = 0; f < 10; f++) { const x = LX - 20 + f * 32.4; g.strokeStyle = "#3a2a66"; g.strokeRect(x, 2, 32.4, 22); let txt = ""; const r = S.rolls;
       if (f < 9) { if (r[ri] === 10) { txt = "X"; ri += 1; } else if (r[ri] != null) { txt = (r[ri] || "-") + (r[ri + 1] != null ? (r[ri] + r[ri + 1] === 10 ? "/" : r[ri + 1] || "-") : ""); ri += 2; } } else txt = S.t10.map((v, i) => (v === 10 ? "X" : i > 0 && S.t10[i - 1] !== 10 && S.t10[i - 1] + v === 10 ? "/" : v || "-")).join("");
-      g.fillStyle = f === S.frame ? "#ffd43b" : "#f4ecdf"; g.fillText(txt + (fr[f] != null ? " " + fr[f] : ""), x + 16, 13); }
+      g.fillStyle = f === S.frame ? "#ffd43b" : "#f4ecdf"; g.font = '13px "VT323", monospace'; g.fillText(txt, x + 16, 8); if (fr[f] != null) { g.fillStyle = "#6fe3ff"; g.font = '12px "VT323", monospace'; g.fillText(fr[f], x + 16, 18); } }
     if (S.bt > 0) { g.fillStyle = "#ffd43b"; g.font = '64px "Tiny5", monospace'; g.fillText(S.banner, W / 2, 380); }
   }
   function loop(ts) { const dt = Math.min(0.033, (ts - last) / 1000 || 0.016); last = ts; if (S && !S.done && !K.paused()) step(dt); draw(); requestAnimationFrame(loop); }

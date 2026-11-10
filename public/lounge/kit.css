@@ -26,7 +26,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .kName{font:inherit;font-family:var(--crt);font-size:20px;background:#0b0814;color:var(--text);border:2px solid #3a2a66;padding:6px 10px;width:200px;text-align:center}
 .kTop{width:100%;border-collapse:collapse;font-family:var(--crt);font-size:19px}.kTop td{padding:2px 6px;text-align:left}.kTop td:last-child{text-align:right;color:var(--gold)}.kTop td:first-child{color:var(--dim);width:28px}
 .kTop tr.me td{color:var(--cyan)}.kNote{font-family:var(--sk)!important;font-size:10px!important;color:var(--dim)}
-@media (max-width:640px){.kMsg{padding:0 60px 0 8px;bottom:6px}.kStage{inset:52px 0 40px 0}.kCard{padding:14px}}
+@media (max-width:640px){.kMsg{padding:0 60px 0 8px;bottom:6px}.kCard{padding:14px}
+  .kHead{flex-wrap:wrap;gap:5px 6px;padding:6px 8px}.kTitle{font-size:16px;letter-spacing:.08em}.kExit{padding:5px 8px;font-size:10px}.kBtn{font-size:9px;padding:4px 6px}
+  .kScore{order:5;flex:1 0 100%;margin:0;text-align:center;font-size:17px;white-space:nowrap}.kScore br{display:none}.kScore small{margin-left:8px}
+  .kStage{inset:86px 46px 46px 4px}}
 .kStage::before{content:"";position:absolute;left:50%;top:-10%;width:min(120vh,110vw);height:120%;transform:translateX(-50%);background:radial-gradient(ellipse at 50% 0%,rgba(255,212,59,.13),transparent 62%);pointer-events:none}
 .kStage canvas{position:relative;box-shadow:0 0 0 4px #000,0 0 0 7px #3a2a66,0 18px 50px #000c;border-radius:4px}
 .kConf{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}.kConf i{position:absolute;top:-20px;animation:kFall linear forwards}

@@ -35,10 +35,10 @@
     K.say(Nm(who) + ": " + res.l + ". " + nv + " left."); if (res.s >= 40) K.SFX.good(); if (S.left <= 0) endTurn();
   }
   function cpu() { const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15; let i = 0;
-    const one = () => { if (S.done || S.turn !== 1 || S.left <= 0 || K.paused()) { if (!S.done && S.turn === 1 && S.left > 0) setTimeout(one, 400); return; } const rem = S.sc[1];
+    const one = () => { if (S.busy) return; if (S.done || S.turn !== 1 || S.left <= 0 || K.paused()) { if (!S.done && S.turn === 1 && S.left > 0) setTimeout(one, 400); return; } const rem = S.sc[1];
       const tg = rem === 50 ? { x: CX, y: CY } : rem <= 20 ? spot(rem, 0.78) : rem <= 40 && rem % 2 === 0 ? spot(rem / 2, 0.976) : rem <= 60 && rem % 3 === 0 ? spot(rem / 3, 0.605) : spot(20, 0.605);
       const sig = 30 + (S.sc[0] > S.sc[1] ? 9 : -5); // adaptive: sloppier when it is ahead, sharper when you are
-      land(tg.x + gauss() * sig, tg.y + gauss() * sig); if (++i < 3 && !S.done && S.turn === 1 && S.left > 0) setTimeout(one, 750); };
+      land(tg.x + gauss() * sig, tg.y + gauss() * sig); if (++i < 3 && !S.done && !S.busy && S.turn === 1 && S.left > 0) setTimeout(one, 750); };
     setTimeout(one, 700); }
   cv.addEventListener("pointermove", (e) => { if (S) S.aim = map(e); }); cv.addEventListener("pointerdown", (e) => { K.audio(); if (S) S.aim = map(e); });
   cv.addEventListener("pointerup", () => { if (!S || S.done || S.busy || S.turn !== ME || S.left <= 0 || K.paused()) return; const r = reticle(), x = r.x + (Math.random() - 0.5) * 8, y = r.y + (Math.random() - 0.5) * 8; if (ON) K.send("throw", { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }); land(x, y); });
