@@ -11,9 +11,11 @@
   const ROOM_NAME = { station: "main deck", overclock: "OVERCLOCK", versus: "OVERCLOCK versus", garage: "Garage", lounge: "Game Zone", sky: "star map" };
   const COLORS = ["#6fe3ff", "#ff7ad9", "#ffd43b", "#63e08b", "#ff9a3c", "#b07cff", "#ff4f5e", "#9be7ff"];
   const KEY = "ssz.party", rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
-  let P = null; try { P = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  // The party lives in this TAB (sessionStorage), not the whole browser: two tabs or windows on one computer are two different players.
+  // (It used to be shared, so a second tab silently became the same player as the first and nobody ever "joined".)
+  let P = null; try { P = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {} try { localStorage.removeItem(KEY); } catch (e) {}
   let myName = ""; try { myName = localStorage.getItem("ssz.name") || ""; } catch (e) {}
-  const save = () => { try { P ? localStorage.setItem(KEY, JSON.stringify(P)) : localStorage.removeItem(KEY); } catch (e) {} };
+  const save = () => { try { P ? sessionStorage.setItem(KEY, JSON.stringify(P)) : sessionStorage.removeItem(KEY); } catch (e) {} };
   const peers = new Map(); // id -> {id,name,color,room,t,state}
   // you keep one identity on this device, so friends can find you again
   let UID = ""; try { UID = localStorage.getItem("ssz.uid") || ""; if (!UID) { UID = rid(10); localStorage.setItem("ssz.uid", UID); } } catch (e) { UID = rid(10); }
@@ -83,7 +85,7 @@
     P = { code, id: (host ? "0" : "1") + rid(7), name: myName, color: COLORS[Math.floor(Math.random() * COLORS.length)] }; save(); connect(); lobbyUp();
   }
   function leave() { send("bye"); if (tx) tx.close(); tx = null; P = null; save(); peers.clear(); status = "idle"; chat = []; saveChat(); emit("ssz-mp-peers"); paint(); }
-  setInterval(() => { if (!P || status !== "on") return; hello(); let gone = false; const now = Date.now(); for (const [id, p] of peers) if (now - p.t > 7000) { peers.delete(id); gone = true; } if (gone) { emit("ssz-mp-peers"); paint(); } }, 2000);
+  setInterval(() => { if (!P || status !== "on") return; hello(); let gone = false; const now = Date.now(); for (const [id, p] of peers) if (now - p.t > 15000) { peers.delete(id); gone = true; } if (gone) { emit("ssz-mp-peers"); paint(); } }, 2000);
   addEventListener("pagehide", () => send("bye"));
 
   /* ---------- UI ---------- */
@@ -179,7 +181,7 @@ body.driving .mpBtn,html.phone.fighting .mpBtn{display:none}
     isHost: () => !!P && ![...peers.values()].some((p) => p.room === ROOM && p.id < P.id),
   };
   // an invite link (?party=CODE) drops you straight into that party
-  try { const q = new URLSearchParams(location.search).get("party"); if (q && (!P || P.code !== q.toUpperCase())) { const c = q.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); if (c.length >= 4) { P = null; open(true); setTimeout(() => { const i = document.getElementById("mpCodeIn"); if (i) i.value = c; const n = document.getElementById("mpName"); if (n) n.focus(); }, 50); } } } catch (e) {}
+  try { const q = new URLSearchParams(location.search).get("party"); if (q && (!P || P.code !== q.toUpperCase())) { const c = q.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); if (c.length >= 4) { if (P) leave(); start(c, false); open(true); try { history.replaceState(null, "", location.pathname); } catch (e) {} } } } catch (e) {}
   setTimeout(lobbyUp, 1500);
   paint(); if (P) connect(); else fetch(BASE + "api/mp-config").then((r) => r.json()).then((c) => { cfg = c; if (c.mode === "off") { status = "off"; paint(); } }).catch(() => {});
 })();
