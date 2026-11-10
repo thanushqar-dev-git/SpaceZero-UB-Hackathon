@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OVERCLOCK Versus · Space Station Zero</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&display=swap">
+<style>
+html{font-synthesis:none}
+html,body{margin:0;height:100%;background:#07060f;color:#f1ecdc;font-family:"Tiny5","Courier New",monospace;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent;font:inherit;cursor:pointer}
+.wrap{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;padding:max(8px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));box-sizing:border-box}
+header{display:flex;align-items:center;gap:10px;min-width:0}
+header h1{margin:0;font-size:22px;font-weight:400;color:#ffd43b;letter-spacing:.06em;white-space:nowrap}
+header h1 span{color:#ff4f5e}
+header a{margin-left:auto;color:#f1ecdc;text-decoration:none;font-size:13px;background:#1c1a33;border:3px solid #050410;padding:5px 9px;box-shadow:0 3px 0 #050410}
+.stage{position:relative;min-height:0;display:flex;align-items:center;justify-content:center}.stage canvas{flex:0 1 auto;height:100%}
+canvas{image-rendering:pixelated;aspect-ratio:2/1;width:auto;height:auto;max-width:100%;max-height:100%;min-height:0;background:#0b0a18;border:4px solid #050410;box-sizing:border-box}
+.card{position:absolute;inset:0;display:grid;place-items:center;background:rgba(7,6,15,.78)}
+.card[hidden]{display:none}
+.card div{max-width:min(440px,90%);text-align:center;background:#151327;border:4px solid #050410;box-shadow:0 0 0 2px #ff4f5e66,0 6px 0 #050410;padding:18px 20px}
+.card h2{margin:0 0 6px;font-size:30px;font-weight:400;color:#ffd43b}
+.card p{margin:6px 0 12px;font-family:VT323,monospace;font-size:20px;line-height:1.1;color:#cfcbe6}
+.go{background:#ffd43b;color:#050410;border:3px solid #050410;box-shadow:0 4px 0 #050410;font-size:18px;padding:8px 22px}
+.pad{display:flex;gap:8px;justify-content:center;align-items:stretch}
+.pad button{background:#1c1a33;color:#f1ecdc;border:3px solid #050410;box-shadow:0 4px 0 #050410;font-size:15px;padding:10px 6px;min-width:64px;flex:1;max-width:150px;position:relative;overflow:hidden}
+.pad button small{display:block;font-family:VT323,monospace;font-size:14px;color:#8f8ab0}
+.pad button i{position:absolute;left:0;bottom:0;height:4px;background:#ffd43b;width:0}
+.pad .mv{flex:0 0 64px;font-size:22px}
+.pad button:active{transform:translateY(3px);box-shadow:0 1px 0 #050410}
+.pad .l{border-color:#ff4f5e}.pad .m{border-color:#ffd43b}.pad .e{border-color:#6fe3ff}
+@media (max-height:460px){header h1{font-size:16px}.pad button{padding:5px 4px;font-size:12px}.pad button small{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>OVERCLOCK <span>VERSUS</span></h1><a href="index.html">&larr; BOSS FIGHT</a><a href="../index.html" style="margin-left:0">STATION</a></header>
+  <div class="stage"><canvas id="c" width="320" height="160" aria-label="Duel arena"></canvas>
+    <div class="card" id="card"><div><h2 id="cT">VERSUS DUEL</h2><p id="cP">Fight a friend from your party, drone against drone.</p><button class="go" id="cB">FIND MY FRIEND</button></div></div>
+  </div>
+  <div class="pad">
+    <button class="mv" id="up" aria-label="Move up">&#9650;</button><button class="mv" id="dn" aria-label="Move down">&#9660;</button>
+    <button class="l" id="aL">LASER<small>key 1 · fast</small><i></i></button><button class="m" id="aM">MISSILE<small>key 2 · big hit</small><i></i></button><button class="e" id="aE">EMP<small>key 3 · jams them</small><i></i></button>
+  </div>
+</div>
+<script>
+"use strict";
+// A two-player lane duel. Each player sees themselves on the left. Every shot is sent to the other player, whose
+// own device decides whether it hit (were they in that lane when it landed?) and reports back the damage.
+const $=id=>document.getElementById(id),cv=$("c"),g=cv.getContext("2d"),W=320,H=160,LY=[36,80,124];
+const K={L:{name:"LASER",dmg:8,cd:0.9,fly:0.45,col:"#ff4f5e"},M:{name:"MISSILE",dmg:16,cd:2.2,fly:1.5,col:"#ffd43b"},E:{name:"EMP",dmg:5,cd:4,fly:1.0,col:"#6fe3ff"}};
+let S=null,opp=null,waiting=false,ac=null;
+const MP=()=>window.SSZ_MP&&SSZ_MP.inParty()?SSZ_MP:null;
+function beep(f,d,type,v){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),ga=ac.createGain();o.type=type||"square";o.frequency.value=f;ga.gain.value=v||0.04;ga.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+d);o.connect(ga);ga.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function card(t,p,b,fn){$("cT").textContent=t;$("cP").textContent=p;$("cB").textContent=b;$("cB").hidden=!b;$("cB").onclick=fn;$("card").hidden=false}
+function reset(){S={phase:"count",cd:3,t:0,me:{lane:1,y:LY[1],hp:100,jam:0,flash:0},op:{lane:1,y:LY[1],hp:100,flash:0},cool:{L:0,M:0,E:0},shots:[],incoming:[],sparks:[],over:false,posT:0};$("card").hidden=true}
+function find(){if(!MP()){if(window.SSZ_MP){SSZ_MP.open();SSZ_MP.toast("Make or join a party first, then invite your friend to a duel.")}return}
+  waiting=true;opp=null;card("WAITING...","Waiting for a friend to arrive in OVERCLOCK Versus.","",null);SSZ_MP.send("vs-hi")}
+function start(id,name,mine){opp={id,name};waiting=false;if(mine)SSZ_MP.send("vs-start",{to:id});reset();beep(440,0.1)}
+function move(d){if(!S||S.over)return;const n=Math.max(0,Math.min(2,S.me.lane+d));if(n!==S.me.lane){S.me.lane=n;MP()&&SSZ_MP.send("vs-pos",{lane:n});beep(300,0.04,"triangle",0.02)}}
+function fire(k){if(!S||S.phase!=="run"||S.over||S.cool[k]>0||S.me.jam>0)return;const w=K[k];S.cool[k]=w.cd;S.shots.push({k,lane:S.me.lane,t:0,fly:w.fly,mine:true});MP()&&SSZ_MP.send("vs-fire",{k,lane:S.me.lane});beep(k==="L"?880:k==="M"?220:520,0.12,k==="M"?"sawtooth":"square")}
+function over(won){if(S.over)return;S.over=true;S.phase="over";beep(won?660:140,0.5,"square",0.06);
+  try{window.SSZ_MEM&&SSZ_MEM.log("overclock","duel",{won},(won?"won":"lost")+" an OVERCLOCK duel against "+opp.name)}catch(e){}
+  setTimeout(()=>card(won?"YOU WIN!":"YOU LOSE",won?"You out-flew "+opp.name+".":opp.name+" got you. Mix up your lanes.","REMATCH",find),900)}
+addEventListener("ssz-mp",e=>{const m=e.detail,d=m.data||{};
+  if(m.type==="here"&&d==="versus")return find();
+  if(m.type==="vs-hi"){if(S&&!S.over&&opp)return; if(!waiting){SSZ_MP.toast(m.name+" wants a duel.",{text:"FIGHT",fn:find},9000);return}
+    if(SSZ_MP.me().id>m.from){SSZ_MP.send("vs-hi");return} start(m.from,m.name,true);return}
+  if(m.type==="vs-start"){if(d.to!==SSZ_MP.me().id||(S&&!S.over&&opp))return;start(m.from,m.name,false);return}
+  if(!S||!opp||m.from!==opp.id)return;
+  if(m.type==="vs-pos")S.op.lane=d.lane;
+  if(m.type==="vs-fire"&&K[d.k]){S.op.lane=d.lane;S.incoming.push({k:d.k,lane:d.lane,t:0,fly:K[d.k].fly});S.shots.push({k:d.k,lane:d.lane,t:0,fly:K[d.k].fly,mine:false})}
+  if(m.type==="vs-hp"){S.op.hp=d.hp;if(d.hit){S.op.flash=0.3;beep(180,0.15,"sawtooth",0.05);boom(W-40,S.op.y,K[d.hit].col)}if(d.hp<=0)over(true)}
+  if(m.type==="vs-quit"&&!S.over){S.over=true;card("THEY LEFT",m.name+" left the duel.","FIND ANOTHER",find)}
+});
+addEventListener("pagehide",()=>{if(S&&!S.over&&MP())SSZ_MP.send("vs-quit")});
+function boom(x,y,c){for(let i=0;i<14;i++)S.sparks.push({x,y,vx:(Math.random()-0.5)*90,vy:(Math.random()-0.5)*90,t:0.5,c})}
+function step(dt){if(!S)return;const me=S.me,op=S.op;
+  if(S.phase==="count"){S.cd-=dt;if(S.cd<=0){S.phase="run";beep(880,0.2)}}
+  S.t+=dt;me.y+=(LY[me.lane]-me.y)*Math.min(1,dt*14);op.y+=(LY[op.lane]-op.y)*Math.min(1,dt*14);
+  for(const k in S.cool)S.cool[k]=Math.max(0,S.cool[k]-dt);me.jam=Math.max(0,me.jam-dt);me.flash=Math.max(0,me.flash-dt);op.flash=Math.max(0,op.flash-dt);
+  for(const s of S.shots)s.t+=dt;S.shots=S.shots.filter(s=>s.t<s.fly+0.15);
+  for(const s of S.incoming){s.t+=dt;if(s.t>=s.fly&&!s.done){s.done=true;const hit=me.lane===s.lane&&!S.over;
+      if(hit){me.hp=Math.max(0,me.hp-K[s.k].dmg);me.flash=0.3;if(s.k==="E")me.jam=1.5;boom(40,me.y,K[s.k].col);beep(120,0.2,"sawtooth",0.06)}
+      MP()&&SSZ_MP.send("vs-hp",{hp:me.hp,hit:hit?s.k:null});if(me.hp<=0)over(false)}}
+  S.incoming=S.incoming.filter(s=>!s.done);
+  for(const p of S.sparks){p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt}S.sparks=S.sparks.filter(p=>p.t>0);
+  S.posT+=dt;if(S.posT>0.5&&MP()){S.posT=0;SSZ_MP.send("vs-pos",{lane:me.lane})}
+  for(const [id,k] of [["aL","L"],["aM","M"],["aE","E"]])$(id).querySelector("i").style.width=(S.cool[k]/K[k].cd*100)+"%";
+}
+function drone(x,y,col,flip,flash){g.save();g.translate(Math.round(x),Math.round(y));if(flip)g.scale(-1,1);
+  g.fillStyle=flash?"#fff":"#2a2745";g.fillRect(-12,-7,22,14);g.fillStyle=flash?"#fff":col;g.fillRect(-10,-5,18,10);g.fillStyle="#050410";g.fillRect(2,-3,5,6);g.fillStyle="#f1ecdc";g.fillRect(4,-2,2,2);
+  g.fillStyle=col;g.fillRect(10,-2,5,4);g.fillStyle="#8f8ab0";g.fillRect(-15,-9,8,2);g.fillRect(-15,7,8,2);g.fillStyle="#ff9a3c";g.fillRect(-16-(Math.random()*3|0),-2,4,4);g.restore()}
+function bar(x,y,w,frac,col,label,right){g.fillStyle="#050410";g.fillRect(x-1,y-1,w+2,7);g.fillStyle="#2a2745";g.fillRect(x,y,w,5);g.fillStyle=frac>0.3?col:"#ff4f5e";const fw=Math.round(w*frac);g.fillRect(right?x+w-fw:x,y,fw,5);
+  g.font="8px Tiny5, monospace";g.textAlign=right?"right":"left";g.fillStyle="#f1ecdc";g.fillText(label,right?x+w:x,y+15)}
+function draw(){g.fillStyle="#0b0a18";g.fillRect(0,0,W,H);
+  for(let i=0;i<40;i++){g.fillStyle=i%3?"#2a2745":"#4a4670";g.fillRect((i*53+(S?S.t*(6+i%5*4):0))%W,(i*29)%H,1,1)}
+  for(const y of LY){g.fillStyle="rgba(111,227,255,.06)";g.fillRect(0,y-16,W,32);g.fillStyle="rgba(111,227,255,.12)";g.fillRect(0,y-17,W,1)}
+  if(!S)return;const me=S.me,op=S.op;
+  for(const s of S.shots){const w=K[s.k],y=LY[s.lane],p=Math.min(1,s.t/s.fly);
+    if(s.k==="L"){if(p<1){g.fillStyle=s.mine?"rgba(255,79,94,.18)":"rgba(255,79,94,"+(0.15+0.2*Math.sin(s.t*40))+")";g.fillRect(0,y-10,W,20);if(!s.mine){g.fillStyle="#ff4f5e";g.font="8px Tiny5, monospace";g.textAlign="center";g.fillText("! LASER !",W/2,y-12)}}
+      else{g.fillStyle="#ff4f5e";g.fillRect(s.mine?50:0,y-3,W-50,6);g.fillStyle="#fff";g.fillRect(s.mine?50:0,y-1,W-50,2)}}
+    else{const x=s.mine?50+p*(W-90):W-50-p*(W-90);g.fillStyle=w.col;if(s.k==="M"){g.fillRect(x-5,y-3,10,6);g.fillStyle="#ff9a3c";g.fillRect(s.mine?x-9:x+5,y-2,4,4)}else{g.beginPath();g.arc(x,y,5+Math.sin(s.t*30)*1.5,0,7);g.fill();g.fillStyle="#fff";g.fillRect(x-1,y-1,2,2)}}}
+  drone(40,me.y,"#6fe3ff",false,me.flash>0);drone(W-40,op.y,"#ff7ad9",true,op.flash>0);
+  if(me.jam>0){g.fillStyle="#6fe3ff";g.font="8px Tiny5, monospace";g.textAlign="center";g.fillText("JAMMED",40,me.y-14)}
+  for(const p of S.sparks){g.fillStyle=p.c;g.fillRect(p.x,p.y,2,2)}
+  bar(8,6,120,me.hp/100,"#63e08b","YOU "+Math.ceil(me.hp),false);bar(W-128,6,120,op.hp/100,"#b07cff",(opp?opp.name.toUpperCase():"FOE")+" "+Math.ceil(op.hp),true);
+  if(S.phase==="count"){g.fillStyle="#ffd43b";g.font="48px Tiny5, monospace";g.textAlign="center";g.fillText(String(Math.ceil(S.cd)),W/2,H/2+16)}
+}
+let last=performance.now();function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;step(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+addEventListener("keydown",e=>{if(e.repeat)return;const k=e.key.toLowerCase();if(k==="w"||k==="arrowup"){move(-1);e.preventDefault()}else if(k==="s"||k==="arrowdown"){move(1);e.preventDefault()}else if(k==="1")fire("L");else if(k==="2")fire("M");else if(k==="3")fire("E")});
+for(const [id,fn] of [["up",()=>move(-1)],["dn",()=>move(1)],["aL",()=>fire("L")],["aM",()=>fire("M")],["aE",()=>fire("E")]])$(id).addEventListener("pointerdown",e=>{e.preventDefault();fn()});
+$("cB").onclick=find;
+window.__vs={state:()=>S,opp:()=>opp,move,fire,find};
+// arriving from a party invite: start looking as soon as the party connects
+{let tries=0;const iv=setInterval(()=>{if(MP()){clearInterval(iv);if(SSZ_MP.peers().length)setTimeout(find,600)}else if(++tries>40)clearInterval(iv)},250)}
+</script>
+<script src="../zero.js"></script>
+<script src="../mp.js"></script>
+</body>
+</html>

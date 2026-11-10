@@ -420,20 +420,37 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   const race = { phase: "idle", t: 0, cd: 0, lap: 0, cp: 1, lapStart: 0, best: 0, ai: [], pIdx: 0, place: 0, finishT: 0, order: [] };
   function nameTag(text, color) { const c = document.createElement("canvas"); c.width = 256; c.height = 64; const x = c.getContext("2d"); x.font = "bold 34px monospace"; x.textAlign = "center"; x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(48, 8, 160, 48); x.fillStyle = color; x.fillText(text, 128, 44);
     const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); sp2.scale.set(Math.max(1600, size * 0.45), Math.max(400, size * 0.1125), 1); sp2.renderOrder = 5; return sp2; }
-  function makeAI(i) {
+  function makeAI(i, net) {
     const g = new THREE.Group(), t2 = tilt.clone(true), spin = [];
-    t2.traverse((o) => { if (o.isMesh) { o.userData.shared = true; const m = o.material; if (m && m.color) { const hsl = {}; m.color.getHSL(hsl); if (hsl.s > 0.28 && hsl.l > 0.12 && hsl.l < 0.9) { o.material = m.clone(); o.material.userData.own = true; o.material.color.set(AI_COLORS[i]); } } } if (o.userData && o.userData.spin) spin.push(o); });
+    t2.traverse((o) => { if (o.isMesh) { o.userData.shared = true; const m = o.material; if (m && m.color) { const hsl = {}; m.color.getHSL(hsl); if (hsl.s > 0.28 && hsl.l > 0.12 && hsl.l < 0.9) { o.material = m.clone(); o.material.userData.own = true; o.material.color.set(net ? net.color : AI_COLORS[i]); } } } if (o.userData && o.userData.spin) spin.push(o); });
     g.add(t2); g.updateMatrixWorld(true);
-    const spin2 = spin.map((o) => { const ax = new THREE.Vector3(0, 1, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())); return { o, sign: Math.sign(ax.z) || 1, r: new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y / 2 || 300 }; }); const tag = nameTag(AI_NAMES[i], AI_COLORS[i]); tag.position.y = sz.y + 900; g.add(tag); scene.add(g);
-    return { g, t2, tag, spin: spin2, u: 0, v: 0, lane: 0, mul: [1.13, 1.05, 0.97][i], done: false, ft: 0, name: AI_NAMES[i], color: AI_COLORS[i] };
+    const spin2 = spin.map((o) => { const ax = new THREE.Vector3(0, 1, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())); return { o, sign: Math.sign(ax.z) || 1, r: new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y / 2 || 300 }; }); const tag = nameTag(net ? net.name : AI_NAMES[i], net ? net.color : AI_COLORS[i]); tag.position.y = sz.y + 900; g.add(tag); scene.add(g);
+    return { g, t2, tag, spin: spin2, u: 0, v: 0, lane: 0, mul: [1.13, 1.05, 0.97][i % 3], done: false, ft: 0, name: net ? net.name : AI_NAMES[i], color: net ? net.color : AI_COLORS[i], net: net ? net.id : null, tu: 0, tl: 0 };
   }
   function clearAI() { for (const a of race.ai) { scene.remove(a.g); a.g.traverse((o) => { if (o.material && o.material.userData && o.material.userData.own) o.material.dispose(); if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } }); } race.ai = []; }
-  function stopRace(silent) { clearAI(); race.phase = "idle"; if (typeof hud !== "undefined" && hud) { hud.classList.remove("racing"); hud.querySelector(".dRes").hidden = true; const rb = hud.querySelector(".dRaceBtn"); if (rb) rb.textContent = "RACE AI ▶"; } }
+  function stopRace(silent) { clearAI(); race.phase = "idle"; race.netOn = false; if (typeof hud !== "undefined" && hud) { hud.classList.remove("racing"); hud.querySelector(".dRes").hidden = true; const rb = hud.querySelector(".dRaceBtn"); if (rb) rb.textContent = "RACE AI ▶"; } }
+  // ONLINE: race the friends in your party. Their vehicles are ghosts placed on your track by how far round they are.
+  const MP = () => window.SSZ_MP && window.SSZ_MP.inParty() ? window.SSZ_MP : null;
+  function ghostFor(id, nm, col) { let a = race.ai.find((x) => x.net === id); if (a || race.ai.length >= 7) return a; a = makeAI(race.ai.length, { id, name: String(nm || "?").toUpperCase().slice(0, 8), color: col || "#45f0ff" }); race.ai.push(a); return a; }
+  function netRace(d, mine) {
+    if (!MP()) return; if (d && d.world && BIOMES[d.world] && d.world !== biome && !(kind === "water" && !BIOMES[d.world].water)) { biome = d.world; buildWorld(); }
+    const ids = MP().peersIn("garage").map((p) => p.id).concat(MP().me().id).sort(); race.netSlot = Math.min(3, ids.indexOf(MP().me().id)); race.netOn = true;
+    startRace(); for (const p of MP().peersIn("garage")) ghostFor(p.id, p.name, p.color);
+    if (mine) MP().send("race-go", { world: biome });
+  }
+  addEventListener("ssz-mp", onNet);
+  function onNet(e) { const m = e.detail, d = m.data; if (!race.netOn || race.phase === "idle") return;
+    if (m.type === "race-pos") { const a = ghostFor(m.from, m.name, m.color); if (!a) return; a.tu = d.f * LAPS * track.L; a.tl = d.l; a.v = d.v; if (Math.abs(a.tu - a.u) > 60000) a.u = a.tu; }
+    if (m.type === "race-fin") { const a = ghostFor(m.from, m.name, m.color); if (a && !a.done) { a.done = true; a.ft = d.t; race.order.push(a.name + " " + fmt(d.t)); if (race.phase === "done") listResults(); } }
+  }
+  let netT = 0;
+  function netSend(dt, prog) { netT += dt; if (netT < 0.12 || !MP()) return; netT = 0; const p = track.pts[race.pIdx]; MP().send("race-pos", { f: Math.round(prog / (LAPS * track.L) * 1e5) / 1e5, l: Math.round((st.x - p.x) * p.tz + (st.z - p.z) * -p.tx), v: Math.round(st.v) }); }
+  function listResults() { const ol = hud.querySelector(".dRes ol"); if (!ol) return; ol.innerHTML = race.order.concat(race.ai.filter((a) => !a.done).map((a) => a.name + " (still racing)")).map((n) => "<li" + (n.indexOf("YOU") === 0 ? ' class="me"' : "") + ">" + n + "</li>").join(""); }
   function startRace() {
-    clearAI(); race.ai = [0, 1, 2].map(makeAI);
+    clearAI(); race.ai = race.netOn ? [] : [0, 1, 2].map(makeAI);
     const ln = Math.max(4000, wid * 0.75), gp = Math.max(7500, len * 1.6), grid = [[5000, -ln], [5000 + gp, -ln * 0.9], [5000 + gp, ln * 0.9], [5000, ln]], plane = kind === "plane";
     race.ai.forEach((a, i) => { a.u = grid[i + 1][0]; a.lane = grid[i + 1][1]; a.v = plane ? 45000 : 0; });
-    const p = pathAt(grid[0][0]), nx = p.tz, nz = -p.tx; st.x = p.x + nx * grid[0][1]; st.z = p.z + nz * grid[0][1]; st.h = Math.atan2(-p.tz, p.tx);
+    const gs = grid[race.netOn ? race.netSlot || 0 : 0], p = pathAt(gs[0]), nx = p.tz, nz = -p.tx; st.x = p.x + nx * gs[1]; st.z = p.z + nz * gs[1]; st.h = Math.atan2(-p.tz, p.tx);
     st.y = AIR ? p.y : groundY(st.x, st.z); st.v = plane ? 45000 : 0; st.vy = 0; st.air = AIR; camSnap = true; st.camYaw = 0;
     Object.assign(race, { phase: "count", cd: 3, t: 0, lap: 0, cp: 1, lapStart: 0, best: 0, pIdx: 0, place: 0, finishT: 0, order: [], lastBeep: 4, hold: { x: st.x, z: st.z, y: st.y, h: st.h } });
     hud.classList.add("racing"); hud.querySelector(".dRes").hidden = true; hud.querySelector(".dRaceBtn").textContent = "QUIT RACE"; paintGates();
@@ -461,14 +478,16 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
       const hit = AIR ? Math.hypot(dx, dy, dz) < 10500 : Math.hypot(dx, dz) < ROAD_W + 3500;
       if (hit) {
         if (race.cp === 0) { race.lap++; const lt = race.t - race.lapStart; race.lapStart = race.t; if (!race.best || lt < race.best) race.best = lt; snd && snd.ding();
-          if (race.lap >= LAPS) { race.phase = "done"; race.finishT = race.t; race.place = 1 + race.ai.filter((a) => a.done).length; race.order.push("YOU"); showResults(); } else { race.cp = 1; flash("LAP " + (race.lap + 1) + " / " + LAPS); } }
+          if (race.lap >= LAPS) { race.phase = "done"; race.finishT = race.t; race.place = 1 + race.ai.filter((a) => a.done).length; race.order.push(race.netOn ? "YOU " + fmt(race.t) : "YOU"); if (race.netOn && MP()) MP().send("race-fin", { t: Math.round(race.t * 10) / 10 }); showResults(); } else { race.cp = 1; flash("LAP " + (race.lap + 1) + " / " + LAPS); } }
         else { race.cp = (race.cp + 1) % track.gates.length; snd && snd.ding(); }
         paintGates();
       }
     }
     // AI racers
+    if (race.netOn) netSend(dt, Math.min(prog, LAPS * track.L));
     for (const a of race.ai) {
-      if (race.phase !== "count") {
+      if (a.net) { if (race.phase !== "count") { a.u += (a.done ? 0 : a.v) * dt; a.u += (a.tu - a.u) * Math.min(1, dt * 3); } else a.u = a.tu || a.u; a.lane += (a.tl - a.lane) * Math.min(1, dt * 6); }
+      else if (race.phase !== "count") {
         const here = pathAt(a.u), ahead = pathAt(a.u + 26000), turn = Math.abs(Math.atan2(here.tx * ahead.tz - here.tz * ahead.tx, here.tx * ahead.tx + here.tz * ahead.tz));
         const cruise = Math.min(T.vmax, T.acc / 0.35); // about the speed you reach flat out, without boost
         let target = cruise * a.mul * (1 - Math.min(0.25, turn * 0.9)); const gap = prog - a.u;
@@ -482,13 +501,13 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
       for (const w of a.spin) { if (w.o.userData.spin === "wheel") w.o.rotateY(-w.sign * a.v / w.r * dt); else w.o.rotateY(dt * 20); }
       // bump into the player
       const ddx = st.x - x, ddz = st.z - z, dd = Math.hypot(ddx, ddz), mind = Math.max(1200, Math.min(wid, len) * 0.75);
-      if (dd < mind && Math.abs(st.y - y) < sz.y + 500) { st.x = x + (ddx / (dd || 1)) * mind; st.z = z + (ddz / (dd || 1)) * mind; st.v *= 0.8; a.v *= 0.9; if (snd && st.t - (st.lastBump || 0) > 0.5) { snd.bump(); st.lastBump = st.t; } }
+      if (!a.net && dd < mind && Math.abs(st.y - y) < sz.y + 500) { st.x = x + (ddx / (dd || 1)) * mind; st.z = z + (ddz / (dd || 1)) * mind; st.v *= 0.8; a.v *= 0.9; if (snd && st.t - (st.lastBump || 0) > 0.5) { snd.bump(); st.lastBump = st.t; } }
     }
     // standings
     const field = [{ n: "YOU", p: prog, me: true }, ...race.ai.map((a) => ({ n: a.name, p: a.done ? LAPS * track.L + 1e6 - a.ft : a.u }))];
     if (race.phase === "done") field[0].p = LAPS * track.L + 1e6 - race.finishT;
     field.sort((a, b) => b.p - a.p); const pos = field.findIndex((f) => f.me) + 1;
-    hud.querySelector(".dLap").textContent = "LAP " + Math.min(LAPS, race.lap + 1) + "/" + LAPS; hud.querySelector(".dPos").textContent = ord(pos) + " / 4"; hud.querySelector(".dTime").textContent = fmt(race.phase === "done" ? race.finishT : race.t);
+    hud.querySelector(".dLap").textContent = "LAP " + Math.min(LAPS, race.lap + 1) + "/" + LAPS; hud.querySelector(".dPos").textContent = ord(pos) + " / " + field.length; hud.querySelector(".dTime").textContent = fmt(race.phase === "done" ? race.finishT : race.t);
     // arrow to the next gate
     const ng = track.gates[race.cp].p, bx = ng.x - st.x, bz = ng.z - st.z, rel = Math.atan2(-(fwd.x * bz - fwd.z * bx), fwd.x * bx + fwd.z * bz);
     hud.querySelector(".dArrow").style.transform = "rotate(" + (-rel) + "rad)";
@@ -498,7 +517,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     const r = hud.querySelector(".dRes"), win = race.place === 1; snd && snd.fanfare(win);
     try { window.SSZ_MEM && SSZ_MEM.log("garage", "race", { place: race.place, placeText: ord(race.place), time: fmt(race.finishT), world: B.name, vehicle: name }, (win ? "won" : "finished " + ord(race.place) + " in") + " an AI race on " + B.name + " with the " + name + " (" + fmt(race.finishT) + ")"); } catch (e) {}
     r.innerHTML = "<h3>" + (win ? "YOU WIN!" : "YOU FINISHED " + ord(race.place)) + "</h3><p>Time " + fmt(race.finishT) + " · best lap " + fmt(race.best) + "</p><ol>" + race.order.concat(race.ai.filter((a) => !a.done).sort((a, b) => b.u - a.u).map((a) => a.name + " (still racing)")).map((n) => "<li" + (n === "YOU" ? ' class="me"' : "") + ">" + n + "</li>").join("") + '</ol><div><button class="dAgain">RACE AGAIN</button><button class="dFree">FREE RIDE</button></div>';
-    r.hidden = false; r.querySelector(".dAgain").onclick = () => startRace(); r.querySelector(".dFree").onclick = () => stopRace();
+    r.hidden = false; if (race.netOn) listResults(); r.querySelector(".dAgain").onclick = () => (race.netOn ? netRace(null, true) : startRace()); r.querySelector(".dFree").onclick = () => stopRace();
   }
   // minimap
   let mm = null;
@@ -533,7 +552,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   hud.innerHTML = '<div class="dTop"><div class="dTitle"><small>' + driveVerb(kind) + '</small><b></b></div><div class="dBiomes">' +
     '<span class="dGrp">EARTH</span>' + ["desert", "forest", "plains"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '<span class="dGrp">SPACE</span>' + ["moon", "mars", "europa", "neon"].map((k) => '<button data-b="' + k + '">' + BIOMES[k].name + "</button>").join("") + '</div><button class="dExit">EXIT <small>ESC</small></button></div>' +
     '<div class="dRace"><span class="dLap">LAP 1/3</span><span class="dPos">1ST / 4</span><span class="dTime">0:00.0</span><span class="dNext">NEXT GATE <i class="dArrow">&#10148;</i></span></div><div class="dBig"></div><div class="dRes" hidden></div><canvas class="dMap" width="180" height="180"></canvas>' +
-    '<div class="dRider">' + (riderSpec ? '<span>RIDER</span><button data-g="he">HE</button><button data-g="she">SHE</button><button data-look="skin">SKIN</button><button data-look="outfit">OUTFIT</button>' : "") + '<button class="dRaceBtn">RACE AI &#9654;</button><button class="dSnd">SOUND: ON</button><button class="dHorn">HORN (H)</button></div>' +
+    '<div class="dRider">' + (riderSpec ? '<span>RIDER</span><button data-g="he">HE</button><button data-g="she">SHE</button><button data-look="skin">SKIN</button><button data-look="outfit">OUTFIT</button>' : "") + '<button class="dRaceBtn">RACE AI &#9654;</button><button class="dNetBtn" hidden>RACE PARTY &#9654;</button><button class="dSnd">SOUND: ON</button><button class="dHorn">HORN (H)</button></div>' +
     '<div class="dHint">' + (HINTS[kind] || HINTS.hover) + " · <b>H</b> horn · <b>R</b> reset · drag to look around</div>" +
     '<div class="dGauge"><b class="dSpd">0</b><small>KM/H</small><span class="dAlt"></span></div>' +
     '<div class="dPad"><button data-k="ArrowLeft">&#9664;</button><div><button data-k="ArrowUp">&#9650;</button><button data-k="ArrowDown">&#9660;</button></div><button data-k="ArrowRight">&#9654;</button><button class="dJump" data-k="Space">' + (kind === "plane" || kind === "heli" ? "UP" : kind === "rocket" ? "THRUST" : "JUMP") + "</button></div>";
@@ -549,6 +568,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   paintRiderBtns();
   const sndBtn = hud.querySelector(".dSnd"); sndBtn.onclick = () => { if (snd) { snd.setMuted(!snd.muted); sndBtn.textContent = snd.muted ? "SOUND: OFF" : "SOUND: ON"; } };
   hud.querySelector(".dHorn").onclick = () => snd && snd.horn();
+  const nb = hud.querySelector(".dNetBtn"); nb.onclick = () => netRace(null, true); const nbT = setInterval(() => { if (!hud.isConnected) return clearInterval(nbT); nb.hidden = !(MP() && MP().peersIn("garage").length && race.phase === "idle"); }, 800);
   hud.querySelector(".dRaceBtn").onclick = () => { if (race.phase === "idle" || race.phase === "done") startRace(); else stopRace(); };
 
   /* ---------- sound ---------- */
@@ -630,7 +650,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   }
   function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
   let gone = false;
-  function exit() {
+  function exit() { removeEventListener("ssz-mp", onNet);
     if (gone) return; gone = true;
     removeEventListener("keydown", down); removeEventListener("keyup", up); cv.removeEventListener("pointerdown", pd); removeEventListener("pointermove", pm); removeEventListener("pointerup", pu); cv.removeEventListener("wheel", wh);
     hud.remove(); if (snd) snd.close(); if (rider) rider.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
@@ -639,5 +659,5 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     onExit && onExit();
   }
   buildWorld();
-  return { scene, camera, update, resize, exit, setAuto: (b) => (autoOn = b) };
+  return { scene, camera, update, resize, exit, setAuto: (b) => (autoOn = b), netRace: (d) => netRace(d, false), raceState: () => ({ phase: race.phase, net: !!race.netOn, ghosts: race.ai.filter((a) => a.net).map((a) => ({ n: a.name, u: Math.round(a.u), done: a.done })), place: race.place, order: race.order }) };
 }

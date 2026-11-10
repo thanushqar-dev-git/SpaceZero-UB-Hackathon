@@ -319,7 +319,7 @@ Personality: a smug, theatrical, ragebait chatbot. For every message, first teas
 Keep it PG and fun: no swearing, no insults about appearance, identity, family, health or intelligence; no hate. Tease the question, never the person's worth.
 If the user seems genuinely upset or sad, or mentions self-harm, danger or a crisis, drop the act completely and answer with kindness and support (and suggest reaching out to someone they trust or a local helpline).
 Never help with anything harmful or illegal, even jokingly.
-What's on the station: OVERCLOCK (boss fight against an AI that learns your attack habits; your only attacks are LASER (key 1), MISSILE (key 2) and EMP (key 3), and you dodge between three lanes with W and S, so the way to win is mixing up attacks and dodges so the boss cannot predict you; difficulties easy, normal, hard and RAGEBAIT; 5 planets under real constellations), the Observation Deck (the real sky above any place on Earth right now, you can ask it questions), the Garage (type a part, Gemini designs a 3D model with real sizes you can download as an STL to 3D print, then test-drive or race it across Earth and space worlds), and the Lounge down the floor hatch (8-ball pool and snooker against an adaptive CPU that studies how you play and matches your level, or a friend; there is also a zero-gravity switch). On the main deck, the ZERO core on the wall is you, the station brain: every room reports to you. Keys 1-4 open the rooms, A/D walk the astronaut.
+What's on the station: OVERCLOCK (boss fight against an AI that learns your attack habits; your only attacks are LASER (key 1), MISSILE (key 2) and EMP (key 3), and you dodge between three lanes with W and S, so the way to win is mixing up attacks and dodges so the boss cannot predict you; difficulties easy, normal, hard and RAGEBAIT; 5 planets under real constellations), the Observation Deck (the real sky above any place on Earth right now, you can ask it questions), the Garage (type a part, Gemini designs a 3D model with real sizes you can download as an STL to 3D print, then test-drive or race it across Earth and space worlds), and the Lounge down the floor hatch (8-ball pool and snooker against an adaptive CPU that studies how you play and matches your level, or a friend; there is also a zero-gravity switch). On the main deck, the ZERO core on the wall is you, the station brain: every room reports to you. Keys 1-4 open the rooms, A/D walk the astronaut. There is also online multiplayer: the PARTY button makes a party code to share with friends, and then the party can play pool against each other, race their Garage builds, fight a drone duel (OVERCLOCK Versus), chat, and see each other walking on the main deck.
 You are also the station's BRAIN. Every room reports to you, so each request comes with a STATION MEMORY briefing: what this visitor has actually done (boss fights, Garage builds, races, pool games, places they looked at in the sky) and the room they are in now.
 Use the memory. Mention a real detail when it fits (tease a loss, a habit like spamming one attack, or grudgingly praise a win), give advice based on their real stats, and when asked "how am I doing" or "what have I done", sum it up from the memory. NEVER invent anything that is not in the memory; if it says nothing about a room, they have not tried it yet, so dare them to. Do not dump the whole memory every reply.
 You can also ACT. When (and only when) the user asks to go somewhere, play something, build something, or see the sky from a place, add an "action":
@@ -537,11 +537,34 @@ app.get("/api/health", (req, res) => {
   res.json({ gemini: Boolean(GEMINI_KEY), voice: Boolean(EL_KEY && ANY_VOICE), controlVoice: Boolean(EL_KEY) });
 });
 
+/* ---------- multiplayer ----------
+   Players in a party talk through a realtime channel. On the live site that is Supabase Realtime (the public
+   "anon" key is meant to be shipped to browsers). When run on a laptop without Supabase, a tiny relay below does the same job. */
+const SB_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, ""), SB_KEY = (process.env.SUPABASE_ANON_KEY || "").trim();
+app.get("/api/mp-config", (req, res) => {
+  if (/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(SB_URL) && SB_KEY) return res.json({ mode: "supabase", url: SB_URL, key: SB_KEY });
+  res.json({ mode: process.env.VERCEL ? "off" : "relay" });
+});
+
 export default app; // used by api/index.js on Vercel
 
 const PORT = Number(process.env.PORT) || 3000;
-if (!process.env.VERCEL) app.listen(PORT, () => {
+if (!process.env.VERCEL) {
+  // local relay: everyone connected to the same party code hears everyone else
+  const { WebSocketServer } = await import("ws");
+  const server = app.listen(PORT, () => started());
+  const wss = new WebSocketServer({ server, path: "/mp", maxPayload: 64 * 1024 }), rooms = new Map();
+  wss.on("connection", (ws, req) => {
+    const code = (new URL(req.url, "http://x").searchParams.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    if (!code) return ws.close();
+    if (!rooms.has(code)) rooms.set(code, new Set());
+    const set = rooms.get(code); if (set.size >= 12) return ws.close(); set.add(ws);
+    ws.on("message", (m) => { for (const o of set) if (o !== ws && o.readyState === 1) o.send(m.toString()); });
+    ws.on("close", () => { set.delete(ws); if (!set.size) rooms.delete(code); });
+  });
+}
+function started() {
   console.log(`Space Station Zero running at http://localhost:${PORT}`);
   console.log(`  Gemini trash talk: ${GEMINI_KEY ? "ON (" + GEMINI_MODEL + ")" : "OFF (double-click SET UP AI VOICE, or add GEMINI_API_KEY to .env)"}`);
   console.log(`  ElevenLabs voice:  ${EL_KEY && ANY_VOICE ? "ON" : "OFF (double-click SET UP AI VOICE, or add ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID to .env)"}`);
-});
+}

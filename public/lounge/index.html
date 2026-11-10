@@ -128,6 +128,7 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     <div class="seg" id="opp"><button data-o="adaptive" class="on" title="Learns how you play and matches your level">VS CPU · ADAPTIVE</button><button data-o="easy">CPU · EASY</button><button data-o="pro">CPU · PRO</button><button data-o="2p">2 PLAYERS</button></div>
     <div class="seg" id="callSeg"><span style="font-family:var(--crt);font-size:18px;color:var(--dim);align-self:center">Call the pocket for the 8:</span><button data-c="1">ON</button><button data-c="0">OFF</button></div>
     <button class="go px" id="start">RACK 'EM UP</button>
+    <button class="go px" id="goOnline" style="background:var(--green,#63e08b);margin-top:8px;font-size:13px;padding:8px 16px">PLAY A FRIEND ONLINE</button>
     <div class="rules" id="rules"></div>
   </div>
 </div>
@@ -386,7 +387,7 @@ function bestShot(cx,cy){
   return best;
 }
 function cpuTurn(){
-  G.cpuPlan=null;const P=G.players[G.cur];if(!P.cpu||G.over)return;
+  G.cpuPlan=null;const P=G.players[G.cur];if(!P.cpu||G.over||NET.on)return;
   setTimeout(()=>{
     if(G.over||!G.players[G.cur].cpu)return;
     if(G.state==="place"){ // choose where to put the cue ball
@@ -493,7 +494,8 @@ let last=performance.now();
 function frame(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
   g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,innerWidth,innerHeight);
   if(G){
-    if(G.state==="roll"){physics(dt);if(!moving()){for(const b of balls)b.vx=b.vy=0;endShot()}}
+    if(NET.on&&G.cur!==NET.seat){for(const b of balls)if(b.nx!=null&&!b.potted){b.x+=(b.nx-b.x)*Math.min(1,dt*16);b.y+=(b.ny-b.y)*Math.min(1,dt*16)}}
+    else if(G.state==="roll"){physics(dt);if(!moving()){for(const b of balls)b.vx=b.vy=0;endShot()}}
     // CPU aiming animation
     if(G.cpuPlan&&G.state==="aim"){const p=G.cpuPlan;p.t+=dt/1.1;let d=p.to-p.from;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;G.aim=p.from+d*Math.min(1,p.t/0.7*(2-Math.min(1,p.t/0.7)));
       if(p.t>=1){G.cpuPlan=null;G.aim=p.to;shoot(p.to,p.power)}}
@@ -553,9 +555,9 @@ document.querySelectorAll(".mode").forEach((b)=>b.onclick=()=>{mode=b.dataset.g;
 document.querySelectorAll("#opp button").forEach((b)=>b.onclick=()=>{opp=b.dataset.o;store.set("lounge.opp",opp);audio();tone(700,0.06,0.08,"triangle");paintMenu()});
 $("start").onclick=()=>{audio();newGame()};
 document.querySelectorAll("#callSeg button").forEach((b)=>b.onclick=()=>{callOn=b.dataset.c==="1";store.set("lounge.call",callOn);audio();tone(700,0.06,0.08,"triangle");paintMenu()});
-$("again").onclick=()=>{audio();newGame()};
-$("toMenu").onclick=()=>{$("over").hidden=true;$("menu").hidden=false};
-$("bMenu").onclick=()=>{$("menu").hidden=false};
+$("again").onclick=()=>{audio();if(NET.on){if(NET.seat===0)netStart();else{SSZ_MP.send("pool-again");say("Asked the host for a rematch...");$("over").hidden=true}}else newGame()};
+$("toMenu").onclick=()=>{netQuit();$("over").hidden=true;$("menu").hidden=false};
+$("bMenu").onclick=()=>{netQuit();$("menu").hidden=false};
 $("bBrain").onclick=()=>{const o=$("brainP").classList.toggle("open");$("bBrain").setAttribute("aria-pressed",String(o));brainUI()};
 $("bpZero").onclick=()=>{if(window.SSZ_ZERO)SSZ_ZERO.brain()};
 brainUI();
@@ -569,6 +571,53 @@ paintBtns();paintMenu();fit();
 // a demo rack behind the menu
 setupTable(mode);if(mode==="8ball")rackPool();else rackSnooker();
 requestAnimationFrame(frame);
+/* ===================== ONLINE: play a friend in your party =====================
+   The host (seat 0) racks and breaks. Whoever is at the table runs the real physics and streams the table to the
+   other player (and anyone watching); when the shot ends, the result is sent and the turn passes. */
+var NET={on:false,seat:-1,opp:null,n:0,last:null,seen:0};
+const MPok=()=>window.SSZ_MP&&SSZ_MP.inParty();
+function netSnap(final){const st=G.state;return{n:++NET.n,final:!!final,b:balls.map(b=>[b.id,Math.round(b.x*10)/10,Math.round(b.y*10)/10,b.potted?1:0,b.pocket==null?-1:b.pocket]),cur:G.cur,state:st,bs:G.breakShot,pl:G.players.map(P=>({g:P.group,s:P.score})),place:G.place,oc:G.onColour,aim:G.aim,pw:G.charging?G.charging.p:G.power,call:G.call,over:G.over,msg:$("msg").textContent,win:NET.win||null}}
+function netApply(d,exact){for(const r of d.b){const b=balls.find(x=>x.id===r[0]);if(!b)continue;if(r[3]&&!b.potted){b.potted=true;b.pocket=r[4];b.vx=b.vy=0;const pk=pockets[r[4]];if(pk){b.potAt={x:pk.x,y:pk.y,t:0,fx:b.x,fy:b.y};SND.pocket()}}else if(!r[3]){if(b.potted){b.potted=false;b.potAt=null;b.x=r[1];b.y=r[2]}b.nx=r[1];b.ny=r[2];if(exact||d.final){b.x=r[1];b.y=r[2]}b.vx=b.vy=0}}
+  G.breakShot=d.bs;G.place=d.place;G.onColour=d.oc;G.aim=d.aim;G.power=d.pw;G.call=d.call;d.pl.forEach((q,i)=>{G.players[i].group=q.g;G.players[i].score=q.s});
+  const mine=d.cur===NET.seat&&G.cur!==NET.seat;G.cur=d.cur;G.state=d.state==="over"?"over":d.state;
+  if(d.msg&&d.msg!==$("msg").textContent)say(d.msg);
+  if(d.over&&!G.over&&d.win)finish(d.win.w,d.win.t);
+  if(mine&&!G.over){for(const b of balls){b.nx=null}SND.good&&SND.good();say(G.players[NET.seat].name+" to shoot.")}
+  updateBoard()}
+function netSeats(){G.players[0].name=NET.names[0];G.players[1].name=NET.names[1];G.players[0].cpu=NET.seat!==0;G.players[1].cpu=NET.seat!==1;G.cur=0;updateBoard()}
+function netStart(){ // host only
+  const me=SSZ_MP.me(),o=SSZ_MP.peers().find(p=>p.id===NET.opp);if(!o){say("Your friend left the Lounge.");return}
+  opp="2p";NET.on=false;newGame();NET.on=true;NET.seat=0;NET.win=null;NET.names=[me.name,o.name];netSeats();
+  say(me.name+" breaks. Place the cue ball behind the line.");SSZ_MP.send("pool-start",{mode,names:NET.names,ids:[me.id,o.id],snap:netSnap(true)})}
+function netQuit(){if(!NET.on)return;NET.on=false;NET.seat=-1;try{SSZ_MP.send("pool-quit")}catch(e){}}
+function netArrive(){if(!MPok()){if(window.SSZ_MP){SSZ_MP.open();SSZ_MP.toast("Make or join a party first, then invite your friend to pool.")}return}
+  $("menu").hidden=true;$("over").hidden=true;NET.waiting=true;say("Waiting for your friend to come to the Lounge...");SSZ_MP.send("pool-hi")}
+$("goOnline").onclick=()=>{audio();netArrive()};
+addEventListener("ssz-mp",e=>{const m=e.detail,d=m.data;
+  if(m.type==="here"&&d==="pool")return netArrive();
+  if(m.type==="pool-hi"){ // a friend is ready. Of the two of us, the one with the lower id racks and breaks.
+    if(NET.on&&NET.seat===0){SSZ_MP.send("pool-start",{mode,names:NET.names,ids:[SSZ_MP.me().id,NET.opp],snap:netSnap(true)});return}
+    if(NET.on)return;
+    if(!NET.waiting){SSZ_MP.toast(m.name+" wants to play pool.",{text:"PLAY",fn:netArrive},9000);return}
+    if(SSZ_MP.me().id>m.from){SSZ_MP.send("pool-hi");return}
+    NET.opp=m.from;NET.waiting=false;netStart();return}
+  if(m.type==="pool-start"){const seat=d.ids.indexOf(SSZ_MP.me().id);if(NET.on&&NET.seat===0)return;
+    mode=d.mode;opp="2p";paintMenu();NET.on=false;newGame();NET.on=true;NET.waiting=false;NET.seat=seat;NET.win=null;NET.names=d.names;NET.opp=m.from;NET.seen=0;netSeats();netApply(d.snap,true);NET.seen=d.snap.n;
+    say(seat<0?"Watching "+d.names[0]+" vs "+d.names[1]+".":G.cur===seat?"Your shot.":d.names[G.cur]+" is at the table.");return}
+  if(!NET.on)return;
+  if(m.type==="pool"){if(G.cur===NET.seat&&!G.over)return;if(d.n<=NET.seen)return;NET.seen=d.n;NET.t=performance.now();netApply(d,false);return}
+  if(m.type==="pool-again"&&NET.seat===0){NET.opp=m.from;netStart();return}
+  if(m.type==="pool-sync"&&NET.last&&G.cur!==NET.seat){SSZ_MP.send("pool",Object.assign({},NET.last,{n:++NET.n}));return}
+  if(m.type==="pool-quit"&&(m.from===NET.opp||NET.seat<0)){NET.on=false;NET.seat=-1;say(m.name+" left the game.");$("menu").hidden=false}
+});
+// whoever is at the table streams it; the end of a shot is sent three times so it cannot be missed
+{const _end=endShot;endShot=function(){const mine=NET.on&&G.cur===NET.seat;_end();if(mine){NET.last=netSnap(true);SSZ_MP.send("pool",NET.last);setTimeout(()=>NET.on&&SSZ_MP.send("pool",Object.assign({},NET.last,{n:++NET.n})),350);setTimeout(()=>NET.on&&SSZ_MP.send("pool",Object.assign({},NET.last,{n:++NET.n})),900)}};
+ const _fin=finish;finish=function(w,t){if(NET.on&&G.cur===NET.seat&&!G.over)NET.win={w,t};_fin(w,t)}}
+let netTick=0;setInterval(()=>{if(!NET.on||!G||!MPok())return;netTick++;
+  if(G.cur===NET.seat&&!G.over){if(G.state==="roll"||netTick%2===0)SSZ_MP.send("pool",netSnap(false))}
+  else if(!G.over&&NET.t&&performance.now()-NET.t>5000){NET.t=performance.now();SSZ_MP.send("pool-sync")}},100);
+try{if(new URLSearchParams(location.search).get("online")){history.replaceState(null,"",location.pathname);let tries=0;const iv=setInterval(()=>{if(MPok()){clearInterval(iv);setTimeout(netArrive,700)}else if(++tries>40){clearInterval(iv)}},250)}}catch(e){}
+
 /* ZERO, the station brain, can set the Lounge up: gravity on or off, 8-ball or snooker, CPU or 2 players.
    It arrives as ?game=&opp=&gravity= (when ZERO walks you here) or as a saved request (asked for on another deck). */
 function zeroSetup(a){
@@ -583,9 +632,10 @@ window.SSZ_LOUNGE={apply:zeroSetup,state:()=>({game:mode,opp,gravity:GRAV?"on":"
 try{const q=new URLSearchParams(location.search),fromUrl={};for(const k of["game","opp","gravity"])if(q.get(k))fromUrl[k]=q.get(k);
   let pend=null;try{pend=JSON.parse(localStorage.getItem("ssz.lounge.next"));localStorage.removeItem("ssz.lounge.next")}catch(e){}
   const all=Object.assign({},pend||{},fromUrl);if(Object.keys(all).length){setTimeout(()=>zeroSetup(all),350);if(location.search)history.replaceState(null,"",location.pathname)}}catch(e){}
-window.__lounge={state:()=>G,balls:()=>balls,newGame:(m,o)=>{mode=m;opp=o;newGame()},shoot:(a,p)=>shoot(a,p),place:(x,y)=>{const c=cueBall();c.x=x;c.y=y;G.state="aim"},best:()=>bestShot(cueBall().x,cueBall().y)};
+window.__lounge={net:()=>NET,state:()=>G,balls:()=>balls,newGame:(m,o)=>{mode=m;opp=o;newGame()},shoot:(a,p)=>shoot(a,p),place:(x,y)=>{const c=cueBall();c.x=x;c.y=y;G.state="aim"},best:()=>bestShot(cueBall().x,cueBall().y)};
 })();
 </script>
 <script src="../zero.js"></script>
+<script src="../mp.js"></script>
 </body>
 </html>

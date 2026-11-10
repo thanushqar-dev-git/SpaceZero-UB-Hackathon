@@ -537,6 +537,9 @@ const buildSpr=pal=>({front:SP_FRONT.map(sp=>[spriteCanvas(sp,false,pal),spriteC
 let skin=SKINS[0];try{skin=SKINS.find(k=>k.id===localStorage.getItem("ssz.skin"))||SKINS[0]}catch(e){}
 let SPR=buildSpr(skinPal(skin));
 const MOTES=Array.from({length:60},(_,i)=>({x:hash(i,9)*320,y:16+hash(i,8)*118,v:0.8+hash(i,7)*1.8,p:hash(i,6)*6.28}));
+const FRIENDS=new Map(); // party members on the deck: id -> {x,tx,n,c,d,w}
+addEventListener("ssz-mp",e=>{const m=e.detail;if(m.type!=="pos")return;const f=FRIENDS.get(m.from)||{x:m.data.x,w:0};f.tx=m.data.x;f.d=m.data.d;f.n=m.name;f.c=m.color;f.t=performance.now();FRIENDS.set(m.from,f)});
+setInterval(()=>{const now=performance.now();for(const[id,f]of FRIENDS)if(now-f.t>3000)FRIENDS.delete(id);if(window.SSZ_MP&&SSZ_MP.inParty())SSZ_MP.send("pos",{x:Math.round(astro.x*10)/10,d:astro.dance>0?1:0})},200);
 const astro={x:160,tx:160,v:0,face:"front",walkT:0,goal:null,peek:0,peekWant:0,lift:0,lv:0,rot:0,spin:0,sink:0,sinkWant:0,dance:0,danceT:0,dizzy:0,held:false,notes:[],sx:160,sy:140,taps:[]};
 let crtFx=null; // {mode:"off"|"on", t}
 function present(t,dt){
@@ -553,7 +556,11 @@ function present(t,dt){
   if(!reduced)for(const m of MOTES){m.y-=m.v*dt*0.7;m.x+=Math.sin(t*0.5+m.p)*dt*1.4;if(m.y<16){m.y=134;m.x=hash(m.p*97+t,3)*320}
     const near=Math.max(0,1-Math.min(Math.abs(m.x-60),Math.abs(m.x-160),Math.abs(m.x-260))/(16+(m.y-16)*0.45));if(near<=0.02)continue;
     dg.fillStyle=`rgba(255,236,190,${0.6*near*(0.55+0.45*Math.sin(t*2.3+m.p))})`;dg.fillRect(m.x,m.y,1,1)}
-  // astronaut (can walk, dance, float when grabbed, and get dizzy)
+  // friends in your party who are on the deck too
+  for(const f of FRIENDS.values()){f.x+=(f.tx-f.x)*Math.min(1,dt*8);const mv=Math.abs(f.tx-f.x)>0.6;if(mv)f.w+=dt;const ffr=f.d?1+Math.floor(t*8)%2:mv?1+Math.floor(f.w*7)%2:0,fb=f.d?Math.abs(Math.sin(t*Math.PI*3))*6:mv?Math.abs(Math.sin(f.w*Math.PI*3.5))*1.2:Math.sin(t*2.2+f.x)*0.7+0.7;
+    dg.fillStyle="rgba(0,0,0,.35)";dg.beginPath();dg.ellipse(snap(f.x),159.5,8,1.5,0,0,7);dg.fill();
+    dg.save();dg.globalAlpha=0.92;dg.drawImage(SPR.front[ffr][f.tx<f.x-0.6?1:0],snap(f.x)-12,snap(158-18-fb)-18,24,36);dg.restore();
+    dg.font="6px Tiny5, monospace";dg.textAlign="center";const nw=Math.ceil(dg.measureText(f.n).width)+4;dg.fillStyle="rgba(5,4,16,.8)";dg.fillRect(snap(f.x-nw/2),snap(158-18-fb)-27,nw,7);dg.fillStyle=f.c||"#fff";dg.fillText(f.n,snap(f.x),snap(158-18-fb)-21.5);dg.textAlign="left"}
   const moving=Math.abs(astro.v)>3,dance=astro.dance>0,dz=astro.dizzy>0,dk=astro.danceT;
   const fr=dance?1+Math.floor(dk*8)%2:moving?1+Math.floor(astro.walkT*7)%2:0;
   let bob=moving?Math.abs(Math.sin(astro.walkT*Math.PI*3.5))*1.2:(reduced?0:Math.sin(t*2.2)*0.7+0.7),rot=astro.rot,flip=astro.v<-1,face=astro.face,sway=0;
@@ -828,5 +835,6 @@ if(!/telescope|console|garage/.test(START_HASH))setTimeout(()=>{if(!busy&&bubble
 </script>
 
 <script src="zero.js"></script>
+<script src="mp.js"></script>
 </body>
 </html>
