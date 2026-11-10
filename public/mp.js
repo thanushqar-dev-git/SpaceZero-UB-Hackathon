@@ -15,6 +15,11 @@
   let myName = ""; try { myName = localStorage.getItem("ssz.name") || ""; } catch (e) {}
   const save = () => { try { P ? localStorage.setItem(KEY, JSON.stringify(P)) : localStorage.removeItem(KEY); } catch (e) {} };
   const peers = new Map(); // id -> {id,name,color,room,t,state}
+  // you keep one identity on this device, so friends can find you again
+  let UID = ""; try { UID = localStorage.getItem("ssz.uid") || ""; if (!UID) { UID = rid(10); localStorage.setItem("ssz.uid", UID); } } catch (e) { UID = rid(10); }
+  let friends = {}; try { friends = JSON.parse(localStorage.getItem("ssz.friends")) || {}; } catch (e) {}
+  const saveFriends = () => { try { localStorage.setItem("ssz.friends", JSON.stringify(friends)); } catch (e) {} };
+  const online = new Map(); let lobby = null; // uid -> {name, t}: friends who have the site open right now
   let cfg = null, tx = null, status = "idle", chat = [];
   try { chat = JSON.parse(sessionStorage.getItem("ssz.party.chat")) || []; } catch (e) {}
   const emit = (name, detail) => dispatchEvent(new CustomEvent(name, { detail }));
@@ -41,18 +46,30 @@
   function onMsg(m) {
     if (!m || !P || m.f === P.id || typeof m.f !== "string") return;
     if (m.t === "hi") {
-      const was = peers.has(m.f); peers.set(m.f, Object.assign(peers.get(m.f) || {}, { id: m.f, name: String(m.n || "?").slice(0, 14), color: m.c, room: m.r, t: Date.now() }));
-      if (!was) { toast(peers.get(m.f).name + " joined the party", null); hello(); emit("ssz-mp-peers"); paint(); } else if (panel && !panel.hidden) paintMembers();
+      const was = peers.has(m.f); peers.set(m.f, Object.assign(peers.get(m.f) || {}, { id: m.f, name: String(m.n || "?").slice(0, 14), color: m.c, room: m.r, u: typeof m.u === "string" ? m.u.slice(0, 12) : "", t: Date.now() }));
+      const pr = peers.get(m.f); if (pr.u && pr.u !== UID) { const isNew = !friends[pr.u]; friends[pr.u] = { name: pr.name, t: Date.now() }; saveFriends(); if (isNew) lobbyUp(); }
+      if (!was) { if (!seen.has(m.f)) toast(pr.name + " joined the party", null); seen.add(m.f); hello(); emit("ssz-mp-peers"); paint(); } else if (panel && !panel.hidden) paintMembers();
       return;
     }
-    if (m.t === "bye") { if (peers.delete(m.f)) { emit("ssz-mp-peers"); paint(); } return; }
+    if (m.t === "bye") { const p = peers.get(m.f); if (p) p.t = Date.now() - 3500; return; } // they may only be changing rooms: give them a few seconds to come back
+    if (m.t === "kick") { if (m.d === P.id && m.f[0] === "0") { leave(); toast("The party admin removed you from the party.", null, 6000); } return; }
     const from = peers.get(m.f) || { id: m.f, name: "?" };
     if (m.t === "chat") { addChat(from.name, String(m.d || "").slice(0, 200), from.color); return; }
     if (m.t === "invite") { invite(from, m.d); return; }
     emit("ssz-mp", { type: m.t, data: m.d, from: m.f, name: from.name, color: from.color });
   }
   const send = (t, d) => { if (tx && P) tx.send({ t, d, f: P.id }); };
-  const hello = () => { if (tx && P) tx.send({ t: "hi", f: P.id, n: P.name, c: P.color, r: ROOM }); };
+  const hello = () => { if (tx && P) tx.send({ t: "hi", f: P.id, n: P.name, c: P.color, r: ROOM, u: UID }); };
+  const seen = new Set();
+  /* ---------- friends: a lobby channel shows which of your friends are on the site, and carries party invites to them ---------- */
+  function onLobby(m) { if (!m || m.u === UID || typeof m.u !== "string") return;
+    if (m.t === "here") { if (friends[m.u]) { const was = online.has(m.u); online.set(m.u, { name: String(m.n || "?").slice(0, 14), t: Date.now() }); friends[m.u].name = online.get(m.u).name; if (!was && panel && !panel.hidden) paint(); } return; }
+    if (m.t === "pinv" && m.to === UID && /^[A-Z0-9]{4,5}$/.test(m.code || "")) { beep(); toast(String(m.n || "A friend").slice(0, 14) + " invited you to their party.", { text: "JOIN", fn: () => { if (P) leave(); start(m.code, false); open(true); } }, 30000); } }
+  const lobbyHi = () => { if (lobby) lobby.send({ t: "here", u: UID, n: myName || (P && P.name) || "PLAYER" }); };
+  async function lobbyUp() { if (lobby || !(P || Object.keys(friends).length)) return; if (!cfg) { try { cfg = await (await fetch(BASE + "api/mp-config")).json(); } catch (e) { cfg = { mode: "off" }; } } if (cfg.mode === "off" || lobby) return;
+    try { lobby = { send() {} }; lobby = cfg.mode === "supabase" ? await supabaseTx("LOBBY", onLobby, (ok) => ok && lobbyHi()) : relayTx("LOBBY", onLobby, (ok) => ok && lobbyHi()); } catch (e) { lobby = null; } }
+  setInterval(() => { lobbyHi(); const now = Date.now(); let ch = false; for (const [u, o] of online) if (now - o.t > 16000) { online.delete(u); ch = true; } if (ch && panel && !panel.hidden) paint(); }, 6000);
+  function beep() { try { const a = beep.a || (beep.a = new (window.AudioContext || window.webkitAudioContext)()); [880, 1175].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.08, a.currentTime + i * 0.12); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + i * 0.12 + 0.2); o.connect(g); g.connect(a.destination); o.start(a.currentTime + i * 0.12); o.stop(a.currentTime + i * 0.12 + 0.22); }); } catch (e) {} }
   async function connect() {
     if (!P) return; status = "connecting"; paint();
     if (!cfg) { try { cfg = await (await fetch(BASE + "api/mp-config")).json(); } catch (e) { cfg = { mode: "off" }; } }
@@ -63,7 +80,7 @@
   function start(code, host) {
     myName = (document.getElementById("mpName") ? document.getElementById("mpName").value : myName).trim().slice(0, 14) || "PLAYER" + Math.floor(Math.random() * 90 + 10);
     try { localStorage.setItem("ssz.name", myName); } catch (e) {}
-    P = { code, id: (host ? "0" : "1") + rid(7), name: myName, color: COLORS[Math.floor(Math.random() * COLORS.length)] }; save(); connect();
+    P = { code, id: (host ? "0" : "1") + rid(7), name: myName, color: COLORS[Math.floor(Math.random() * COLORS.length)] }; save(); connect(); lobbyUp();
   }
   function leave() { send("bye"); if (tx) tx.close(); tx = null; P = null; save(); peers.clear(); status = "idle"; chat = []; saveChat(); emit("ssz-mp-peers"); paint(); }
   setInterval(() => { if (!P || status !== "on") return; hello(); let gone = false; const now = Date.now(); for (const [id, p] of peers) if (now - p.t > 7000) { peers.delete(id); gone = true; } if (gone) { emit("ssz-mp-peers"); paint(); } }, 2000);
@@ -90,7 +107,7 @@
 .mpB{flex:1;background:#63e08b;color:#050410;border:3px solid #050410;box-shadow:0 3px 0 #050410;font:inherit;font-size:14px;letter-spacing:.04em;padding:8px 6px;cursor:pointer}
 .mpB.alt{background:#262448;color:#f1ecdc}.mpB.red{background:#ff4f5e}.mpB:disabled{opacity:.45;cursor:default}
 .mpCode{font-size:34px;letter-spacing:.2em;color:#ffd43b;text-align:center;background:#0b0a18;border:3px solid #050410;padding:4px;user-select:all;-webkit-user-select:all}
-.mpMem{display:flex;flex-direction:column;gap:3px}
+.mpAdm{font-style:normal;font-size:9px;color:#ffd43b;border:1px solid #ffd43b;padding:0 4px;margin-left:4px}.mpKick{margin-left:6px;background:none;border:1px solid #ff4f5e;color:#ff4f5e;font:inherit;font-size:9px;padding:1px 5px;cursor:pointer}.mpFr0{font-size:11px!important;color:#6f6a92!important}.mpMem{display:flex;flex-direction:column;gap:3px}
 .mpMem div{display:flex;align-items:center;gap:7px;font-family:VT323,monospace;font-size:18px;line-height:1}
 .mpMem i{width:10px;height:10px;flex:none}.mpMem small{margin-left:auto;color:#8f8ab0;font-size:15px}
 .mpGames{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -118,18 +135,24 @@ body.driving .mpBtn,html.phone.fighting .mpBtn{display:none}
     else h += '<div class="mpCode" title="Share this code">' + P.code + '</div><div class="mpRow"><button class="mpB alt" id="mpCopy">COPY INVITE LINK</button><button class="mpB red" id="mpLeave" style="flex:0 0 auto">LEAVE</button></div><div class="mpMem" id="mpMem"></div>' +
       '<p>Invite the party to play:</p><div class="mpGames"><button class="mpB" data-g="pool">POOL</button><button class="mpB" data-g="airhockey">AIR HOCKEY</button><button class="mpB" data-g="darts">DARTS</button><button class="mpB" data-g="bowling">BOWLING</button><button class="mpB" data-g="checkers">CHECKERS</button><button class="mpB" data-g="race">RACE</button><button class="mpB" data-g="versus">VERSUS DUEL</button><button class="mpB alt" data-g="station">MEET ON DECK</button></div>' +
       '<div class="mpChat" id="mpChat"></div><form class="mpRow" id="mpChatF" autocomplete="off"><input id="mpChatIn" maxlength="200" placeholder="Say something"><button class="mpB" style="flex:0 0 auto">SEND</button></form>';
-    panel.innerHTML = h + "</div>";
+    if (status !== "off") h += friendsHtml();
+    panel.innerHTML = h + "</div>"; wireFriends(); lobbyUp();
     const $ = (id) => document.getElementById(id);
     $("mpX").onclick = () => open(false);
     if ($("mpNew")) $("mpNew").onclick = () => start(rid(4), true);
     if ($("mpJoin")) $("mpJoin").onclick = () => { const c = $("mpCodeIn").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (c.length >= 4) start(c, false); else $("mpCodeIn").focus(); };
     if ($("mpLeave")) $("mpLeave").onclick = leave;
     if ($("mpCopy")) $("mpCopy").onclick = () => { const u = location.origin + location.pathname.replace(/(overclock|garage|lounge|sky)\/.*$/, "") + "?party=" + P.code; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => ($("mpCopy").textContent = "COPIED!"), () => prompt("Copy this link:", u)); };
-    panel.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { send("invite", b.dataset.g); go(b.dataset.g); }));
+    panel.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { send("invite", b.dataset.g); setTimeout(() => send("invite", b.dataset.g), 200); b.textContent = "INVITING..."; setTimeout(() => go(b.dataset.g), 600); }));
     if ($("mpChatF")) { $("mpChatF").onsubmit = (e) => { e.preventDefault(); const v = $("mpChatIn").value.trim(); if (!v) return; $("mpChatIn").value = ""; send("chat", v); addChat(P.name, v, P.color); }; paintMembers(); paintChat(); }
   }
   function paintMembers() { const el = document.getElementById("mpMem"); if (!el || !P) return;
-    el.innerHTML = [{ name: P.name + " (you)", color: P.color, room: ROOM }].concat([...peers.values()]).map((p) => '<div><i style="background:' + esc(p.color || "#888") + '"></i>' + esc(p.name) + "<small>" + (ROOM_NAME[p.room] || "") + "</small></div>").join("") + (peers.size ? "" : "<div><small style='margin:0'>Waiting for friends to join with the code...</small></div>"); }
+    el.innerHTML = [{ name: P.name + " (you)", color: P.color, room: ROOM }].concat([...peers.values()]).map((p) => '<div><i style="background:' + esc(p.color || "#888") + '"></i>' + esc(p.name) + ((p.id || P.id)[0] === "0" ? ' <em class="mpAdm">ADMIN</em>' : "") + "<small>" + (ROOM_NAME[p.room] || "") + "</small>" + (p.id && P.id[0] === "0" ? '<button class="mpKick" data-kick="' + esc(p.id) + '" title="Remove from the party">KICK</button>' : "") + "</div>").join("") + (peers.size ? "" : "<div><small style='margin:0'>Waiting for friends to join with the code...</small></div>");
+    el.querySelectorAll("[data-kick]").forEach((b) => (b.onclick = () => { send("kick", b.dataset.kick); peers.delete(b.dataset.kick); paint(); })); }
+  function friendsHtml() { const ids = Object.keys(friends).sort((a, b) => (online.has(b) - online.has(a)) || friends[b].t - friends[a].t).slice(0, 12); if (!ids.length) return '<p class="mpFr0">FRIENDS: anyone you party with is saved here, so next time you can invite them in one tap.</p>';
+    const inParty = new Set([...peers.values()].map((p) => p.u));
+    return '<p style="margin-bottom:2px">Friends</p><div class="mpMem mpFr">' + ids.map((u) => { const on = online.has(u), here = inParty.has(u); return '<div><i style="background:' + (here ? "#63e08b" : on ? "#ffd43b" : "#4a4666") + '"></i>' + esc(friends[u].name) + "<small>" + (here ? "in your party" : on ? "online" : "offline") + "</small>" + (on && !here && P && status === "on" ? '<button class="mpKick" style="color:#63e08b;border-color:#63e08b" data-finv="' + u + '">INVITE</button>' : "") + '<button class="mpKick" data-fdel="' + u + '" title="Remove friend">&times;</button></div>'; }).join("") + "</div>"; }
+  function wireFriends() { panel.querySelectorAll("[data-finv]").forEach((b) => (b.onclick = () => { if (lobby && P) { lobby.send({ t: "pinv", u: UID, to: b.dataset.finv, code: P.code, n: P.name }); b.textContent = "SENT"; } })); panel.querySelectorAll("[data-fdel]").forEach((b) => (b.onclick = () => { delete friends[b.dataset.fdel]; saveFriends(); paint(); })); }
   function paintChat() { const el = document.getElementById("mpChat"); if (!el) return; el.innerHTML = chat.map((c) => '<div><b style="color:' + esc(c.c || "#fff") + '">' + esc(c.n) + ":</b> " + esc(c.m) + "</div>").join("") || "<div style='color:#6f6a92'>Party chat</div>"; el.scrollTop = el.scrollHeight; }
   const saveChat = () => { try { sessionStorage.setItem("ssz.party.chat", JSON.stringify(chat.slice(-40))); } catch (e) {} };
   function addChat(n, m, c) { chat.push({ n, m, c }); if (chat.length > 40) chat.shift(); saveChat(); if (panel.hidden) toast(n + ": " + m, null); else paintChat(); }
@@ -137,7 +160,7 @@ body.driving .mpBtn,html.phone.fighting .mpBtn{display:none}
   const GNAME = { airhockey: "play air hockey", darts: "play darts", bowling: "go bowling", checkers: "play checkers", pool: "play pool", race: "race in the Garage", versus: "duel in OVERCLOCK", station: "meet on the main deck" };
   const PAGE = (path.match(/lounge\/(airhockey|darts|bowling|checkers)/) || [])[1] || { lounge: "pool", garage: "race", versus: "versus", station: "station" }[ROOM] || "";
   function go(g) { if (g === PAGE) { emit("ssz-mp", { type: "here", data: g }); open(false); return; } location.href = BASE + DEST[g]; }
-  function invite(from, g) { if (!DEST[g]) return; toast(from.name + " wants to " + GNAME[g] + ".", { text: "JOIN", fn: () => go(g) }, 12000); }
+  let lastInv = ""; function invite(from, g) { if (!DEST[g] || g === PAGE) return; const k = from.id + g; if (k === lastInv && tEl && tEl.classList.contains("on")) return; lastInv = k; beep(); toast(from.name + " wants to " + GNAME[g] + ".", { text: "JOIN", fn: () => go(g) }, 30000); }
   let tEl, tT;
   function toast(text, action, ms) {
     if (!tEl) { tEl = document.createElement("div"); tEl.className = "mpToast"; document.body.appendChild(tEl); }
@@ -157,5 +180,6 @@ body.driving .mpBtn,html.phone.fighting .mpBtn{display:none}
   };
   // an invite link (?party=CODE) drops you straight into that party
   try { const q = new URLSearchParams(location.search).get("party"); if (q && (!P || P.code !== q.toUpperCase())) { const c = q.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); if (c.length >= 4) { P = null; open(true); setTimeout(() => { const i = document.getElementById("mpCodeIn"); if (i) i.value = c; const n = document.getElementById("mpName"); if (n) n.focus(); }, 50); } } } catch (e) {}
+  setTimeout(lobbyUp, 1500);
   paint(); if (P) connect(); else fetch(BASE + "api/mp-config").then((r) => r.json()).then((c) => { cfg = c; if (c.mode === "off") { status = "off"; paint(); } }).catch(() => {});
 })();

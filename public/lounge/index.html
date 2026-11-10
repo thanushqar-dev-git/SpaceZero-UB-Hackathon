@@ -512,7 +512,7 @@ function drawBall(b,x,y,r,alpha){
 function floatStep(dt,t){for(const b of balls){if(b.potted)continue;
   if(GRAV){if(b.h>0||b.hv){b.hv-=1500*dt;b.h+=b.hv*dt;if(b.h<=0){if(b.hv<-70){b.hv=-b.hv*0.42;SND.rail(Math.min(0.6,b.hv/500))}else{b.hv=0}b.h=Math.max(0,b.h)}}}
   else{const tgt=b.float+Math.sin(t*1.3+b.ph)*5;b.hv+=((tgt-b.h)*5-b.hv*2.2)*dt;b.h+=b.hv*dt;b.q=qmul(qaxis(b.tumble[0],b.tumble[1],b.tumble[2],dt*0.9),b.q)}}}
-function setGravity(on){GRAV=on;FR=on?FR0:FR0*0.35;DRAG=on?DRAG0:DRAG0*0.35;E_RAIL=on?0.75:0.92;$("bGrav").textContent="GRAVITY: "+(on?"ON":"OFF");$("bGrav").classList.toggle("zg",!on);document.body.classList.toggle("zerog",!on);
+function setGravity(on,remote){if(!remote&&window.SSZ_MP&&SSZ_MP.inParty())SSZ_MP.send("pool-grav",!!on);GRAV=on;FR=on?FR0:FR0*0.35;DRAG=on?DRAG0:DRAG0*0.35;E_RAIL=on?0.75:0.92;$("bGrav").textContent="GRAVITY: "+(on?"ON":"OFF");$("bGrav").classList.toggle("zg",!on);document.body.classList.toggle("zerog",!on);
   if(!on)for(const b of balls)b.hv=40+Math.random()*60;say(on?"Gravity is back on. Everything drops to the felt.":"Antigravity on! The balls float, glide further and bounce harder.");audio();on?tone(220,0.12,0.4,"sine",80):tone(300,0.1,0.6,"sine",900)}
 function rayCast(cx,cy,ux,uy){let tMin=1e9,hit=null;
   for(const b of balls){if(b.cue||b.potted)continue;const bx=b.x-cx,by=b.y-cy,tc=bx*ux+by*uy;if(tc<0)continue;const d2=bx*bx+by*by-tc*tc,m=4*R*R;if(d2>m)continue;const t=tc-Math.sqrt(m-d2);if(t>0&&t<tMin){tMin=t;hit=b}}
@@ -537,7 +537,7 @@ let last=performance.now();
 function frame(now){const dt=Math.min(0.033,(now-last)/1000);last=now;
   g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,innerWidth,innerHeight);
   if(G){
-    if(NET.on&&G.cur!==NET.seat){for(const b of balls)if(b.nx!=null&&!b.potted){b.x+=(b.nx-b.x)*Math.min(1,dt*16);b.y+=(b.ny-b.y)*Math.min(1,dt*16)}}
+    if(NET.on&&G.cur!==NET.seat){for(const b of balls)if(b.nx!=null&&!b.potted){b.x+=(b.nx-b.x)*Math.min(1,dt*9);b.y+=(b.ny-b.y)*Math.min(1,dt*9)}}
     else if(G.state==="roll"){physics(dt);if(!moving()){for(const b of balls)b.vx=b.vy=0;endShot()}}
     // CPU aiming animation
     if(G.cpuPlan&&G.state==="aim"){const p=G.cpuPlan;p.t+=dt/1.1;let d=p.to-p.from;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;G.aim=p.from+d*Math.min(1,p.t/0.7*(2-Math.min(1,p.t/0.7)));
@@ -656,6 +656,7 @@ addEventListener("ssz-mp",e=>{const m=e.detail,d=m.data;
   if(m.type==="pool-start"){const seat=d.ids.indexOf(SSZ_MP.me().id);if(NET.on&&NET.seat===0)return;
     mode=d.mode;opp="2p";paintMenu();NET.on=false;newGame();NET.on=true;NET.waiting=false;NET.seat=seat;NET.win=null;NET.names=d.names;NET.opp=m.from;NET.seen=0;netSeats();netApply(d.snap,true);NET.seen=d.snap.n;
     say(seat<0?"Watching "+d.names[0]+" vs "+d.names[1]+".":G.cur===seat?"Your shot.":d.names[G.cur]+" is at the table.");return}
+  if(m.type==="pool-grav"){if(GRAV!==!!d){setGravity(!!d,true);say(m.name+(d?" switched gravity back on for the party.":" switched gravity off for the whole party."))}return}
   if(!NET.on)return;
   if(m.type==="pool"){if(G.cur===NET.seat&&!G.over)return;if(d.n<=NET.seen)return;NET.seen=d.n;NET.t=performance.now();netApply(d,false);return}
   if(m.type==="pool-again"&&NET.seat===0){NET.opp=m.from;netStart();return}
@@ -666,7 +667,7 @@ addEventListener("ssz-mp",e=>{const m=e.detail,d=m.data;
 {const _end=endShot;endShot=function(){const mine=NET.on&&G.cur===NET.seat;_end();if(mine){NET.last=netSnap(true);SSZ_MP.send("pool",NET.last);setTimeout(()=>NET.on&&SSZ_MP.send("pool",Object.assign({},NET.last,{n:++NET.n})),350);setTimeout(()=>NET.on&&SSZ_MP.send("pool",Object.assign({},NET.last,{n:++NET.n})),900)}};
  const _fin=finish;finish=function(w,t){if(NET.on&&G.cur===NET.seat&&!G.over)NET.win={w,t};_fin(w,t)}}
 let netTick=0;setInterval(()=>{if(!NET.on||!G||!MPok())return;netTick++;
-  if(G.cur===NET.seat&&!G.over){if(G.state==="roll"||netTick%2===0)SSZ_MP.send("pool",netSnap(false))}
+  if(G.cur===NET.seat&&!G.over){if(netTick%(G.state==="roll"?2:4)===0)SSZ_MP.send("pool",netSnap(false))} // 5 updates a second while balls roll, fewer while aiming: stays under the realtime service's limits
   else if(!G.over&&NET.t&&performance.now()-NET.t>5000){NET.t=performance.now();SSZ_MP.send("pool-sync")}},100);
 try{if(new URLSearchParams(location.search).get("online")){history.replaceState(null,"",location.pathname);let tries=0;const iv=setInterval(()=>{if(MPok()){clearInterval(iv);setTimeout(netArrive,700)}else if(++tries>40){clearInterval(iv)}},250)}}catch(e){}
 

@@ -618,7 +618,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   viewBtn.onclick = () => { setView(!st.fp); blip(); };
   const sndBtn = hud.querySelector(".dSnd"); sndBtn.onclick = () => { if (snd) { snd.setMuted(!snd.muted); sndBtn.textContent = snd.muted ? "SOUND: OFF" : "SOUND: ON"; } };
   hud.querySelector(".dHorn").onclick = () => snd && snd.horn();
-  const nb = hud.querySelector(".dNetBtn"); nb.onclick = () => netRace(null, true); const nbT = setInterval(() => { if (!hud.isConnected) return clearInterval(nbT); nb.hidden = !(MP() && MP().peersIn("garage").length && race.phase === "idle"); }, 800);
+  const nb = hud.querySelector(".dNetBtn"); nb.onclick = () => netRace(null, true); const nbT = setInterval(() => { if (!hud.isConnected) return clearInterval(nbT); nb.hidden = !(MP() && MP().peersIn("garage").length && race.phase === "idle"); const rb = hud.querySelector(".dRaceBtn"); if (rb && race.phase === "idle") rb.hidden = !nb.hidden; else if (rb) rb.hidden = false; }, 800); // with party members here, the race is against them only, not the AI
   hud.querySelector(".dRaceBtn").onclick = () => { if (race.phase === "idle" || race.phase === "done") startRace(); else stopRace(); };
 
   /* ---------- sound ---------- */
