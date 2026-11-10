@@ -6,7 +6,7 @@ A pixel space station run by one AI brain, **ZERO**. Every room learns how you p
 |---|---|---|
 | Battle console | **OVERCLOCK**, a drone boss fight where the AI learns how you play | `public/overclock/` |
 | Observation window | **Star map**: type any place on Earth and stand in a field under the real stars, planets and constellations; tap anything to learn about it | `public/sky/` |
-| Garage door | **The Garage**: type any part or vehicle, Gemini designs it as a 3D model you can download as an STL, then drive or race it | `public/garage/` |
+| Garage door | **The Garage**: type any part or vehicle and it is designed as a 3D model (by the built-in Garage brain, with Claude for anything it has no design for) you can download as an STL, then drive or race it | `public/garage/` |
 | Floor hatch | **The Lounge**: 8-ball pool and snooker against a CPU that studies your style and matches your level | `public/lounge/` |
 | ZERO core (and the ASK ZERO button in every room) | **ZERO, the station brain**: a chat AI that reads the shared memory every room writes to, roasts you, answers you and can take you to a room or start a build | `public/zero.js` |
 
@@ -34,14 +34,14 @@ Open http://localhost:3000 to enter the station. Everything works with no keys a
 
 ### Turn on the AI boss voice
 
-Easiest: double-click **SET UP AI VOICE.command** in this folder. It opens the key pages, lets you paste each key (hidden), saves them to `.env`, and tests them. Or do it by hand:
+Easiest: double-click **SET UP AI VOICE.command** in this folder. It opens the key pages, lets you paste each key (hidden), saves them to `.env`, and tests them (it covers the voice keys; add the Claude key by hand). Or do it all by hand:
 
 Open `.env` and fill in:
 
 | Setting | Where to get it |
 |---|---|
-| `GEMINI_API_KEY` | aistudio.google.com → Get API key (free) |
-| `GEMINI_MODEL` | Leave as is, or copy the current fast model name from AI Studio |
+| `ANTHROPIC_API_KEY` | console.anthropic.com → API keys → Create key. This switches on Claude for the boss, ZERO, the star map and the Garage |
+| `ANTHROPIC_MODEL` | Optional. Leave it out to use the defaults (a fast Claude model for chat and trash talk, a stronger one for Garage designs) |
 | `ELEVENLABS_API_KEY` | ElevenLabs → your profile → API keys |
 | `ELEVENLABS_VOICE_ID` | ElevenLabs Voice Library → pick a robot-sounding voice → copy its ID |
 
@@ -54,7 +54,7 @@ Restart with `npm start`. The terminal and the "Boss systems" box in the game sh
 ```
 Browser (public/)                         Server (server.js)
   game.js                                    keeps API keys secret
-   ├─ pixel art, drawn in code               ├─ POST /api/taunt → Gemini (2.5s timeout)
+   ├─ pixel art, drawn in code               ├─ POST /api/taunt → Claude (short timeout)
    ├─ Markov model that learns you           ├─ POST /api/voice → ElevenLabs (cached)
    └─ asks the server for trash talk ───────►└─ GET  /api/health
 ```
@@ -63,15 +63,15 @@ Browser (public/)                         Server (server.js)
 - **Movement model:** it records where you dodge from each lane when a beam is aimed at you, measures your reaction time, and aims the second beam at the lane you usually escape into (always leaving one lane safe). In phase 3 the warning time tightens toward your reaction time, never below 0.6 s.
 - **Machine learning (in `game.js`):** HEX-9 counts which attack you pick after your last 1 or 2 moves (a 1st/2nd-order Markov model with Laplace smoothing) and raises the shield for the most likely one. It also counts where you dodge to. The brain panel shows its live predictions and accuracy.
 - **Combo loadout:** you save 3 named combos (3 attacks each) in the COMBO LOADOUT screen, from the title screen or mid-fight with P (it pauses the game). Fire them with 4/5/6 or Z/X/C. A combo does +20 bonus damage (+26 if it mixes all three attacks), with a 3.5 s shared recharge. Loadouts are saved in the browser. HEX-9 memorizes each combo it sees: every repeat raises the chance it reads it and blocks every hit (35% per repeat, up to 90%). Editing a combo makes it new to the boss, so swapping your loadout mid-fight is the counter-play.
-- **Hangar:** pick one of 3 drones (SCOUT +3 EMP, BLADE +3 laser, ROCKET +3 missile) and one of 4 bosses (HEX-9, VIRUX, KRAKEN.EXE, SKULLBYTE). The pick is saved in the browser, and Gemini plays whichever boss you chose.
+- **Hangar:** pick one of 3 drones (SCOUT +3 EMP, BLADE +3 laser, ROCKET +3 missile) and one of 4 bosses (HEX-9, VIRUX, KRAKEN.EXE, SKULLBYTE). The pick is saved in the browser, and Claude plays whichever boss you chose.
 - **Brain panel:** press B or HIDE BRAIN to hide it and give the game the full width. Scoreboard, boss systems and the how-it-learns notes fold away.
 - **Boss wall:** the boss hides behind a wall of blocks with its own health bar. The wall is built from the attack type the boss predicts you will use most (glass MIRROR vs laser, armor FLAK vs missile, circuit GROUNDING vs EMP), so that attack only does 1 damage to it and the other two do 3. Blocks fall off as it weakens, it blinks when almost broken, and it shatters at 0. Then the boss takes full damage until it rebuilds (3.5 s / 3 s / 2.5 s by phase) with a new prediction.
 - **Drone shield:** unlocks once your health drops below 50%. Space or F turns it on for 3 seconds (12 s recharge). It blocks beams and destroys minions that crash into it. From phase 2, HEX-9 learns this too: it holds its attack until your shield runs out.
 - **Minions:** HEX-9 summons small bots (1 HP sparks that home in, and 3 HP tanks in phase 3). It sends them to the lane you camp in most. In the threat report they stand for a botnet.
-- **Boss personalities:** each boss has its own personality for Gemini (HEX-9 smug robot, VIRUX hissing virus, KRAKEN.EXE pirate squid, SKULLBYTE spooky skeleton) and its own browser-voice pitch. Optional `ELEVENLABS_VOICE_HEX9` / `_VIRUX` / `_KRAKEN` / `_SKULLBYTE` give each one its own ElevenLabs voice. Trash talk fires at the start, phase changes, combos, minion summons, shields, hits and the end (small moments at most once every 7 s).
-- **Battle strategist (Gemini):** every 9 seconds the game sends Gemini a summary of your habits (lane share, dodges per minute, favorite attack, minion kills, combos, shield and beam use). Gemini picks one tactic from a fixed menu (Focus your lane, Lane sweep, Feint, Minion rush, Shield trap), explains its reasoning and adds a taunt. The engine validates it, blocks the same tactic three times in a row, keeps a safe lane open, and uses a built-in planner when Gemini is off. The brain panel shows the plan, the reasoning and which planner made it.
+- **Boss personalities:** each boss has its own personality for Claude (HEX-9 smug robot, VIRUX hissing virus, KRAKEN.EXE pirate squid, SKULLBYTE spooky skeleton) and its own browser-voice pitch. Optional `ELEVENLABS_VOICE_HEX9` / `_VIRUX` / `_KRAKEN` / `_SKULLBYTE` give each one its own ElevenLabs voice. Trash talk fires at the start, phase changes, combos, minion summons, shields, hits and the end (small moments at most once every 7 s).
+- **Battle strategist (Claude):** every 9 seconds the game sends Claude a summary of your habits (lane share, dodges per minute, favorite attack, minion kills, combos, shield and beam use). Claude picks one tactic from a fixed menu (Focus your lane, Lane sweep, Feint, Minion rush, Shield trap), explains its reasoning and adds a taunt. The engine validates it, blocks the same tactic three times in a row, keeps a safe lane open, and uses a built-in planner when Claude is off. The brain panel shows the plan, the reasoning and which planner made it.
 - **Harder boss:** 300 HP, faster attacks, self-repair if you stop hitting it in phase 2+, quicker combo reading and bigger minion waves.
-- **LLM (Gemini):** only used for personality. At phase changes, on counters (max once per 8 seconds) and at the end, the game sends a small stats summary (favorite attack, favorite combo, boss accuracy). Gemini returns one short line as JSON. The server validates it. If it is slow, missing or broken, the game uses a built-in line.
+- **LLM (Claude):** only used for personality. At phase changes, on counters (max once per 8 seconds) and at the end, the game sends a small stats summary (favorite attack, favorite combo, boss accuracy). Claude returns one short line as JSON. The server validates it. If it is slow, missing or broken, the game uses a built-in line.
 - **Voice (ElevenLabs):** the server turns HEX-9's line into speech and caches repeats. Falls back to the browser voice.
 - **Rate limiting:** the API routes allow 20 requests per minute per player, the same defense the game teaches.
 
@@ -79,7 +79,7 @@ Browser (public/)                         Server (server.js)
 
 - Star positions come from the Hipparcos catalog (about 5,000 stars down to magnitude 6) via the d3-celestial data set; constellation lines and names from the same source.
 - Planets, the Sun and the Moon are computed live with [astronomy-engine](https://github.com/cosinekitty/astronomy) (MIT), stored locally in `public/sky/` so it works without internet.
-- About 6,700 cities are built in. For any other place the server asks Gemini for coordinates (`POST /api/place`) and checks the numbers.
+- About 6,700 cities are built in. For any other place the server asks Claude for coordinates (`POST /api/place`) and checks the numbers.
 
 ## The real-world part
 
@@ -91,7 +91,7 @@ Attackers profile habits the same way HEX-9 does. Password-guessing tools try th
 |---|---|
 | Driver | `game.js` gameplay changes, GitHub |
 | AI/ML | the Markov model, phase tuning, brain panel |
-| Voice + server | `server.js`, Gemini prompt, ElevenLabs voice choice |
+| Voice + server | `server.js`, Claude prompt, ElevenLabs voice choice |
 | Pitch | Devpost, demo script, video, deploying |
 
 ## Ideas if you have time

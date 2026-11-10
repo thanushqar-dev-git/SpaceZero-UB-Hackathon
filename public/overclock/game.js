@@ -1035,7 +1035,7 @@
   }
   const blockAt = (y) => { (S.shieldHits = S.shieldHits || []).push({ y, t: .3 }); burst(shieldX(y), y, S.shield ? COL[S.shield] : PAL.w, 8); burst(shieldX(y), y, PAL.w, 6); };
 
-  /* ===================== BATTLE STRATEGIST (Gemini plans, the engine enforces) ===================== */
+  /* ===================== BATTLE STRATEGIST (Claude plans, the engine enforces) ===================== */
   const TACTICS = { FOCUS_LANE: "Focus your lane", SWEEP: "Lane sweep", FEINT: "Feint", MINION_RUSH: "Minion rush", SHIELD_TRAP: "Shield trap" };
   const LANE_NAME = ["top", "middle", "bottom"];
   function summary() {
@@ -1079,13 +1079,13 @@
     if (S.planning) return;
     S.planning = true;
     const m = summary(); let plan = null, source = "built-in planner";
-    if (SYS.gemini && !DEMO.on) {
+    if (SYS.ai && !DEMO.on) {
       try {
         const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 7500);
         const r = await fetch("/api/strategy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(m), signal: ctrl.signal });
         clearTimeout(to);
         const d = await r.json();
-        if (d && d.plan && TACTICS[d.plan.tactic]) { plan = d.plan; source = "Gemini"; }
+        if (d && d.plan && TACTICS[d.plan.tactic]) { plan = d.plan; source = SYS.name; }
       } catch (e) { /* slow or offline: use the built-in planner */ }
     }
     S.planning = false;
@@ -1104,7 +1104,7 @@
     if (plan.tactic === "MINION_RUSH") { summonMinions(true); S.rushCd = 14; banner("MINION RUSH!"); }
     $("planName").textContent = TACTICS[plan.tactic] + (plan.tactic === "FOCUS_LANE" ? " (" + LANE_NAME[plan.lane] + ")" : "");
     $("planWhy").textContent = plan.thought || "";
-    $("planSrc").textContent = source; $("planSrc").className = source === "Gemini" ? "on" : "off";
+    $("planSrc").textContent = source; $("planSrc").className = source === SYS.name ? "on" : "off";
     if (plan.line && AUD.talk === "normal" && Date.now() - talkBusy > 9000) { talkBusy = Date.now(); taunt(plan.line); speak(plan.line); }
   }
 
@@ -1588,11 +1588,11 @@
     clearTimeout(tT); tT = setTimeout(() => b.classList.add("out"), 4200);
   }
 
-  /* ===================== BOSS VOICE: Gemini writes it, ElevenLabs says it ===================== */
-  const SYS = { gemini: false, voice: false, voiceOn: true };
+  /* ===================== BOSS VOICE: Claude writes it, ElevenLabs says it ===================== */
+  const SYS = { ai: false, name: "Claude", voice: false, voiceOn: true };
   fetch("/api/health").then((r) => r.json()).then((h) => {
-    SYS.gemini = !!h.gemini; SYS.voice = !!h.voice;
-    $("bTalk").textContent = SYS.gemini ? "Gemini" : "built-in lines"; $("bTalk").className = SYS.gemini ? "on" : "off";
+    SYS.ai = !!h.ai; SYS.name = h.claude ? "Claude" : "station AI"; SYS.voice = !!h.voice;
+    $("bTalk").textContent = SYS.ai ? SYS.name : "built-in lines"; $("bTalk").className = SYS.ai ? "on" : "off";
     $("bVoice").textContent = SYS.voice ? "ElevenLabs" : "browser voice"; $("bVoice").className = SYS.voice ? "on" : "off";
     if ($("aiHint")) $("aiHint").textContent = aiHint();
   }).catch(() => {});
@@ -1616,8 +1616,8 @@
     };
   }
 
-  // Built-in lines (used when Gemini is off or slow). {fav} {pct} {acc} {combo} get filled from your stats.
-  // Built-in lines (used when Gemini is off or slow), written per boss so each one sounds like itself.
+  // Built-in lines (used when the AI is off or slow). {fav} {pct} {acc} {combo} get filled from your stats.
+  // Built-in lines (used when the AI is off or slow), written per boss so each one sounds like itself.
   // {lane} {lanepct} {fav} {pct} {acc} {combo} get filled from what the boss has learned about you.
   const LINES_BY_BOSS = {
     "HEX-9": {
@@ -1673,7 +1673,7 @@
     const st = stats(event);
     const bank = LINES_BY_BOSS[BN()] || LINES_BY_BOSS["HEX-9"];
     let line = fallback || fillLine(pick((bank[event] || bank.hit).filter((l) => l !== lastLine)), st);
-    if (SYS.gemini) {
+    if (SYS.ai) {
       try {
         const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 7500);
         const r = await fetch("/api/taunt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(st), signal: ctrl.signal });
@@ -1953,8 +1953,8 @@
   function card(html) { const o = $("ov"); o.innerHTML = '<div class="card px">' + html + "</div>"; o.hidden = false; }
   function portrait() { const c = document.createElement("canvas"); c.width = 180; c.height = 70; const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(curDrone().frames[0], 10, 20, 48, 36); x.drawImage(curBoss().img, 96, 0, 70, 72); return c.toDataURL(); }
   function aiHint() {
-    if (SYS.gemini && SYS.voice) return "AI boss is ON: Gemini writes the trash talk, ElevenLabs gives it a voice.";
-    if (SYS.gemini) return "Gemini trash talk is ON. Voice uses your browser. Add ElevenLabs with SET UP AI VOICE.";
+    if (SYS.ai && SYS.voice) return "AI boss is ON: " + SYS.name + " writes the trash talk, ElevenLabs gives it a voice.";
+    if (SYS.ai) return "AI trash talk is ON (" + SYS.name + "). Voice uses your browser. Add ElevenLabs with SET UP AI VOICE.";
     return ""; // players do not need the developer setup note
   }
   /* ===================== LOBBY ===================== */

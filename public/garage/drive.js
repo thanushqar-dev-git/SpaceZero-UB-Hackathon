@@ -337,6 +337,8 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
 
   /* ---------- terrain ---------- */
   let terrain = null, water = null, scenery = [], obstacles = [];
+  // the road corridor: a lookup grid (built by buildCorridor) of how strongly the ground is pulled to the road level (w) and that level (t)
+  let COR = null, corT = 0;
   function rawH(x, z) {
     const s = 1 / 180000; let h;
     if (biome === "desert") h = (Math.sin(x / 26000 + Math.sin(z / 61000) * 2.2) * 0.5 + 0.5) * B.amp * 0.8 + fbm(x * s, z * s, 3) * B.amp * 0.9;
@@ -347,12 +349,22 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     for (const c of craters) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.r * 1.35) h += d < c.r ? -c.d * (1 - (d / c.r) ** 2) : c.d * 0.35 * (1 - Math.abs(d - c.r * 1.15) / (c.r * 0.2)); }
     return h;
   }
-  function H(x, z) {
+  function baseH(x, z) {
     let h = rawH(x, z);
     const d0 = Math.hypot(x, z); h -= (1 - Math.min(1, d0 / 28000)) * (h - H0) * 0.85; // a fairly flat start area
     if (lakeOn) { const t = Math.min(1, d0 / 420000); h = h * t * t - 9000 * (1 - t * t) + (t > 0.98 ? 4000 : 0); }
     return h;
   }
+  // corridor weight at a point (1 on the road and its verges, fading to 0 on natural ground); also leaves the road level in corT
+  function corW(x, z) {
+    const c = COR; if (!c) return 0;
+    const gx = (x - c.x0) / c.g, gz = (z - c.z0) / c.g; if (!(gx >= 0 && gz >= 0 && gx < c.nx - 1 && gz < c.nz - 1)) return 0;
+    const i = gx | 0, j = gz | 0, k = j * c.nx + i, k2 = k + c.nx, W = c.w, w00 = W[k], w10 = W[k + 1], w01 = W[k2], w11 = W[k2 + 1]; if (w00 + w10 + w01 + w11 === 0) return 0;
+    const fx = gx - i, fz = gz - j, T2 = c.t; corT = (T2[k] * (1 - fx) + T2[k + 1] * fx) * (1 - fz) + (T2[k2] * (1 - fx) + T2[k2 + 1] * fx) * fz;
+    return (w00 * (1 - fx) + w10 * fx) * (1 - fz) + (w01 * (1 - fx) + w11 * fx) * fz;
+  }
+  // the ground height everything uses: natural terrain, flattened to the road level inside the corridor
+  function H(x, z) { const w = corW(x, z); if (w > 0.99999) return corT; const h = baseH(x, z); return w > 0 ? h + (corT - h) * w : h; }
   let H0 = 0;
   function buildWorld() {
     B = BIOMES[biome];
@@ -360,12 +372,12 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     scenery = []; obstacles = [];
     const R = rng(biome.length * 977 + 7);
     craters = biome === "moon" || biome === "mars" ? Array.from({ length: biome === "moon" ? 70 : 30 }, () => ({ x: (R() - 0.5) * WS, z: (R() - 0.5) * WS, r: (biome === "moon" ? 8000 : 20000) + R() * 60000, d: 2500 + R() * 9000 })).filter((c) => Math.hypot(c.x, c.z) > c.r * 1.5 + 20000) : [];
-    H0 = rawH(0, 0);
+    H0 = rawH(0, 0); COR = null;
     buildTrack();
-    const N = 220, geo = new THREE.PlaneGeometry(WS, WS, N, N); geo.rotateX(-Math.PI / 2);
+    const N = 240, geo = new THREE.PlaneGeometry(WS, WS, N, N); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c0 = new THREE.Color(B.ground[0]), c1 = new THREE.Color(B.ground[1]), c2 = new THREE.Color(B.ground[2]), tmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i), h = H(x, z); pos.setY(i, h);
+      const x = pos.getX(i), z = pos.getZ(i), h = H(x, z); pos.setY(i, h - COR_SINK * corW(x, z));
       const n = fbm(x / 40000, z / 40000, 21, 2), hh = (h + B.amp * 0.2) / (B.amp * 1.4);
       tmp.copy(c0).lerp(c1, Math.min(1, Math.max(0, hh + (n - 0.5) * 0.6))).lerp(c2, Math.max(0, (n - 0.62) * 2));
       if (lakeOn && h < 600) tmp.set(B === BIOMES.moon ? "#9a9aa2" : "#d8c48e");
@@ -378,7 +390,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
       const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(WS / 24000, WS / 24000); tx.anisotropy = 4; tx.colorSpace = THREE.SRGBColorSpace; terrain.material.emissive.set("#ffffff"); terrain.material.emissiveMap = tx; terrain.material.emissiveIntensity = 0.9; terrain.material.needsUpdate = true; }
     if (lakeOn) { water = new THREE.Mesh(new THREE.PlaneGeometry(WS, WS, 1, 1), new THREE.MeshStandardMaterial({ color: biome === "moon" ? "#7fb6d9" : "#2f7fc4", roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.82 })); water.rotation.x = -Math.PI / 2; water.position.y = 0; water.receiveShadow = true; scene.add(water); }
     // scenery: trees, cacti, rocks
-    const place = (count, minD, fn) => { let n = 0, guard = 0; while (n < count && guard++ < count * 6) { const x = (R() - 0.5) * WS * 0.96, z = (R() - 0.5) * WS * 0.96; if (Math.hypot(x, z) < minD || nearTrack(x, z, 26000)) continue; const y = H(x, z); if (lakeOn && y < 300) continue; fn(x, y, z, n++); } };
+    const place = (count, minD, fn) => { let n = 0, guard = 0; while (n < count && guard++ < count * 6) { const x = (R() - 0.5) * WS * 0.96, z = (R() - 0.5) * WS * 0.96; if (Math.hypot(x, z) < minD || nearTrack(x, z, COR_CORE + 7000)) continue; const y = H(x, z); if (lakeOn && y < 300) continue; fn(x, y, z, n++); } };
     const inst = (geo2, mat, count) => { mat.envMapIntensity = 0.25; const m = new THREE.InstancedMesh(geo2, mat, count); m.castShadow = true; m.receiveShadow = true; m.count = 0; scene.add(m); scenery.push(m); return m; };
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), C = new THREE.Color();
     const put = (mesh, x, y, z, sx, sy, sz2, ry, color) => { Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry || 0); M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz2)); mesh.setMatrixAt(mesh.count, M); if (color) mesh.setColorAt(mesh.count, C.set(color)); mesh.count++; };
@@ -429,31 +441,83 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
 
   /* ---------- race track: a closed loop with a road, checkpoint gates and a start/finish arch ---------- */
   let track = null; const TRACK_N = 120, GATE_EVERY = 15, LAPS = 2, ROAD_W = 14000; // road half-width: 28 m wide
+  // corridor: flat out to COR_CORE from the centre line (road, kerbs, barrier line and a margin), then blending back to natural ground over COR_BLEND.
+  // The drawn terrain sits COR_SINK below the road level there, so no ground triangle can ever poke through the asphalt.
+  const COR_G = 2000, COR_CORE = ROAD_W + 7000, COR_BLEND = 22000, COR_SINK = 400;
+  function buildCorridor(pts) {
+    const n = pts.length, seg = pts.map((p, i) => { const q = pts[(i + 1) % n]; return Math.hypot(q.x - p.x, q.z - p.z); }), ds = seg.reduce((a, b) => a + b, 0) / n;
+    // centre-line heights from the raw terrain, smoothed along the lap until crests and dips are gentle
+    let ys = pts.map((p) => baseH(p.x, p.z));
+    for (let pass = 0; pass < 600; pass++) {
+      let worst = 0; for (let i = 0; i < n; i++) worst = Math.max(worst, Math.abs(ys[(i + n - 1) % n] - 2 * ys[i] + ys[(i + 1) % n]) / (ds * ds));
+      if (pass >= 8 && worst <= 1.2e-6) break;
+      ys = ys.map((y, i) => (ys[(i + n - 1) % n] + 2 * y + ys[(i + 1) % n]) / 4);
+    }
+    const R = COR_CORE + COR_BLEND, pad = R + 4 * COR_G; let x0 = 1e18, x1 = -1e18, z0 = 1e18, z1 = -1e18;
+    for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    x0 -= pad; z0 -= pad; const nx = Math.ceil((x1 + pad - x0) / COR_G) + 1, nz = Math.ceil((z1 + pad - z0) / COR_G) + 1;
+    const d = new Float32Array(nx * nz).fill(1e9), t = new Float32Array(nx * nz), w = new Float32Array(nx * nz), reach = R + 3 * COR_G;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n], vx = b.x - a.x, vz = b.z - a.z, l2 = vx * vx + vz * vz, i2 = (i + 1) % n;
+      const ya = ys[i], yb = ys[i2], ma = (yb - ys[(i + n - 1) % n]) / 2, mb = (ys[(i2 + 1) % n] - ya) / 2;
+      const ia = Math.max(0, Math.floor((Math.min(a.x, b.x) - reach - x0) / COR_G)), ib = Math.min(nx - 1, Math.ceil((Math.max(a.x, b.x) + reach - x0) / COR_G));
+      const ja = Math.max(0, Math.floor((Math.min(a.z, b.z) - reach - z0) / COR_G)), jb = Math.min(nz - 1, Math.ceil((Math.max(a.z, b.z) + reach - z0) / COR_G));
+      for (let j = ja; j <= jb; j++) for (let ii = ia; ii <= ib; ii++) {
+        const px = x0 + ii * COR_G - a.x, pz = z0 + j * COR_G - a.z, u = Math.max(0, Math.min(1, (px * vx + pz * vz) / l2)), dx = px - vx * u, dz = pz - vz * u, dd = Math.sqrt(dx * dx + dz * dz), k = j * nx + ii;
+        if (dd < d[k]) { d[k] = dd; const u2 = u * u, u3 = u2 * u; t[k] = (2 * u3 - 3 * u2 + 1) * ya + (u3 - 2 * u2 + u) * ma + (-2 * u3 + 3 * u2) * yb + (u3 - u2) * mb; }
+      }
+    }
+    for (let k = 0; k < d.length; k++) { const u = Math.max(0, Math.min(1, (d[k] - COR_CORE) / COR_BLEND)), sm = u * u * (3 - 2 * u); w[k] = 1 - sm * sm; }
+    COR = { x0, z0, nx, nz, g: COR_G, w, t };
+    return ys;
+  }
+  // where the four cars line up on the grid: [distance past the start line, sideways offset]
+  const gridSlots = () => { const ln = Math.max(4000, wid * 0.75), gp = Math.max(7500, len * 1.6); return [[5000, -ln], [5000 + gp, -ln * 0.9], [5000 + gp, ln * 0.9], [5000, ln]]; };
   const AIR = kind === "plane" || kind === "heli" || kind === "rocket";
   function buildTrack() {
     if (track) for (const m of track.meshes) { scene.remove(m); m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
     const base = kind === "water" ? 220000 : AIR ? 330000 : 330000, pts = []; // a bigger loop: about 2 km a lap
     for (let i = 0; i < TRACK_N; i++) { const a = (i / TRACK_N) * Math.PI * 2, r = base * (1 + 0.2 * Math.sin(2 * a + 0.6) + 0.1 * Math.sin(3 * a + 1.7)); pts.push({ x: r * Math.cos(a), z: -r * Math.sin(a), a }); }
-    for (const p of pts) p.y = AIR ? H(p.x, p.z) + 16000 + 5000 * Math.sin(3 * p.a) : kind === "water" ? 0 : H(p.x, p.z);
+    // ground vehicles: work out the smooth road level from the raw terrain first, then flatten the ground to it (H now follows the road)
+    const roadY = !AIR && kind !== "water" ? buildCorridor(pts) : null;
+    pts.forEach((p, i) => (p.y = AIR ? H(p.x, p.z) + 16000 + 5000 * Math.sin(3 * p.a) : kind === "water" ? 0 : roadY[i]));
     let sAcc = 0; pts.forEach((p, i) => { const n = pts[(i + 1) % TRACK_N], q = pts[(i - 1 + TRACK_N) % TRACK_N], dx = n.x - q.x, dz = n.z - q.z, l = Math.hypot(dx, dz); p.tx = dx / l; p.tz = dz / l; p.s = sAcc; sAcc += Math.hypot(n.x - p.x, n.z - p.z); });
     track = { pts, L: sAcc, gates: [], meshes: [] };
     const space = B.space, neon = biome === "neon";
-    if (!AIR && kind !== "water") { // the road: a ribbon that follows the ground, with glowing edge lines
-      const road = []; for (let i = 0; i < TRACK_N; i++) for (let k = 0; k < 4; k++) { const p = pts[i], n = pts[(i + 1) % TRACK_N], f = k / 4; road.push({ x: p.x + (n.x - p.x) * f, z: p.z + (n.z - p.z) * f, tx: p.tx + (n.tx - p.tx) * f, tz: p.tz + (n.tz - p.tz) * f }); }
-      const ribbon = (o0, o1, lift, mat) => { const pos = [], ind = []; road.forEach((r) => { const l = Math.hypot(r.tx, r.tz) || 1, nx = r.tz / l, nz = -r.tx / l; for (const off of [o0, o1]) { const x = r.x + nx * off, z = r.z + nz * off; pos.push(x, H(x, z) + lift, z); } });
-        for (let j = 0; j < road.length; j++) { const a = j * 2, b = ((j + 1) % road.length) * 2; ind.push(a, b, a + 1, a + 1, b, b + 1); }
-        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ind); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); track.meshes.push(m); };
-      ribbon(-ROAD_W, ROAD_W, 120, new THREE.MeshStandardMaterial({ color: neon ? "#140d33" : space ? "#3b3a44" : "#2a2c31", roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: 0.1 }));
-      const edge = new THREE.MeshBasicMaterial({ color: neon ? "#ff3fd8" : space ? "#6fe3ff" : "#f2f2f4", side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
-      ribbon(-ROAD_W - 500, -ROAD_W + 300, 150, edge); ribbon(ROAD_W - 300, ROAD_W + 500, 150, edge.clone());
-      ribbon(-120, 120, 140, new THREE.MeshBasicMaterial({ color: neon ? "#3df2ff" : "#ffd43b", side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 })); // centre line
+    if (!AIR && kind !== "water") { // the road: flat ribbons lying on the flattened corridor
+      const SUB = 6, road = []; for (let i = 0; i < TRACK_N; i++) for (let k = 0; k < SUB; k++) { const p = pts[i], n = pts[(i + 1) % TRACK_N], f = k / SUB; road.push({ x: p.x + (n.x - p.x) * f, z: p.z + (n.z - p.z) * f, tx: p.tx + (n.tx - p.tx) * f, tz: p.tz + (n.tz - p.tz) * f }); }
+      // a point on the ground at a sideways offset from a road station
+      const at = (r, off, lift) => { const l = Math.hypot(r.tx, r.tz) || 1, x = r.x + r.tz / l * off, z = r.z - r.tx / l * off; return [x, H(x, z) + lift, z]; };
+      const add = (g, mat, shadow) => { const m = new THREE.Mesh(g, mat); m.receiveShadow = !!shadow; scene.add(m); track.meshes.push(m); return m; };
+      const ribbon = (offs, lifts, mat) => { const pos = [], ind = [], w = offs.length; road.forEach((r) => offs.forEach((o, k) => pos.push(...at(r, o, lifts[k]))));
+        for (let j = 0; j < road.length; j++) { const a = j * w, b = ((j + 1) % road.length) * w; for (let k = 0; k < w - 1; k++) ind.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1); }
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ind); g.computeVertexNormals(); return add(g, mat, true); };
+      // the asphalt, and a verge each side that carries the kerbs and barriers and then dips under the ground
+      ribbon([-ROAD_W, ROAD_W], [0, 0], new THREE.MeshStandardMaterial({ color: neon ? "#140d33" : space ? "#3a3a42" : "#2b2d32", roughness: 0.92, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.1 }));
+      const vergeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(B.ground[1]).multiplyScalar(neon ? 1 : 0.8), roughness: 1, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.1 }), vIn = ROAD_W + 3600, vOut = COR_CORE + 2500, vDip = -COR_SINK - 700;
+      ribbon([-vOut, -vIn, -ROAD_W], [vDip, 0, 0], vergeMat); ribbon([ROAD_W, vIn, vOut], [0, 0, vDip], vergeMat.clone());
+      // painted markings: one flat mesh of coloured quads just above the asphalt
+      const pPos = [], pCol = [], tmpC = new THREE.Color();
+      const quad = (a, b, c, d, color) => { tmpC.set(color); pPos.push(...a, ...b, ...c, ...c, ...b, ...d); for (let k = 0; k < 6; k++) pCol.push(tmpC.r, tmpC.g, tmpC.b); };
+      const lineC = neon ? "#ff3fd8" : space ? "#8fdcf2" : "#e4e4e0", dashC = neon ? "#3df2ff" : space ? "#c9ccd6" : "#d2d2cc";
+      for (let j = 0; j < road.length; j++) { const r = road[j], q = road[(j + 1) % road.length];
+        for (const sg of [-1, 1]) quad(at(r, sg * (ROAD_W - 650), 30), at(q, sg * (ROAD_W - 650), 30), at(r, sg * (ROAD_W - 300), 30), at(q, sg * (ROAD_W - 300), 30), lineC); // solid edge lines
+        if (j % 3 === 0) quad(at(r, -110, 30), at(q, -110, 30), at(r, 110, 30), at(q, 110, 30), dashC); } // dashed centre line
+      // start/finish: a chequered line across the road under the arch, and a painted box for each car on the grid
+      const up = (u, off) => { const p = pathAt(u); return at(p, off, 34); };
+      for (let c = 0; c < 14; c++) for (let rw = 0; rw < 2; rw++) { const u0 = -2000 + rw * 2000, o0 = -ROAD_W + c * 2000; quad(up(u0, o0), up(u0 + 2000, o0), up(u0, o0 + 2000), up(u0 + 2000, o0 + 2000), (c + rw) % 2 ? "#f4f4f2" : "#15161a"); }
+      const hw = Math.max(1500, wid * 0.65), fr = len * 0.55 + 400, gC = neon ? "#3df2ff" : "#f0f0ec";
+      for (const [gu, gl] of gridSlots()) { quad(up(gu + fr, gl - hw), up(gu + fr + 280, gl - hw), up(gu + fr, gl + hw), up(gu + fr + 280, gl + hw), gC);
+        for (const sg of [-1, 1]) quad(up(gu + fr - 1800, gl + sg * hw - 140), up(gu + fr, gl + sg * hw - 140), up(gu + fr - 1800, gl + sg * hw + 140), up(gu + fr, gl + sg * hw + 140), gC); }
+      const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pPos, 3)); pg.setAttribute("color", new THREE.Float32BufferAttribute(pCol, 3));
+      add(pg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
       // the border: red and white kerbs always, and solid barriers that stand up while a race is on
       const striped = (off, w, lift, h) => { const pos = [], col = [], cA = new THREE.Color(neon ? "#ff3fd8" : "#d8262f"), cB = new THREE.Color(neon ? "#3df2ff" : "#f4f5f7");
-        for (let j = 0; j < road.length; j++) { const r = road[j], q = road[(j + 1) % road.length], c = Math.floor(j / 2) % 2 ? cA : cB, P = (rr, o, up) => { const l = Math.hypot(rr.tx, rr.tz) || 1, x = rr.x + rr.tz / l * o, z = rr.z - rr.tx / l * o; return [x, H(x, z) + lift + up, z]; };
-          const a = P(r, off, 0), b2 = P(q, off, 0), c2 = h ? P(r, off, h) : P(r, off + w, 0), d = h ? P(q, off, h) : P(q, off + w, 0); pos.push(...a, ...b2, ...c2, ...c2, ...b2, ...d); for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b); }
-        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5 })); scene.add(m); track.meshes.push(m); return m; };
-      striped(ROAD_W + 500, 1300, 160, 0); striped(-ROAD_W - 500, -1300, 160, 0);
-      track.walls = [striped(ROAD_W + 1900, 0, 0, 1300), striped(-ROAD_W - 1900, 0, 0, 1300)]; track.walls.forEach((w) => (w.visible = false));
+        for (let j = 0; j < road.length; j++) { const r = road[j], q = road[(j + 1) % road.length], c = (h ? Math.floor(j / 2) : j) % 2 ? cA : cB;
+          const a = at(r, off, lift), b2 = at(q, off, lift), c2 = h ? at(r, off, lift + h) : at(r, off + w, lift), d = h ? at(q, off, lift + h) : at(q, off + w, lift); pos.push(...a, ...b2, ...c2, ...c2, ...b2, ...d); for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b); }
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); return add(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); };
+      striped(ROAD_W, 1400, 50, 0); striped(-ROAD_W, -1400, 50, 0);
+      track.walls = [striped(ROAD_W + 1900, 0, -60, 1360), striped(-ROAD_W - 1900, 0, -60, 1360)]; track.walls.forEach((w) => (w.visible = false));
     }
     const checker = (() => { const c = document.createElement("canvas"); c.width = 64; c.height = 16; const x = c.getContext("2d"); for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? "#111" : "#fff"; x.fillRect(i * 4, j * 4, 4, 4); } const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return t; })();
     for (let gi = 0; gi < TRACK_N / GATE_EVERY; gi++) {
@@ -505,7 +569,7 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
   function listResults() { const ol = hud.querySelector(".dRes ol"); if (!ol) return; ol.innerHTML = race.order.concat(race.ai.filter((a) => !a.done).map((a) => a.name + " (still racing)")).map((n) => "<li" + (n.indexOf("YOU") === 0 ? ' class="me"' : "") + ">" + n + "</li>").join(""); }
   function startRace() {
     clearAI(); race.ai = race.netOn ? [] : [0, 1, 2].map(makeAI);
-    const ln = Math.max(4000, wid * 0.75), gp = Math.max(7500, len * 1.6), grid = [[5000, -ln], [5000 + gp, -ln * 0.9], [5000 + gp, ln * 0.9], [5000, ln]], plane = kind === "plane";
+    const grid = gridSlots(), plane = kind === "plane";
     race.ai.forEach((a, i) => { a.u = grid[i + 1][0]; a.lane = grid[i + 1][1]; a.v = plane ? 45000 : 0; });
     const gs = grid[race.netOn ? race.netSlot || 0 : 0], p = pathAt(gs[0]), nx = p.tz, nz = -p.tx; st.x = p.x + nx * gs[1]; st.z = p.z + nz * gs[1]; st.h = Math.atan2(-p.tz, p.tx);
     st.y = AIR ? p.y : groundY(st.x, st.z); st.v = plane ? 45000 : 0; st.vy = 0; st.air = AIR; camSnap = true; st.camYaw = 0;
@@ -781,5 +845,5 @@ export function createDrive({ renderer, source, name, kind, envTexture, onExit, 
     onExit && onExit();
   }
   buildWorld();
-  return { scene, camera, update, resize, exit, setAuto: (b) => (autoOn = b), netRace: (d) => netRace(d, false), crash: (v) => crash(v), repair, dbg: () => ({ hp: Math.round(DMG.hp), debris: DMG.debris.length, off: DMG.units.filter((u) => u.off).length, units: DMG.units.length, lostWheels: DMG.lostWheels, wrecked: !!DMG.wrecked, kmh: Math.round(st.v * 0.0036), slip: Math.round(st.vl), steer: +st.sa.toFixed(2), roll: +(st.roll + st.br).toFixed(3), pitch: +st.bp.toFixed(3), air: st.air }), raceState: () => ({ phase: race.phase, net: !!race.netOn, ghosts: race.ai.filter((a) => a.net).map((a) => ({ n: a.name, u: Math.round(a.u), done: a.done })), place: race.place, order: race.order }) };
+  return { scene, camera, update, resize, exit, setAuto: (b) => (autoOn = b), netRace: (d) => netRace(d, false), crash: (v) => crash(v), repair, dbg: () => ({ hp: Math.round(DMG.hp), debris: DMG.debris.length, off: DMG.units.filter((u) => u.off).length, units: DMG.units.length, lostWheels: DMG.lostWheels, wrecked: !!DMG.wrecked, kmh: Math.round(st.v * 0.0036), slip: Math.round(st.vl), steer: +st.sa.toFixed(2), roll: +(st.roll + st.br).toFixed(3), pitch: +st.bp.toFixed(3), air: st.air, x: Math.round(st.x), z: Math.round(st.z), agl: Math.round(st.y - groundY(st.x, st.z)) }), raceState: () => ({ phase: race.phase, net: !!race.netOn, ghosts: race.ai.filter((a) => a.net).map((a) => ({ n: a.name, u: Math.round(a.u), done: a.done })), place: race.place, order: race.order }) };
 }
