@@ -636,7 +636,10 @@ async function build(prompt) {
   busy = true; $("go").disabled = true; $("prompt").value = prompt;
   if (model) { explodeWant = 0; }
   let spec = null, source = "brain", reviewed = false, tick = 0, d = null;
+  let mystery = null;
   try { d = design(prompt); spec = buildSpec(d); } catch (e) { spec = null; }
+  // the brain has no design of its own for this: ask the station AI to design it, and keep the mystery box only if that fails
+  if (spec && d && d.mystery) { mystery = { spec, notice: d.notice }; spec = null; }
   if (spec) { // designed on the spot, no outside AI
     source = d.source === "template" ? "template" : "brain"; if (d.notice) toast(d.notice);
     statusLog(["> request: " + prompt.slice(0, 48), "> garage brain: reading the request...", "> sizing every piece in mm...", "> assembling on the bench..."]); await new Promise((r) => setTimeout(r, reduced ? 0 : 420));
@@ -653,6 +656,7 @@ async function build(prompt) {
     } catch (e) { /* offline or slow */ }
     const lib = spec ? null : findInLibrary(prompt);
     if (!spec && lib) { spec = JSON.parse(JSON.stringify(lib)); source = "library"; }
+    if (!spec && mystery) { spec = mystery.spec; source = "brain"; if (mystery.notice) toast(mystery.notice); }
     if (!spec) { const n = nearest(prompt); spec = buildSpec(n); if (spec) { source = "brain"; toast("No design for that yet. Closest thing in the Garage: " + spec.name + "."); } }
     if (!spec) { clearInterval(tick); $("status").classList.remove("on"); busy = false; $("go").disabled = false; toast("The Garage has no design for \"" + prompt.slice(0, 30) + "\" yet. Try a vehicle, a machine part, a house, a UFO or a castle."); return; }
   }
