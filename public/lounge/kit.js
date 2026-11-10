@@ -14,7 +14,7 @@
     bad: () => tone(260, 0.12, 0.25, "square", 130), win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.12, i === 3 ? 0.7 : 0.18, "triangle"), i * 130)), tick: () => tone(1200, 0.05, 0.03, "square") };
 
   /* ---------- leaderboard: shared for everyone when the station has its database switched on, otherwise kept on this device ---------- */
-  const GAMES = { airhockey: { dir: "desc", unit: "goal margin" }, darts: { dir: "asc", unit: "darts" }, bowling: { dir: "desc", unit: "pins" }, checkers: { dir: "asc", unit: "moves" }, chess: { dir: "asc", unit: "moves" } };
+  const GAMES = { airhockey: { dir: "desc", unit: "goal margin" }, darts: { dir: "asc", unit: "darts" }, bowling: { dir: "desc", unit: "pins" }, checkers: { dir: "asc", unit: "moves" }, chess: { dir: "asc", unit: "moves" }, showdown: { dir: "desc", unit: "points" } };
   const myName = () => String(store.get("ssz.name", "") || localStorage.getItem("ssz.name") || "").replace(/^"|"$/g, "").slice(0, 16);
   const sortRows = (game, rows) => rows.sort((a, b) => (GAMES[game].dir === "asc" ? a.score - b.score : b.score - a.score)).slice(0, 10);
   const SCORES = {
