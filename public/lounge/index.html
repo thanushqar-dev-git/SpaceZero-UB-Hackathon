@@ -645,6 +645,7 @@ function netStart(){ // host only
   const me=SSZ_MP.me(),o=SSZ_MP.peers().find(p=>p.id===NET.opp);if(!o){say("Your friend left the Game Zone.");return}
   opp="2p";NET.on=false;newGame();NET.on=true;NET.seat=0;NET.win=null;NET.names=[me.name,o.name];netSeats();
   say(me.name+" breaks. Place the cue ball behind the line.");SSZ_MP.send("pool-start",{mode,names:NET.names,ids:[me.id,o.id],snap:netSnap(true)})}
+addEventListener("pagehide",()=>{if(NET.on)try{SSZ_MP.send("pool-quit")}catch(e){}});
 function netQuit(){if(!NET.on)return;NET.on=false;NET.seat=-1;try{SSZ_MP.send("pool-quit")}catch(e){}}
 function netArrive(){if(!MPok()){if(window.SSZ_MP){SSZ_MP.open();SSZ_MP.toast("Make or join a party first, then invite your friend to pool.")}return}
   $("menu").hidden=true;$("hub").hidden=true;$("over").hidden=true;NET.waiting=true;say("Waiting for your friend to come to the Game Zone...");SSZ_MP.send("pool-hi")}
@@ -653,6 +654,7 @@ addEventListener("ssz-mp",e=>{const m=e.detail,d=m.data;
   if(m.type==="here"&&d==="pool")return netArrive();
   if(m.type==="pool-hi"){ // a friend is ready. Of the two of us, the one with the lower id racks and breaks.
     if(NET.on&&NET.seat===0){SSZ_MP.send("pool-start",{mode,names:NET.names,ids:[SSZ_MP.me().id,NET.opp],snap:netSnap(true)});return}
+    if(NET.on&&m.from===NET.opp){NET.on=false;NET.seat=-1;NET.waiting=true;say(m.name+" reconnected. Starting a fresh rack...")} // they reloaded: start again instead of leaving them stranded
     if(NET.on)return;
     if(!NET.waiting){SSZ_MP.toast(m.name+" wants to play pool.",{text:"PLAY",fn:netArrive},9000);return}
     if(SSZ_MP.me().id>m.from){SSZ_MP.send("pool-hi");return}

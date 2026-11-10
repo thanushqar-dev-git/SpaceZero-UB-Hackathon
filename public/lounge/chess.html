@@ -53,7 +53,7 @@
   function start() { ON = false; ME = "w"; OPP = "CPU"; begin(); }
   function begin() { S = Object.assign(fresh(), { sel: -1, last: null, mine: 0, done: false, moves: [] }); S.moves = legal(S, "w"); hud(); K.say(ME === "w" ? "Your move. You are white." : OPP + " moves first. You are black."); }
   function hud() { K.score((S.turn === ME ? "YOUR MOVE" : OPP + " TO MOVE") + (ON ? "" : " · LVL " + lvl)); }
-  function finish(text, won, draw) { S.done = true; if (!ON && !draw) { lvl = Math.max(1, Math.min(3, lvl + (won ? 1 : -1))); K.store.set("ssz.chess.lvl", lvl); }
+  function finish(text, won, draw) { S.done = true; K.say(text); K.score(draw ? "DRAW" : won ? "YOU WIN" : OPP + " WINS"); if (!ON && !draw) { lvl = Math.max(1, Math.min(3, lvl + (won ? 1 : -1))); K.store.set("ssz.chess.lvl", lvl); }
     setTimeout(() => K.over(draw ? "DRAW" : won ? "YOU WIN" : OPP + " WINS", text, won && !ON ? S.mine : null, won), 600); }
   function play(m) { const cap = S.b[m.t] || m.ep; Object.assign(S, apply(S, m)); S.last = m; S.sel = -1; cap ? K.SFX.hit(1) : K.SFX.tick(); S.moves = legal(S, S.turn); const chk = inCheck(S, S.turn); hud();
     const left = S.b.filter((x) => x && x.toUpperCase() !== "K"); if (!left.length || (left.length === 1 && "NB".includes(left[0].toUpperCase()))) return finish("Draw: there are not enough pieces left for anyone to checkmate.", false, true);

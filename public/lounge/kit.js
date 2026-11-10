@@ -32,20 +32,23 @@
   let cfg = null, NET = { on: false, seat: -1, opp: null, name: "", waiting: false };
   const MP = () => window.SSZ_MP;
   function netSend(type, data) { if (MP() && cfg) MP().send(cfg.game + ":" + type, data); }
-  function netArrive() { if (!cfg || !cfg.onNet) return; if (!MP() || !MP().inParty()) { if (MP()) MP().open(); say2("To play a friend: make or join a party with PLAY WITH FRIENDS, then press ONLINE again."); return; }
-    NET.waiting = true; $("kOv").hidden = true; if (cfg.onPause) cfg.onPause(false); say2("Waiting for your friend to open " + cfg.title + "... (they can press the same button, or JOIN on your invite)"); netSend("hi"); MP().send("invite", cfg.game); }
+  function netArrive(auto) { if (!cfg || !cfg.onNet) return; if ((!MP() || !MP().inParty()) && auto && (netArrive.n = (netArrive.n || 0) + 1) < 24) return setTimeout(() => netArrive(true), 500); // the party may still be connecting
+    if (!MP() || !MP().inParty()) { if (MP()) MP().open(); say2("To play a friend: make or join a party with PLAY WITH FRIENDS, then press ONLINE again."); return; }
+    NET.waiting = true; $("kOv").hidden = true; if (cfg.onPause) cfg.onPause(false); say2("Waiting for your friend to open " + cfg.title + "... (they can press the same button, or JOIN on your invite)"); netSend("hi", { n: MP().me().name }); MP().send("invite", cfg.game); }
+  setInterval(() => { if (NET.waiting && !NET.on && MP() && MP().inParty()) netSend("hi", { n: MP().me().name }); }, 2500); // keep knocking until the friend's page is ready
+  const whoIs = (m) => (m.data && m.data.n) || (m.name && m.name !== "?" ? m.name : ((MP().peers().find((p) => p.id === m.from) || {}).name || "FRIEND"));
   function netBegin(seat, opp, name) { NET = { on: true, seat, opp, name, waiting: false }; $("kOv").hidden = true; SFX.good(); cfg.onNet(seat, name); }
   const say2 = (t) => { const m = $("kMsg"); if (m) m.textContent = t; };
   addEventListener("ssz-mp", (e) => { const m = e.detail; if (!cfg || !m || typeof m.type !== "string") return; if (m.type === "here" && m.data === cfg.game) return netArrive();
     if (!m.type.startsWith(cfg.game + ":")) return; const t = m.type.slice(cfg.game.length + 1), me = MP().me(); if (!me) return;
-    if (t === "hi") { if (NET.on) return; if (!NET.waiting) return MP().toast(m.name + " is waiting to play " + cfg.title + " with you.", { text: "PLAY", fn: netArrive }, 12000); if (me.id < m.from) { netSend("start", { guest: m.from }); netBegin(0, m.from, m.name); } else netSend("hi"); }
-    else if (t === "start") { if (!NET.on && m.data && m.data.guest === me.id) netBegin(1, m.from, m.name); }
+    if (t === "hi") { if (NET.on) return; if (!NET.waiting) return MP().toast(whoIs(m) + " is waiting to play " + cfg.title + " with you.", { text: "PLAY", fn: netArrive }, 12000); if (me.id < m.from) { netSend("start", { guest: m.from, n: me.name }); netBegin(0, m.from, whoIs(m)); } else netSend("hi", { n: me.name }); }
+    else if (t === "start") { if (!NET.on && m.data && m.data.guest === me.id) netBegin(1, m.from, whoIs(m)); }
     else if (!NET.on || m.from !== NET.opp) return;
     else if (t === "quit") { NET.on = false; say2(m.name + " left the game."); if (cfg.onNetEnd) cfg.onNetEnd(); }
     else if (t === "again") { $("kOv").hidden = true; cfg.onNet(NET.seat, NET.name); }
     else if (cfg.onMsg) cfg.onMsg(t, m.data); });
   addEventListener("pagehide", () => { if (NET.on) netSend("quit"); });
-  setTimeout(() => { if (/[?&]online=1/.test(location.search)) netArrive(); }, 900);
+  setTimeout(() => { if (/[?&]online=1/.test(location.search)) netArrive(true); }, 900);
 
   /* ---------- page furniture ---------- */
   function page(c) {

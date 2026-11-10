@@ -49,12 +49,14 @@
     if (!m || !P || m.f === P.id || typeof m.f !== "string") return;
     if (m.t === "hi") {
       const was = peers.has(m.f); peers.set(m.f, Object.assign(peers.get(m.f) || {}, { id: m.f, name: String(m.n || "?").slice(0, 14), color: m.c, room: m.r, u: typeof m.u === "string" ? m.u.slice(0, 12) : "", t: Date.now() }));
-      const pr = peers.get(m.f); if (pr.u && pr.u !== UID) { const isNew = !friends[pr.u]; friends[pr.u] = { name: pr.name, t: Date.now() }; saveFriends(); if (isNew) lobbyUp(); }
+      const pr = peers.get(m.f); if (pr.u && banned.has(pr.u) && P.id[0] === "0") { send("kick", m.f); peers.delete(m.f); return; }
+      if (pr.u) for (const [oid, o] of peers) if (oid !== m.f && o.u === pr.u) peers.delete(oid);
+      if (pr.u && pr.u !== UID) { const isNew = !friends[pr.u]; friends[pr.u] = { name: pr.name, t: Date.now() }; saveFriends(); if (isNew) lobbyUp(); }
       if (!was) { if (!seen.has(m.f)) toast(pr.name + " joined the party", null); seen.add(m.f); hello(); emit("ssz-mp-peers"); paint(); } else if (panel && !panel.hidden) paintMembers();
       return;
     }
-    if (m.t === "bye") { const p = peers.get(m.f); if (p) p.t = Date.now() - 3500; return; } // they may only be changing rooms: give them a few seconds to come back
-    if (m.t === "kick") { if (m.d === P.id && m.f[0] === "0") { leave(); toast("The party admin removed you from the party.", null, 6000); } return; }
+    if (m.t === "bye") { const p = peers.get(m.f); if (p && m.d === "left") { peers.delete(m.f); emit("ssz-mp-peers"); paint(); } else if (p) p.t = Date.now() - 9000; return; } // they may only be changing rooms: give them a few seconds to come back
+    if (m.t === "kick") { if (m.d === P.id && m.f[0] === "0") { leave(); toast("The party admin removed you from the party.", null, 6000); } else if (m.f[0] === "0" && peers.delete(m.d)) { emit("ssz-mp-peers"); paint(); } return; }
     const from = peers.get(m.f) || { id: m.f, name: "?" };
     if (m.t === "chat") { addChat(from.name, String(m.d || "").slice(0, 200), from.color); return; }
     if (m.t === "invite") { invite(from, m.d); return; }
@@ -62,7 +64,7 @@
   }
   const send = (t, d) => { if (tx && P) tx.send({ t, d, f: P.id }); };
   const hello = () => { if (tx && P) tx.send({ t: "hi", f: P.id, n: P.name, c: P.color, r: ROOM, u: UID }); };
-  const seen = new Set();
+  const seen = new Set(), banned = new Set();
   /* ---------- friends: a lobby channel shows which of your friends are on the site, and carries party invites to them ---------- */
   function onLobby(m) { if (!m || m.u === UID || typeof m.u !== "string") return;
     if (m.t === "here") { if (friends[m.u]) { const was = online.has(m.u); online.set(m.u, { name: String(m.n || "?").slice(0, 14), t: Date.now() }); friends[m.u].name = online.get(m.u).name; if (!was && panel && !panel.hidden) paint(); } return; }
@@ -82,9 +84,11 @@
   function start(code, host) {
     myName = (document.getElementById("mpName") ? document.getElementById("mpName").value : myName).trim().slice(0, 14) || "PLAYER" + Math.floor(Math.random() * 90 + 10);
     try { localStorage.setItem("ssz.name", myName); } catch (e) {}
+    try { if (host) localStorage.setItem("ssz.hosted", code); else if (localStorage.getItem("ssz.hosted") === code) host = true; } catch (e) {}
     P = { code, id: (host ? "0" : "1") + rid(7), name: myName, color: COLORS[Math.floor(Math.random() * COLORS.length)] }; save(); connect(); lobbyUp();
+    if (!host) setTimeout(() => { if (P && P.code === code && status === "on" && !peers.size) toast("Nobody else is in party " + code + " right now. Check the code with your friend.", null, 7000); }, 7000);
   }
-  function leave() { send("bye"); if (tx) tx.close(); tx = null; P = null; save(); peers.clear(); status = "idle"; chat = []; saveChat(); emit("ssz-mp-peers"); paint(); }
+  function leave() { send("bye", "left"); if (tx) tx.close(); tx = null; P = null; save(); peers.clear(); status = "idle"; chat = []; saveChat(); emit("ssz-mp-peers"); paint(); }
   setInterval(() => { if (!P || status !== "on") return; hello(); let gone = false; const now = Date.now(); for (const [id, p] of peers) if (now - p.t > 15000) { peers.delete(id); gone = true; } if (gone) { emit("ssz-mp-peers"); paint(); } }, 2000);
   addEventListener("pagehide", () => send("bye"));
 
@@ -113,7 +117,7 @@
 .mpMem div{display:flex;align-items:center;gap:7px;font-family:VT323,monospace;font-size:18px;line-height:1}
 .mpMem i{width:10px;height:10px;flex:none}.mpMem small{margin-left:auto;color:#8f8ab0;font-size:15px}
 .mpGames{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.mpChat{height:110px;overflow-y:auto;background:#0b0a18;border:3px solid #050410;padding:5px 7px;font-family:VT323,monospace;font-size:17px;line-height:1.1}
+.mpChat{height:110px;min-height:64px;flex:none;overflow-y:auto;background:#0b0a18;border:3px solid #050410;padding:5px 7px;font-family:VT323,monospace;font-size:17px;line-height:1.1}
 .mpChat b{font-weight:400}
 .mpToast{position:fixed;left:50%;top:max(110px,env(safe-area-inset-top,0px));transform:translate(-50%,-14px);opacity:0;z-index:9004;display:flex;gap:10px;align-items:center;max-width:min(460px,calc(100vw - 24px));padding:8px 12px;background:rgba(14,13,30,.97);border:3px solid #050410;box-shadow:0 0 0 2px #63e08b,0 5px 0 #050410;color:#f1ecdc;font-family:VT323,monospace;font-size:19px;line-height:1.05;transition:opacity .25s,transform .3s;pointer-events:none}
 .mpToast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
@@ -133,7 +137,7 @@ body.driving .mpBtn,html.phone.fighting .mpBtn{display:none}
     if (panel.hidden) return;
     let h = '<div class="mpHead">PARTY<small>' + (P ? (status === "on" ? "connected" : status === "off" ? "not set up" : "connecting...") : "play with friends") + '</small><button class="mpX" id="mpX" aria-label="Close">&times;</button></div><div class="mpBody">';
     if (status === "off") h += "<p>Online play isn't switched on for this site yet. The site owner needs to add the Supabase keys (SUPABASE_URL and SUPABASE_ANON_KEY).</p>" + (P ? '<button class="mpB red" id="mpLeave">LEAVE PARTY</button>' : "");
-    else if (!P) h += '<p>Make a party and send the code to your friends. Then play pool, race or duel from any device.</p><input id="mpName" maxlength="14" placeholder="Your name" value="' + esc(myName) + '"><button class="mpB" id="mpNew">CREATE A PARTY</button><div class="mpRow"><input id="mpCodeIn" maxlength="5" placeholder="CODE" style="text-transform:uppercase;letter-spacing:.2em"><button class="mpB alt" id="mpJoin">JOIN</button></div>';
+    else if (!P) h += '<p>Make a party and send the code to your friends. Then play pool, race or duel from any device.</p><input id="mpName" maxlength="14" placeholder="Your name" value="' + esc(myName) + '"><button class="mpB" id="mpNew">CREATE A PARTY</button><div class="mpRow"><input id="mpCodeIn" maxlength="12" placeholder="CODE" style="text-transform:uppercase;letter-spacing:.2em"><button class="mpB alt" id="mpJoin">JOIN</button></div>';
     else h += '<div class="mpCode" title="Share this code">' + P.code + '</div><div class="mpRow"><button class="mpB alt" id="mpCopy">COPY INVITE LINK</button><button class="mpB red" id="mpLeave" style="flex:0 0 auto">LEAVE</button></div><div class="mpMem" id="mpMem"></div>' +
       '<p>Invite the party to play:</p><div class="mpGames"><button class="mpB" data-g="pool">POOL</button><button class="mpB" data-g="airhockey">AIR HOCKEY</button><button class="mpB" data-g="darts">DARTS</button><button class="mpB" data-g="bowling">BOWLING</button><button class="mpB" data-g="checkers">CHECKERS</button><button class="mpB" data-g="chess">CHESS</button><button class="mpB" data-g="showdown">SHOWDOWN</button><button class="mpB" data-g="race">RACE</button><button class="mpB" data-g="versus">VERSUS DUEL</button><button class="mpB alt" data-g="station">MEET ON DECK</button></div>' +
       '<div class="mpChat" id="mpChat"></div><form class="mpRow" id="mpChatF" autocomplete="off"><input id="mpChatIn" maxlength="200" placeholder="Say something"><button class="mpB" style="flex:0 0 auto">SEND</button></form>';
@@ -150,7 +154,7 @@ body.driving .mpBtn,html.phone.fighting .mpBtn{display:none}
   }
   function paintMembers() { const el = document.getElementById("mpMem"); if (!el || !P) return;
     el.innerHTML = [{ name: P.name + " (you)", color: P.color, room: ROOM }].concat([...peers.values()]).map((p) => '<div><i style="background:' + esc(p.color || "#888") + '"></i>' + esc(p.name) + ((p.id || P.id)[0] === "0" ? ' <em class="mpAdm">ADMIN</em>' : "") + "<small>" + (ROOM_NAME[p.room] || "") + "</small>" + (p.id && P.id[0] === "0" ? '<button class="mpKick" data-kick="' + esc(p.id) + '" title="Remove from the party">KICK</button>' : "") + "</div>").join("") + (peers.size ? "" : "<div><small style='margin:0'>Waiting for friends to join with the code...</small></div>");
-    el.querySelectorAll("[data-kick]").forEach((b) => (b.onclick = () => { send("kick", b.dataset.kick); peers.delete(b.dataset.kick); paint(); })); }
+    el.querySelectorAll("[data-kick]").forEach((b) => (b.onclick = () => { const k = peers.get(b.dataset.kick); if (k && k.u) banned.add(k.u); send("kick", b.dataset.kick); peers.delete(b.dataset.kick); paint(); })); }
   function friendsHtml() { const ids = Object.keys(friends).sort((a, b) => (online.has(b) - online.has(a)) || friends[b].t - friends[a].t).slice(0, 12); if (!ids.length) return '<p class="mpFr0">FRIENDS: anyone you party with is saved here, so next time you can invite them in one tap.</p>';
     const inParty = new Set([...peers.values()].map((p) => p.u));
     return '<p style="margin-bottom:2px">Friends</p><div class="mpMem mpFr">' + ids.map((u) => { const on = online.has(u), here = inParty.has(u); return '<div><i style="background:' + (here ? "#63e08b" : on ? "#ffd43b" : "#4a4666") + '"></i>' + esc(friends[u].name) + "<small>" + (here ? "in your party" : on ? "online" : "offline") + "</small>" + (on && !here && P && status === "on" ? '<button class="mpKick" style="color:#63e08b;border-color:#63e08b" data-finv="' + u + '">INVITE</button>' : "") + '<button class="mpKick" data-fdel="' + u + '" title="Remove friend">&times;</button></div>'; }).join("") + "</div>"; }
