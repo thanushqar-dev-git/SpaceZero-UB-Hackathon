@@ -21,7 +21,15 @@ header{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:1
 .exitBtn{background:#ff4f5e!important;color:#fff!important}
 .hubGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.hubGame{text-decoration:none;background:#120d22;border:3px solid #000;box-shadow:0 0 0 2px #3a2a66;color:var(--text);padding:14px 10px;font-family:var(--sk);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-height:150px;justify-content:center}
 .hubGame b{font-size:14px;color:var(--gold)}.hubGame small{font-family:var(--crt);font-size:17px;color:var(--dim);line-height:1.1}.hubGame:hover:not(:disabled){box-shadow:0 0 0 2px var(--gold),0 0 22px #ffd43b55}.hubGame:disabled{opacity:.45;cursor:default}.hubGame .ico{font-size:34px;line-height:1}
-#hub .card{max-width:760px;max-height:94vh;overflow:auto}
+#hub.hubScene{background:#07050e;flex-direction:column;gap:10px;padding:60px 10px 12px;overflow:auto}
+.roomWrap{position:relative;width:min(96vw,calc((100vh - 130px)*16/9));aspect-ratio:16/9;overflow:hidden;background:#000;flex:none}
+.roomWrap canvas{display:block;width:100%;height:100%;image-rendering:pixelated;will-change:transform}
+.roomTag{position:absolute;transform:translate(-50%,-100%);background:#0b0814f2;border:2px solid var(--gold);padding:4px 10px;pointer-events:none;text-align:center;white-space:nowrap;z-index:2}
+.roomTag b{display:block;font-family:var(--sk);font-size:12px;color:var(--gold)}.roomTag small{font-family:var(--crt);font-size:16px;color:var(--text)}
+.roomTag.ex{border-color:var(--red)}.roomTag.ex b{color:var(--red)}.roomTag.soon{border-color:var(--dim)}.roomTag.soon b{color:var(--dim)}
+.roomHint{margin:0;font-family:var(--crt);font-size:20px;color:var(--dim);text-align:center}.roomHint b{font-family:var(--sk);font-size:12px;color:var(--pink)}
+.hubList{display:none;width:min(96vw,520px);margin:0}.hubList .hubGame{min-height:58px;padding:8px;gap:2px}
+@media (max-width:760px),(pointer:coarse){.hubList{display:grid}.roomHint{font-size:17px}.roomWrap{width:96vw}}
 .hubBack{background:none;border:0;color:var(--dim);font-family:var(--sk);font-size:11px;cursor:pointer;margin-bottom:6px;padding:4px 0}.hubBack:hover{color:var(--gold)}
 @media (max-width:640px){.hubGrid{grid-template-columns:1fr 1fr}.hubGame{min-height:110px}}
 .neon{font-family:var(--sk);font-size:clamp(18px,2.6vw,30px);color:#ffe9f8;text-shadow:0 0 6px var(--pink),0 0 18px var(--pink),0 0 36px #ff2fb4;letter-spacing:.06em;animation:flick 6s infinite}
@@ -128,19 +136,16 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 <div id="msg">Welcome to the lounge.</div>
 <div class="hint" id="hint"><b>Move</b> to aim · <b>press and pull back</b> to set power · <b>release</b> to shoot · <b>&larr; &rarr;</b> fine aim · <b>SPACE</b> shoot · <b>SPIN ball</b>: top follows, bottom draws back</div>
 
-<div class="ov" id="hub">
-  <div class="card px">
-    <h1 class="neon">ZERO LOUNGE<small>PICK A GAME</small></h1>
-    <p>Choose a game. More are on the way.</p>
-    <div class="hubGrid">
-      <button class="hubGame px" id="hubPool"><canvas width="120" height="64" id="icHub"></canvas><b>POOL TABLE</b><small>8-ball and snooker, vs the CPU or a friend</small></button>
-      <a class="hubGame px" href="airhockey.html"><span class="ico" style="color:var(--cyan)">&#9673;</span><b>AIR HOCKEY</b><small>Fast puck, first to 7</small></a>
-      <a class="hubGame px" href="darts.html"><span class="ico" style="color:var(--red)">&#9678;</span><b>DARTS</b><small>301 against the CPU</small></a>
-      <a class="hubGame px" href="bowling.html"><span class="ico" style="color:#8fb0ff">&#9679;</span><b>BOWLING</b><small>Ten frames, real pin physics</small></a>
-      <a class="hubGame px" href="checkers.html"><span class="ico" style="color:var(--gold)">&#9638;</span><b>CHECKERS</b><small>Adaptive CPU opponent</small></a>
-      <button class="hubGame px" disabled><span class="ico">?</span><b>COMING SOON</b><small>A new game is being built</small></button>
-    </div>
-    <a class="go px exitBtn" href="../index.html#lounge" style="display:inline-block;text-decoration:none;font-size:13px;padding:8px 16px">&#10005; EXIT TO STATION</a>
+<div class="ov hubScene" id="hub">
+  <p class="roomHint"><b>WELCOME TO THE LOUNGE</b> · click a game to walk up to it</p>
+  <div class="roomWrap px"><canvas id="room" aria-label="The lounge: a pool table, air hockey table, dartboard, bowling lane and checkers table you can click"></canvas><div class="roomTag" id="roomTag" hidden></div></div>
+  <div class="hubGrid hubList">
+    <button class="hubGame px" id="hubPool"><b>POOL TABLE</b><small>8-ball and snooker</small></button>
+    <a class="hubGame px" href="airhockey.html"><b>AIR HOCKEY</b><small>First to 7</small></a>
+    <a class="hubGame px" href="darts.html"><b>DARTS</b><small>301 vs the CPU</small></a>
+    <a class="hubGame px" href="bowling.html"><b>BOWLING</b><small>Ten frames</small></a>
+    <a class="hubGame px" href="checkers.html"><b>CHECKERS</b><small>Adaptive CPU</small></a>
+    <a class="hubGame px exitBtn" href="../index.html#lounge"><b style="color:#fff">&#10005; EXIT</b><small style="color:#fff">To the station</small></a>
   </div>
 </div>
 <div class="ov" id="menu" hidden>
@@ -587,7 +592,7 @@ function icon(id,snk){const c=$(id),x=c.getContext("2d");x.fillStyle=snk?"#1a8a4
   const put=(px,py,col,st)=>{x.fillStyle=st?"#f6f1e4":col;x.beginPath();x.arc(px,py,4.2,0,7);x.fill();if(st){x.fillStyle=col;x.fillRect(px-4,py-1.6,8,3.2)}};
   if(snk){let k=0;for(let r=0;r<4;r++)for(let j=0;j<=r;j++)put(78+r*7,32+(j-r/2)*8,"#c8151d");put(70,32,"#ff8fb8");put(104,32,"#121212");put(58,32,"#1d5fe0");put(28,26,"#1a8a3a");put(28,32,"#7a4a22");put(28,38,"#f4d31a");put(20,34,"#f8f4ea")}
   else{const cols=["#f2c200","#1d4fd1","#d9262c","#5a2c91","#f07a12","#1a8a3a","#8c1d1d","#121212"];let k=0;for(let r=0;r<5;r++)for(let j=0;j<=r;j++){put(70+r*7,32+(j-r/2)*8,cols[k%8],k%3===1);k++}put(30,32,"#f8f4ea")}}
-icon("ic8",false);icon("icS",true);icon("icHub",false);
+icon("ic8",false);icon("icS",true);
 const RULES={"8ball":"<b>8-BALL:</b> Break, then the first ball you pot sets your group, solids (1-7) or stripes (9-15). Hit your own group first, pot all of them, then sink the 8 to win. Pot the 8 early, or scratch on it, and you lose. Fouls give the other player ball in hand.",
   snooker:"<b>SNOOKER:</b> Pot a red (1 point), then any colour (yellow 2, green 3, brown 4, blue 5, pink 6, black 7). Colours come back while reds are left. When the reds are gone, pot the colours in order. Fouls give at least 4 points to the other player. Highest score wins."};
 function paintMenu(){document.querySelectorAll("#callSeg button").forEach((b)=>b.classList.toggle("on",(b.dataset.c==="1")===callOn));$("callSeg").style.display=mode==="8ball"?"flex":"none";
@@ -600,7 +605,7 @@ $("again").onclick=()=>{audio();if(NET.on){if(NET.seat===0)netStart();else{SSZ_M
 $("toMenu").onclick=()=>{netQuit();$("over").hidden=true;$("menu").hidden=false};
 /* the Lounge opens on a game picker; EXIT in a game comes back here, EXIT on the picker leaves for the station */
 const showHub=()=>{netQuit();$("menu").hidden=true;$("over").hidden=true;$("hub").hidden=false};
-$("hubPool").onclick=()=>{audio();$("hub").hidden=true;$("menu").hidden=false};$("menuBack").onclick=showHub;
+window.__openPool=()=>{audio();$("hub").hidden=true;$("menu").hidden=false};window.__loungeSfx=(f)=>{audio();tone(f,0.1,0.5,"sine",f*2.4)};$("hubPool").onclick=window.__openPool;$("menuBack").onclick=showHub;
 $("back").addEventListener("click",(e)=>{if($("hub").hidden){e.preventDefault();e.stopImmediatePropagation();showHub()}},true);
 $("bMenu").onclick=()=>{netQuit();$("menu").hidden=false};
 $("bBrain").onclick=()=>{const o=$("brainP").classList.toggle("open");$("bBrain").setAttribute("aria-pressed",String(o));brainUI()};
@@ -680,6 +685,7 @@ try{const q=new URLSearchParams(location.search),fromUrl={};for(const k of["game
 window.__lounge={net:()=>NET,state:()=>G,balls:()=>balls,newGame:(m,o)=>{mode=m;opp=o;newGame()},shoot:(a,p,sp)=>shoot(a,p,sp),step:(dt)=>physics(dt),moving:()=>moving(),place:(x,y)=>{const c=cueBall();c.x=x;c.y=y;G.state="aim"},best:()=>bestShot(cueBall().x,cueBall().y)};
 })();
 </script>
+<script src="room.js"></script>
 <script src="../zero.js"></script>
 <script src="../mp.js"></script>
 </body>
