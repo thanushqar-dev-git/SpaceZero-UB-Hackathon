@@ -1,0 +1,67 @@
+/* Shared kit for the Lounge's games: header with EXIT, how-to-play screen, sounds, game-over screen and the leaderboard. */
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let ac = null, soundOn = store.get("lounge.sound", true);
+  function audio() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} if (ac && ac.state === "suspended") ac.resume(); }
+  function tone(f, v, t, type, f2) { if (!ac || !soundOn) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = type || "sine"; o.frequency.setValueAtTime(f, ac.currentTime); if (f2) o.frequency.exponentialRampToValueAtTime(f2, ac.currentTime + t);
+    g.gain.setValueAtTime(v, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t); o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + t + 0.03); }
+  function noise(v, t, freq) { if (!ac || !soundOn) return; const n = Math.floor(ac.sampleRate * t), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; f.type = "bandpass"; f.frequency.value = freq || 1200; g.gain.value = v; s.connect(f); f.connect(g); g.connect(ac.destination); s.start(); }
+  const SFX = { hit: (k) => { tone(700 + Math.random() * 300, 0.12 * (k || 1), 0.05, "triangle"); noise(0.18 * (k || 1), 0.04, 2500); }, wall: (k) => tone(180, 0.14 * (k || 1), 0.08, "sine", 110), good: () => [660, 880].forEach((f, i) => setTimeout(() => tone(f, 0.09, 0.16, "triangle"), i * 90)),
+    bad: () => tone(260, 0.12, 0.25, "square", 130), win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.12, i === 3 ? 0.7 : 0.18, "triangle"), i * 130)), tick: () => tone(1200, 0.05, 0.03, "square") };
+
+  /* ---------- leaderboard: shared for everyone when the station has its database switched on, otherwise kept on this device ---------- */
+  const GAMES = { airhockey: { dir: "desc", unit: "goal margin" }, darts: { dir: "asc", unit: "darts" }, bowling: { dir: "desc", unit: "pins" }, checkers: { dir: "asc", unit: "moves" } };
+  const myName = () => String(store.get("ssz.name", "") || localStorage.getItem("ssz.name") || "").replace(/^"|"$/g, "").slice(0, 16);
+  const sortRows = (game, rows) => rows.sort((a, b) => (GAMES[game].dir === "asc" ? a.score - b.score : b.score - a.score)).slice(0, 10);
+  const SCORES = {
+    async top(game) { const local = store.get("ssz.scores." + game, []);
+      try { const r = await fetch("/api/scores?game=" + game), d = await r.json(); if (d && d.shared && Array.isArray(d.rows)) return { shared: true, rows: sortRows(game, d.rows.map((x) => ({ name: String(x.name), score: +x.score }))) }; } catch (e) {}
+      return { shared: false, rows: sortRows(game, local.slice()) }; },
+    async submit(game, score) { const name = myName() || "PLAYER", local = store.get("ssz.scores." + game, []); local.push({ name, score, t: Date.now() }); store.set("ssz.scores." + game, sortRows(game, local));
+      try { await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game, name, score }) }); } catch (e) {} },
+    async html(game, mine) { const d = await SCORES.top(game), u = GAMES[game].unit; if (!d.rows.length) return '<p class="kNote">NO SCORES YET. BE THE FIRST.</p>';
+      let hit = false; return '<table class="kTop">' + d.rows.map((r, i) => { const me = !hit && mine != null && r.score === mine && r.name === (myName() || "PLAYER"); if (me) hit = true; return "<tr" + (me ? ' class="me"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(r.name) + "</td><td>" + r.score + " " + u + "</td></tr>"; }).join("") + "</table>" +
+        '<p class="kNote">' + (d.shared ? "STATION LEADERBOARD: EVERYONE SEES THIS" : "SCORES ON THIS DEVICE (SHARED BOARD NOT SWITCHED ON YET)") + "</p>"; },
+  };
+
+  /* ---------- page furniture ---------- */
+  let cfg = null;
+  function page(c) {
+    cfg = c; document.title = c.title + " · Zero Lounge";
+    const h = document.createElement("div"); h.className = "kHead";
+    h.innerHTML = '<a class="kExit px" href="index.html" title="Exit to the Lounge">&#10005; EXIT</a><div class="kTitle">' + esc(c.title) + '</div><div class="kScore" id="kScore"></div><button class="kBtn px" id="kHowBtn">HOW TO PLAY</button><button class="kBtn px" id="kSnd"></button>';
+    document.body.appendChild(h);
+    const m = document.createElement("div"); m.className = "kMsg"; m.id = "kMsg"; document.body.appendChild(m);
+    const ov = document.createElement("div"); ov.className = "kOv"; ov.id = "kOv"; document.body.appendChild(ov);
+    const snd = $("kSnd"), paint = () => (snd.textContent = "SOUND: " + (soundOn ? "ON" : "OFF")); paint(); snd.onclick = () => { soundOn = !soundOn; store.set("lounge.sound", soundOn); paint(); };
+    $("kHowBtn").onclick = () => intro(true);
+    intro(false);
+  }
+  async function intro(resume) {
+    const ov = $("kOv"); ov.hidden = false; if (cfg.onPause) cfg.onPause(true);
+    ov.innerHTML = '<div class="kCard px"><h1>' + esc(cfg.title) + "</h1><p>" + esc(cfg.sub || "") + '</p><h2>HOW TO PLAY</h2><ul class="kHow">' + cfg.how.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>" +
+      (resume ? "" : '<h2>YOUR NAME (FOR THE LEADERBOARD)</h2><input class="kName" id="kName" maxlength="16" placeholder="PLAYER" value="' + esc(myName()) + '">') +
+      '<div><button class="kGo px" id="kPlay">' + (resume ? "BACK TO THE GAME" : "PLAY") + '</button></div><h2>TOP SCORES</h2><div id="kBoard"><p class="kNote">LOADING...</p></div></div>';
+    $("kPlay").onclick = () => { audio(); const n = $("kName"); if (n && n.value.trim()) store.set("ssz.name", n.value.trim().slice(0, 16)); ov.hidden = true; if (cfg.onPause) cfg.onPause(false); if (!resume) cfg.onStart(); };
+    $("kBoard").innerHTML = await SCORES.html(cfg.game);
+  }
+  async function over(titleText, text, score, won) {
+    const ov = $("kOv"); ov.hidden = false; won ? SFX.win() : SFX.bad();
+    ov.innerHTML = '<div class="kCard px"><h1>' + esc(titleText) + "</h1><p>" + esc(text) + '</p><div><button class="kGo px" id="kAgain">PLAY AGAIN</button><a class="kGo alt px" href="index.html" style="text-decoration:none;display:inline-block">ALL GAMES</a></div><h2>TOP SCORES</h2><div id="kBoard"><p class="kNote">LOADING...</p></div></div>';
+    $("kAgain").onclick = () => { audio(); ov.hidden = true; cfg.onStart(); };
+    if (score != null) await SCORES.submit(cfg.game, score);
+    try { window.SSZ_MEM && SSZ_MEM.log("lounge", "game", { mode: cfg.title.toLowerCase(), won: !!won, text }, (won ? "won at " : "played ") + cfg.title.toLowerCase() + " in the Lounge: " + text); } catch (e) {}
+    $("kBoard").innerHTML = await SCORES.html(cfg.game, score);
+  }
+  // fit a canvas with a fixed logical size into the stage, sharp on any screen; returns a function mapping pointer events to logical coordinates
+  function fitCanvas(cv, W, H) {
+    const fit = () => { const st = cv.parentElement.getBoundingClientRect(), k = Math.min(st.width / W, st.height / H), dpr = Math.min(2, window.devicePixelRatio || 1); cv.style.width = W * k + "px"; cv.style.height = H * k + "px"; cv.width = Math.round(W * k * dpr); cv.height = Math.round(H * k * dpr); cv.getContext("2d").setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); };
+    fit(); addEventListener("resize", fit);
+    return (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+  }
+  window.KIT = { $, store, audio, tone, noise, SFX, SCORES, page, over, fitCanvas, say: (t) => { const m = $("kMsg"); if (m) m.textContent = t; }, score: (t) => { const s = $("kScore"); if (s) s.innerHTML = t; }, paused: () => !$("kOv").hidden, name: myName };
+})();

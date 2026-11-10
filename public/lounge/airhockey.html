@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Air Hockey · Zero Lounge</title>
+<meta name="description" content="Air hockey in the station lounge: real puck physics against an adaptive CPU.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiny5&family=VT323&family=Silkscreen:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body>
+<div class="kStage"><canvas id="c" aria-label="Air Hockey game"></canvas></div>
+<script src="kit.js"></script>
+<script>
+(function () {
+  "use strict";
+  const K = KIT, W = 520, H = 860, cv = K.$("c"), g = cv.getContext("2d"), map = K.fitCanvas(cv, W, H);
+  const PR = 22, MR = 36, GW = 190, TARGET = 7; let S = null, last = 0;
+  function serve(dir) { S.puck = { x: W / 2, y: H / 2 + dir * 130, vx: 0, vy: 0 }; S.wait = 0.6; }
+  function start() { S = { me: { x: W / 2, y: H - 130, vx: 0, vy: 0, tx: W / 2, ty: H - 130 }, cpu: { x: W / 2, y: 130, vx: 0, vy: 0 }, a: 0, b: 0, puck: null, wait: 0, flash: 0, done: false }; serve(1); hud(); K.say("First to " + TARGET + ". Move your mallet to hit the puck into the top goal."); }
+  function hud() { K.score("YOU " + S.a + " : " + S.b + " CPU"); }
+  const aim = (e) => { if (!S) return; const p = map(e); S.me.tx = Math.max(MR, Math.min(W - MR, p.x)); S.me.ty = Math.max(H / 2 + MR, Math.min(H - MR, p.y)); };
+  cv.addEventListener("pointermove", aim); cv.addEventListener("pointerdown", (e) => { K.audio(); aim(e); });
+  function moveMallet(m, tx, ty, maxV, dt) { const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy), st = Math.min(d, maxV * dt), nx = d ? m.x + dx / d * st : m.x, ny = d ? m.y + dy / d * st : m.y; m.vx = (nx - m.x) / dt; m.vy = (ny - m.y) / dt; m.x = nx; m.y = ny; }
+  function hit(m) { const p = S.puck, dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy), min = PR + MR; if (d >= min || d === 0) return; const nx = dx / d, ny = dy / d; p.x = m.x + nx * min; p.y = m.y + ny * min;
+    const vn = (p.vx - m.vx) * nx + (p.vy - m.vy) * ny; if (vn < 0) { p.vx -= 1.9 * vn * nx; p.vy -= 1.9 * vn * ny; K.SFX.hit(Math.min(1, -vn / 900)); } }
+  function goal(you) { if (you) S.a++; else S.b++; hud(); S.flash = 1; you ? K.SFX.good() : K.SFX.bad(); K.say(you ? "GOAL! You scored." : "The CPU scored.");
+    if (S.a >= TARGET || S.b >= TARGET) { S.done = true; const won = S.a > S.b; setTimeout(() => K.over(won ? "YOU WIN" : "CPU WINS", "Final score " + S.a + " : " + S.b + (won ? ". Winning margin " + (S.a - S.b) + "." : "."), won ? S.a - S.b : null, won), 600); } else serve(you ? -1 : 1); }
+  function step(dt) {
+    moveMallet(S.me, S.me.tx, S.me.ty, 2600, dt);
+    const p = S.puck, c = S.cpu, sp = Math.max(380, Math.min(950, 560 + 70 * (S.a - S.b))); let tx, ty; // the CPU speeds up when you lead and eases off when you trail
+    if (p.y < H / 2 - 6) { if (c.y < p.y - 8) { tx = p.x + p.vx * 0.05; ty = p.y; } else { tx = p.x + (p.x < W / 2 ? 70 : -70); ty = Math.max(MR, p.y - 70); } } else { tx = W / 2 + (p.x - W / 2) * 0.55; ty = 120; }
+    moveMallet(c, Math.max(MR, Math.min(W - MR, tx)), Math.max(MR, Math.min(H / 2 - MR, ty)), sp, dt);
+    if (S.wait > 0) { S.wait -= dt; hit(S.me); hit(c); return; }
+    const n = 5, h = dt / n;
+    for (let i = 0; i < n; i++) {
+      p.x += p.vx * h; p.y += p.vy * h; const f = 1 - 0.22 * h; p.vx *= f; p.vy *= f;
+      if (p.x < PR) { p.x = PR; p.vx = Math.abs(p.vx) * 0.92; K.SFX.wall(0.6); } if (p.x > W - PR) { p.x = W - PR; p.vx = -Math.abs(p.vx) * 0.92; K.SFX.wall(0.6); }
+      const mouth = Math.abs(p.x - W / 2) < GW / 2 - PR * 0.35;
+      if (p.y < PR) { if (mouth) { if (p.y < -PR) return goal(true); } else { p.y = PR; p.vy = Math.abs(p.vy) * 0.92; K.SFX.wall(0.6); } }
+      if (p.y > H - PR) { if (mouth) { if (p.y > H + PR) return goal(false); } else { p.y = H - PR; p.vy = -Math.abs(p.vy) * 0.92; K.SFX.wall(0.6); } }
+      hit(S.me); hit(c); const v = Math.hypot(p.vx, p.vy); if (v > 2400) { p.vx *= 2400 / v; p.vy *= 2400 / v; }
+      S.still = v < 45 ? (S.still || 0) + h : 0; if (S.still > 2.2) { S.still = 0; p.vx = (Math.random() - 0.5) * 700; p.vy = (p.y < H / 2 ? 1 : -1) * 420; } // a pinned or dead puck gets knocked loose
+    }
+  }
+  function disc(x, y, r, col, rim) { g.fillStyle = "#0006"; g.beginPath(); g.arc(x + 3, y + 5, r, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = rim; g.lineWidth = 4; g.stroke(); g.fillStyle = "#ffffff30"; g.beginPath(); g.arc(x - r * 0.25, y - r * 0.3, r * 0.4, 0, 7); g.fill(); }
+  function draw() {
+    g.clearRect(0, 0, W, H); g.fillStyle = "#0e2a3a"; g.fillRect(0, 0, W, H); g.fillStyle = "#e9f6fb"; g.fillRect(8, 8, W - 16, H - 16);
+    g.strokeStyle = "#ff4f5e"; g.lineWidth = 4; g.beginPath(); g.moveTo(8, H / 2); g.lineTo(W - 8, H / 2); g.stroke(); g.beginPath(); g.arc(W / 2, H / 2, 80, 0, 7); g.stroke();
+    g.strokeStyle = "#1f5fd0"; for (const y of [8, H - 8]) { g.beginPath(); g.arc(W / 2, y, GW / 2 + 30, 0, 7); g.stroke(); }
+    g.fillStyle = "#0b0814"; g.fillRect(W / 2 - GW / 2, 0, GW, 10); g.fillRect(W / 2 - GW / 2, H - 10, GW, 10);
+    if (S) { if (S.flash > 0) { g.fillStyle = "rgba(255,212,59," + S.flash * 0.35 + ")"; g.fillRect(0, 0, W, H); S.flash -= 0.03; }
+      disc(S.puck.x, S.puck.y, PR, "#17181c", "#3a3d45"); disc(S.cpu.x, S.cpu.y, MR, "#ff4f5e", "#8c1420"); disc(S.me.x, S.me.y, MR, "#27c7e6", "#0f6a80"); }
+  }
+  function loop(t) { const dt = Math.min(0.033, (t - last) / 1000 || 0.016); last = t; if (S && !S.done && !K.paused()) step(dt); draw(); requestAnimationFrame(loop); }
+  K.page({ game: "airhockey", title: "AIR HOCKEY", sub: "Fast puck, real bounces. First to " + TARGET + " goals.", onStart: start,
+    how: ["Move the mouse (or drag your finger) to slide your blue mallet. It stays in your half.", "Hit the puck into the goal at the top. Guard the goal at the bottom.", "A fast swing sends the puck faster. Use the side walls for bank shots.", "The CPU adapts: it speeds up when you lead and eases off when you trail."] });
+  window.__game = { state: () => S, step, start };
+  requestAnimationFrame(loop);
+})();
+</script>
+<script src="../zero.js"></script>
+<script src="../mp.js"></script>
+</body>
+</html>

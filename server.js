@@ -559,6 +559,31 @@ app.get("/api/health", (req, res) => {
    Players in a party talk through a realtime channel. On the live site that is Supabase Realtime (the public
    "anon" key is meant to be shipped to browsers). When run on a laptop without Supabase, a tiny relay below does the same job. */
 const SB_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, ""), SB_KEY = (process.env.SUPABASE_ANON_KEY || "").trim();
+/* ---------- leaderboard ----------
+   Shared for everyone when the station database is switched on (same SUPABASE_URL + SUPABASE_ANON_KEY as online play, plus a "scores" table).
+   Without it the pages keep scores on each device, and this just answers { shared: false }. */
+const SCORE_GAMES = { airhockey: ["desc", 0, 7], darts: ["asc", 6, 400], bowling: ["desc", 0, 300], checkers: ["asc", 4, 400] };
+const sbHeaders = () => ({ apikey: process.env.SUPABASE_ANON_KEY.trim(), Authorization: "Bearer " + process.env.SUPABASE_ANON_KEY.trim(), "Content-Type": "application/json" });
+const sbOn = () => Boolean((process.env.SUPABASE_URL || "").trim() && (process.env.SUPABASE_ANON_KEY || "").trim());
+const sbBase = () => process.env.SUPABASE_URL.trim().replace(/\/+$/, "") + "/rest/v1/scores";
+app.get("/api/scores", rateLimit(60, 60_000), async (req, res) => {
+  const game = String(req.query.game || ""), spec = SCORE_GAMES[game];
+  if (!spec || !sbOn()) return res.json({ shared: false, rows: [] });
+  try {
+    const r = await fetch(sbBase() + "?select=name,score&game=eq." + game + "&order=score." + spec[0] + "&limit=10", { headers: sbHeaders(), signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return res.json({ shared: false, rows: [] });
+    const rows = await r.json(); res.json({ shared: true, rows: Array.isArray(rows) ? rows.slice(0, 10).map((x) => ({ name: String(x.name || "").slice(0, 16), score: Number(x.score) })) : [] });
+  } catch { res.json({ shared: false, rows: [] }); }
+});
+app.post("/api/scores", rateLimit(12, 60_000), async (req, res) => {
+  const game = String(req.body?.game || ""), spec = SCORE_GAMES[game], score = Math.round(Number(req.body?.score));
+  const name = String(req.body?.name || "PLAYER").replace(/[^\w .\-]/g, "").trim().slice(0, 16) || "PLAYER";
+  if (!spec || !Number.isFinite(score) || score < spec[1] || score > spec[2]) return res.status(400).json({ error: "bad score" });
+  if (!sbOn()) return res.json({ shared: false });
+  try { const r = await fetch(sbBase(), { method: "POST", headers: { ...sbHeaders(), Prefer: "return=minimal" }, body: JSON.stringify({ game, name, score }), signal: AbortSignal.timeout(5000) }); res.json({ shared: r.ok }); }
+  catch { res.json({ shared: false }); }
+});
+
 app.get("/api/mp-config", (req, res) => {
   if (/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(SB_URL) && SB_KEY) return res.json({ mode: "supabase", url: SB_URL, key: SB_KEY });
   res.json({ mode: process.env.VERCEL ? "off" : "relay" });

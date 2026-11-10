@@ -19,8 +19,9 @@ header{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:1
 .back{background:var(--panel);padding:6px 12px;font-family:var(--sk);font-size:12px;text-decoration:none;color:var(--text)}
 .back:hover{color:var(--gold)}
 .exitBtn{background:#ff4f5e!important;color:#fff!important}
-.hubGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.hubGame{background:#120d22;border:3px solid #000;box-shadow:0 0 0 2px #3a2a66;color:var(--text);padding:14px 10px;font-family:var(--sk);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-height:150px;justify-content:center}
+.hubGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.hubGame{text-decoration:none;background:#120d22;border:3px solid #000;box-shadow:0 0 0 2px #3a2a66;color:var(--text);padding:14px 10px;font-family:var(--sk);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-height:150px;justify-content:center}
 .hubGame b{font-size:14px;color:var(--gold)}.hubGame small{font-family:var(--crt);font-size:17px;color:var(--dim);line-height:1.1}.hubGame:hover:not(:disabled){box-shadow:0 0 0 2px var(--gold),0 0 22px #ffd43b55}.hubGame:disabled{opacity:.45;cursor:default}.hubGame .ico{font-size:34px;line-height:1}
+#hub .card{max-width:760px;max-height:94vh;overflow:auto}
 .hubBack{background:none;border:0;color:var(--dim);font-family:var(--sk);font-size:11px;cursor:pointer;margin-bottom:6px;padding:4px 0}.hubBack:hover{color:var(--gold)}
 @media (max-width:640px){.hubGrid{grid-template-columns:1fr 1fr}.hubGame{min-height:110px}}
 .neon{font-family:var(--sk);font-size:clamp(18px,2.6vw,30px);color:#ffe9f8;text-shadow:0 0 6px var(--pink),0 0 18px var(--pink),0 0 36px #ff2fb4;letter-spacing:.06em;animation:flick 6s infinite}
@@ -130,10 +131,13 @@ button,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 <div class="ov" id="hub">
   <div class="card px">
     <h1 class="neon">ZERO LOUNGE<small>PICK A GAME</small></h1>
-    <p>Choose a table. More games are on the way.</p>
+    <p>Choose a game. More are on the way.</p>
     <div class="hubGrid">
       <button class="hubGame px" id="hubPool"><canvas width="120" height="64" id="icHub"></canvas><b>POOL TABLE</b><small>8-ball and snooker, vs the CPU or a friend</small></button>
-      <button class="hubGame px" disabled><span class="ico">?</span><b>COMING SOON</b><small>A new game is being built</small></button>
+      <a class="hubGame px" href="airhockey.html"><span class="ico" style="color:var(--cyan)">&#9673;</span><b>AIR HOCKEY</b><small>Fast puck, first to 7</small></a>
+      <a class="hubGame px" href="darts.html"><span class="ico" style="color:var(--red)">&#9678;</span><b>DARTS</b><small>301 against the CPU</small></a>
+      <a class="hubGame px" href="bowling.html"><span class="ico" style="color:#8fb0ff">&#9679;</span><b>BOWLING</b><small>Ten frames, real pin physics</small></a>
+      <a class="hubGame px" href="checkers.html"><span class="ico" style="color:var(--gold)">&#9638;</span><b>CHECKERS</b><small>Adaptive CPU opponent</small></a>
       <button class="hubGame px" disabled><span class="ico">?</span><b>COMING SOON</b><small>A new game is being built</small></button>
     </div>
     <a class="go px exitBtn" href="../index.html#lounge" style="display:inline-block;text-decoration:none;font-size:13px;padding:8px 16px">&#10005; EXIT TO STATION</a>
