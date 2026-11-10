@@ -525,7 +525,7 @@ function buildModel(spec) {
   spinner.add(model);
   return { size, center };
 }
-// Gemini sometimes leaves a piece floating in the air: slide each floating piece toward the main body until it really touches.
+// An AI design sometimes leaves a piece floating in the air: slide each floating piece toward the main body until it really touches.
 // Contact is checked shape by shape (points of one piece inside the oriented box of another), not with rough outlines.
 function snapFloating(inner) {
   const pieces = inner.children.filter((pc) => !pc.userData.noSnap); if (pieces.length < 2) return;
@@ -595,7 +595,7 @@ const fmt = (v) => (v >= 1000 ? (v / 1000).toFixed(2) + " m" : Math.round(v) + "
 function showSheet(spec, source, size) {
   $("pName").textContent = spec.name; $("pDesc").textContent = spec.description || "";
   const src = $("src"); src.className = "src " + (source === "gemini" || source === "claude" || source === "brain" ? "gem" : source === "library" ? "lib" : "off");
-  src.textContent = source === "brain" ? "GARAGE BRAIN" : source === "claude" ? "DESIGNED BY CLAUDE" : source === "gemini" ? "DESIGNED BY GEMINI" : source === "library" ? "PARTS LIBRARY" : source === "template" ? "GARAGE TEMPLATE" : "OFFLINE COPY";
+  src.textContent = source === "brain" ? "GARAGE BRAIN" : source === "claude" ? "DESIGNED BY CLAUDE" : source === "gemini" ? "DESIGNED BY THE STATION AI" : source === "library" ? "PARTS LIBRARY" : source === "template" ? "GARAGE TEMPLATE" : "OFFLINE COPY";
   $("sSize").textContent = Math.round(size.x) + " × " + Math.round(size.y) + " × " + Math.round(size.z);
   let grams = 0; spec.parts.forEach((p) => { const m = MATS[p.material] || MATS[spec.material] || MATS.aluminum; grams += volumeOf(p) / 1000 * m.density; });
   if (spec.massKg > 0) grams = spec.massKg * 1000; // templates know a realistic mass (solid shapes would overestimate hollow bodies)
@@ -649,7 +649,7 @@ async function build(prompt) {
       clearTimeout(to);
       const a = await r.json().catch(() => ({}));
       if (a && a.template) { spec = buildSpec(a); reviewed = true; source = a.source || "template"; if (a.notice) toast(a.notice); }
-      else if (a && a.part && Array.isArray(a.part.parts)) { spec = a.part; reviewed = !!a.reviewed; source = a.source || "gemini"; }
+      else if (a && a.part && Array.isArray(a.part.parts)) { spec = a.part; reviewed = !!a.reviewed; source = a.source || "claude"; }
     } catch (e) { /* offline or slow */ }
     const lib = spec ? null : findInLibrary(prompt);
     if (!spec && lib) { spec = JSON.parse(JSON.stringify(lib)); source = "library"; }
@@ -662,7 +662,7 @@ async function build(prompt) {
   const { size, center } = buildModel(spec); showSheet(spec, source, size); frame(spec, size, center);
   buildT = reduced ? 99 : 0; sfxBuild(spec.parts.length);
   try { window.SSZ_MEM && SSZ_MEM.log("garage", "build", { name: spec.name }, "built a " + spec.name + " in the Garage (asked for \"" + prompt.slice(0, 40) + "\")"); } catch (e) {}
-  if (source === "gemini" || source === "claude") toast((reviewed ? "Designed and double-checked by " : "Designed by ") + (source === "claude" ? "Claude: " : "Gemini: ") + spec.name, true);
+  if (source === "gemini" || source === "claude") toast((reviewed ? "Designed and double-checked by " : "Designed by ") + (source === "claude" ? "Claude: " : "the station AI: ") + spec.name, true);
   else if (source === "brain" && !$("toast").classList.contains("on")) toast("Designed by the Garage brain: " + spec.name, true);
   busy = false; $("go").disabled = false;
   try { const u = new URL(location.href); if (u.searchParams.has("part")) { u.searchParams.delete("part"); history.replaceState(null, "", u); } } catch (e) {}
