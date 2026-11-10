@@ -558,14 +558,21 @@ app.get("/api/health", (req, res) => {
 /* ---------- multiplayer ----------
    Players in a party talk through a realtime channel. On the live site that is Supabase Realtime (the public
    "anon" key is meant to be shipped to browsers). When run on a laptop without Supabase, a tiny relay below does the same job. */
-const SB_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, ""), SB_KEY = (process.env.SUPABASE_ANON_KEY || "").trim();
+// Be forgiving about how the two Supabase values were pasted: other common variable names, a dashboard link instead of the project URL, extra path or quotes.
+const envAny = (...names) => { for (const n of names) { const v = (process.env[n] || "").trim().replace(/^["']|["']$/g, ""); if (v) return v; } return ""; };
+const SB_RAW_URL = envAny("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "VITE_SUPABASE_URL", "SUPABASE_PROJECT_URL");
+const SB_RAW_KEY = envAny("SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY", "VITE_SUPABASE_ANON_KEY", "SUPABASE_KEY");
+const sbRef = (SB_RAW_URL.match(/([a-z0-9]{15,})\.supabase\.co/) || SB_RAW_URL.match(/supabase\.com\/dashboard\/project\/([a-z0-9]{15,})/) || (/^[a-z0-9]{15,}$/.test(SB_RAW_URL) ? [0, SB_RAW_URL] : []))[1];
+const SB_SECRET = /^sb_secret_/.test(SB_RAW_KEY) || /service_role/.test(SB_RAW_KEY); // a secret key must never be sent to browsers
+const SB_URL = sbRef ? "https://" + sbRef + ".supabase.co" : "", SB_KEY = SB_SECRET ? "" : SB_RAW_KEY;
+const SB_WHY = !SB_RAW_URL && !SB_RAW_KEY ? "no SUPABASE_URL or SUPABASE_ANON_KEY variable reaches this deployment" : !SB_RAW_URL ? "SUPABASE_URL is missing" : !sbRef ? "SUPABASE_URL is set but is not a Supabase project URL (it should look like https://abcd1234.supabase.co)" : !SB_RAW_KEY ? "SUPABASE_ANON_KEY is missing" : SB_SECRET ? "SUPABASE_ANON_KEY holds a SECRET key: replace it with the publishable (anon) key" : "";
 /* ---------- leaderboard ----------
    Shared for everyone when the station database is switched on (same SUPABASE_URL + SUPABASE_ANON_KEY as online play, plus a "scores" table).
    Without it the pages keep scores on each device, and this just answers { shared: false }. */
 const SCORE_GAMES = { airhockey: ["desc", 0, 7], darts: ["asc", 6, 400], bowling: ["desc", 0, 300], checkers: ["asc", 4, 400] };
-const sbHeaders = () => ({ apikey: process.env.SUPABASE_ANON_KEY.trim(), Authorization: "Bearer " + process.env.SUPABASE_ANON_KEY.trim(), "Content-Type": "application/json" });
-const sbOn = () => Boolean((process.env.SUPABASE_URL || "").trim() && (process.env.SUPABASE_ANON_KEY || "").trim());
-const sbBase = () => process.env.SUPABASE_URL.trim().replace(/\/+$/, "") + "/rest/v1/scores";
+const sbHeaders = () => ({ apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json" });
+const sbOn = () => Boolean(SB_URL && SB_KEY);
+const sbBase = () => SB_URL + "/rest/v1/scores";
 app.get("/api/scores", rateLimit(60, 60_000), async (req, res) => {
   const game = String(req.query.game || ""), spec = SCORE_GAMES[game];
   if (!spec || !sbOn()) return res.json({ shared: false, rows: [] });
@@ -586,7 +593,7 @@ app.post("/api/scores", rateLimit(12, 60_000), async (req, res) => {
 
 app.get("/api/mp-config", (req, res) => {
   if (/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(SB_URL) && SB_KEY) return res.json({ mode: "supabase", url: SB_URL, key: SB_KEY });
-  res.json({ mode: process.env.VERCEL ? "off" : "relay" });
+  res.json({ mode: process.env.VERCEL ? "off" : "relay", why: SB_WHY || undefined });
 });
 
 export default app; // used by api/index.js on Vercel
